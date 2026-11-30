@@ -186,7 +186,7 @@ class AIArtifact(AgentModel):
             for definition, adapter_key, candidate in candidates:
                 identity = json.dumps(
                     [
-                        definition.key,
+                        definition.id,
                         definition.schema_version,
                         adapter_key,
                         candidate.key,
@@ -199,7 +199,7 @@ class AIArtifact(AgentModel):
                     defaults={
                         "conversation": run.conversation,
                         "created_by_tool_call": tool,
-                        "kind": definition.key,
+                        "kind": definition.id,
                         "schema_version": definition.schema_version,
                         "payload": candidate.payload,
                         "file_id": candidate.file_id,

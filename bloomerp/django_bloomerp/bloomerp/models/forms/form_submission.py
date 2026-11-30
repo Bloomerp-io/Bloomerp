@@ -3,18 +3,17 @@ from django.http import HttpResponse
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import gettext_noop
 
+from bloomerp.actions import OBJECT_ACTION_REGISTRY, ObjectActionDefinition
+from bloomerp.actions.definition import ObjectActionContext
 from bloomerp.dataviews.table.config import TableDataView
 from bloomerp.models import BloomerpModel
 from bloomerp.models.definition import (
-    get_default_object_actions,
     BloomerpModelConfig,
     DetailViewSettings,
     FieldLayout,
     LayoutItem,
     LayoutRow,
     ModelViewSettings,
-    ObjectAction,
-    ObjectActionContext,
 )
 from bloomerp.permissions.definition import BloomerpPermission
 from bloomerp.utils.requests import render_message
@@ -24,9 +23,11 @@ def _can_persist(context: ObjectActionContext) -> bool:
     """Offer persistence to users allowed to change the pending submission."""
     from bloomerp.permissions.manager import UserPolicyManager
 
-    return not context.object.persisted and UserPolicyManager(
-        context.request.user,
-    ).has_access_to_object(context.object, BloomerpPermission.CHANGE)
+    return (
+        isinstance(context.object, FormSubmission)
+        and not context.object.persisted
+        and UserPolicyManager(context.request.user).has_access_to_object(context.object, BloomerpPermission.CHANGE)
+    )
 
 
 def execute_persist(context: ObjectActionContext) -> HttpResponse:
@@ -83,15 +84,6 @@ class FormSubmission(BloomerpModel):
                 ]
             )],
         ),
-        object_actions=lambda model: [
-            *get_default_object_actions(model),
-            ObjectAction(
-                id="persist",
-                label=gettext_noop("Persist"),
-                execution_func=execute_persist,
-                should_render_func=_can_persist,
-            )
-        ]
     )
     
     avatar = None
@@ -119,4 +111,17 @@ class FormSubmission(BloomerpModel):
     
     def __str__(self):
         return f"{self.form} - {self.datetime_created}"
-    
+
+
+OBJECT_ACTION_REGISTRY.register(
+    "persist",
+    ObjectActionDefinition(
+        models=FormSubmission,
+        id="persist",
+        label=gettext_noop("Persist"),
+        description="Persist the data from the reviewed form submission.",
+        method="POST",
+        is_visible=_can_persist,
+        execute=execute_persist,
+    ),
+)

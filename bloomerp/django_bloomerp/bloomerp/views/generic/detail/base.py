@@ -1,7 +1,7 @@
 import time
 from functools import cached_property
 from typing import Any
-from urllib.parse import unquote, urlsplit
+from urllib.parse import unquote, urlencode, urlsplit
 
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import FieldDoesNotExist
@@ -10,25 +10,18 @@ from django.db.models.functions import FirstValue, Lag, Lead
 from django.urls import NoReverseMatch, Resolver404, resolve, reverse
 from django.views.generic.detail import DetailView
 
-from bloomerp.models.actions.object.resolution import (
-    get_object_actions,
-    iter_object_actions,
-)
+from bloomerp.actions.definition import ObjectActionContext
 from bloomerp.models.application_field import ApplicationField
-from bloomerp.models.definition import (
-    DetailTabsConfiguration,
-    ObjectAction,
-    ObjectActionContext,
-    ObjectActionDefinition,
-    ObjectActionGrouping,
-)
+from bloomerp.models.definition import DetailTabsConfiguration
 from bloomerp.models.users.user_detail_view_tabs_preference import (
     UserDetailViewTabsPreference,
 )
 from bloomerp.permissions.definition import BloomerpPermission
 from bloomerp.permissions.manager import UserPolicyManager, create_permission_str
 from bloomerp.router import router
-from bloomerp.services.action_services import action_is_visible
+from bloomerp.services.action_services import (
+    ObjectActionEntry, action_is_visible, get_object_actions, iter_actions,
+)
 from bloomerp.services.preference_services import PreferenceManager
 from bloomerp.tokens import (
     DetailViewToken,
@@ -234,37 +227,32 @@ class BaseBloomerpDetailView(BaseBloomerpView, BloomerpModelContextMixin, Detail
 
     def _sidebar_initial_state(
         self,
-        actions: list[ObjectActionDefinition],
+        actions: list[ObjectActionEntry],
         content_type: ContentType,
     ) -> tuple[str, str]:
         """Use enabled sidebar actions to resolve the initial URL and any comment deep link."""
         action_context = ObjectActionContext(
             request=self.request, model=self.model, content_type=content_type,
-            object=self.object, surface="detail",
+            object=self.object,
         )
 
-        def group_is_visible(group: ObjectActionGrouping) -> bool:
-            """Check group visibility in the same detail context as its actions."""
-            return action_is_visible(group, action_context)
-
         sidebar_actions = {
-            action.id: action
-            for action in iter_object_actions(actions, include_group=group_is_visible)
-            if isinstance(action, ObjectAction) and action.id in {"activity", "comments"}
-            and action.endpoint and action_is_visible(action, action_context)
+            action.id for action in iter_actions(actions)
+            if action.id in {"activity", "comments"} and action_is_visible(action, action_context)
         }
         preferences = (
             self.request.GET.get("sidebar"), self.request.user.detail_sidebar_view_preference,
             "activity", "comments",
         )
         for name in preferences:
-            action = sidebar_actions.get(name)
-            if action is None:
+            if name not in sidebar_actions:
                 continue
-            endpoint = action.endpoint
-            url = endpoint(action_context) if callable(endpoint) else endpoint
-            if not url:
-                continue
+            identifiers = {"content_type_id": content_type.pk, "object_id": self.object.pk}
+            url = (
+                f"{reverse('components_activity_log')}?{urlencode(identifiers)}"
+                if name == "activity"
+                else reverse("components_comments", kwargs=identifiers)
+            )
             comment_id = self.request.GET.get("comment", "")
             if name == "comments" and comment_id.isascii() and comment_id.isdecimal():
                 separator = "&" if "?" in url else "?"
@@ -291,9 +279,12 @@ class BaseBloomerpDetailView(BaseBloomerpView, BloomerpModelContextMixin, Detail
         return tabs
     
 
-    def get_object_actions(self) -> list[ObjectActionDefinition]:
+    def get_object_actions(self) -> list[ObjectActionEntry]:
         """Return the model's built-in and configured detail actions."""
-        return get_object_actions(self.model, surface="detail")
+        token = self.detail_view_token
+        return get_object_actions(
+            self.model, surface="detail", allowed_ids=token.object_actions if token is not None else None,
+        )
     
     
     

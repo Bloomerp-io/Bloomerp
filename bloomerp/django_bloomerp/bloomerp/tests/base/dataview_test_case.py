@@ -31,6 +31,6 @@ class BloomerpDataviewTestCase(SimpleTestCase):
 
         # 2. Validate the registry wiring needed to render the dataview.
         definition = self.get_dataview_definition()
-        self.assertEqual(definition.key, self.dataview_key)
+        self.assertEqual(definition.id, self.dataview_key)
         self.assertIsNotNone(definition.renderer_cls)
         self.assertIsNotNone(definition.config_cls)

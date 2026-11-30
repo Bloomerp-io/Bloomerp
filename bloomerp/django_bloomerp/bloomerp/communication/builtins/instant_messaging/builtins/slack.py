@@ -108,7 +108,7 @@ SLACK_IM_PROVIDER = IMProviderDefinition(
         ),
     ),
     start_handler="bloomerp.communication.builtins.instant_messaging.selection.start_external",
-    key="slack",
+    id="slack",
     config_schema=SlackConnectionConfiguration,
     display_name="Slack",
     icon="fa-brands fa-slack",

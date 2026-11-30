@@ -16,6 +16,8 @@ from django.utils.translation import gettext_lazy as _
 from django.utils.translation import gettext_noop
 from pydantic import ValidationError as ScheduleValidationError
 
+from bloomerp.actions import OBJECT_ACTION_REGISTRY, ObjectActionDefinition
+from bloomerp.actions.definition import ObjectActionContext
 from bloomerp.communication.calendar.booking_availability import BookingLinkAvailability
 from bloomerp.dataviews.table.config import TableDataView
 from bloomerp.field_types.registry import FieldContext
@@ -32,10 +34,6 @@ from bloomerp.models.definition import (
     LayoutItem,
     LayoutRow,
     ModelViewSettings,
-    ObjectAction,
-    ObjectActionContext,
-    ObjectActionDefinition,
-    get_default_object_actions,
 )
 from bloomerp.widgets.booking_availability_widget import BookingAvailabilityWidget
 from bloomerp.widgets.booking_email_account_widget import BookingEmailAccountWidget
@@ -144,29 +142,14 @@ def scope_embedded_booking_links(
     )
 
 
-def booking_link_object_actions(
-    model: type[models.Model],
-) -> list[ObjectActionDefinition]:
-    """Add the standard copy button to each eligible booking record."""
-    return [
-        *get_default_object_actions(model),
-        ObjectAction(
-            id=COPY_BOOKING_LINK_ACTION,
-            label=gettext_noop("Copy booking link"),
-            icon="fa-solid fa-link",
-            should_render_func=can_copy_booking_link,
-            button_attrs=booking_link_copy_button_attrs,
-        ),
-    ]
-
-
 def can_copy_booking_link(context: ObjectActionContext) -> bool:
     """Offer the button for active records whose status the viewer may read."""
     from bloomerp.permissions.manager import UserPolicyManager
 
     link = cast(BookingLink, context.object)
     return (
-        link.active
+        isinstance(link, BookingLink)
+        and link.active
         and UserPolicyManager(context.request.user)
         .get_accessible_fields_for_object(link, "view")
         .filter(field="active")
@@ -189,7 +172,6 @@ class BookingLink(CalendarModel):
 
     bloomerp_config = BloomerpModelConfig(
         module="communication",
-        object_actions=booking_link_object_actions,
         field_settings=[
             FieldSettings(
                 field="timezone", widget_factory=availability_timezone_widget
@@ -504,3 +486,17 @@ class BookingLink(CalendarModel):
             meeting_base_url=meeting_base_url,
         )
         return submission, True
+
+
+OBJECT_ACTION_REGISTRY.register(
+    COPY_BOOKING_LINK_ACTION,
+    ObjectActionDefinition(
+        models=BookingLink,
+        id=COPY_BOOKING_LINK_ACTION,
+        label=gettext_noop("Copy booking link"),
+        description="Copy the public booking URL for this record to the clipboard.",
+        icon="fa-solid fa-link",
+        is_visible=can_copy_booking_link,
+        get_button_attrs=booking_link_copy_button_attrs,
+    ),
+)

@@ -1,16 +1,17 @@
 from django.http import HttpRequest, HttpResponse, HttpResponseNotAllowed, StreamingHttpResponse
 from django.utils.translation import gettext
 
+from bloomerp.actions.definition import DataviewActionDefinition
+
 from bloomerp.components.objects.dataviews.dataview import (
     build_dataview_action_context,
     build_execution_dataview_state,
 )
-from bloomerp.models.actions.dataview.builtins import get_dataview_actions
-from bloomerp.models.definition import DataviewAction
 from bloomerp.router import router
 from bloomerp.services.action_services import (
     action_is_visible,
     find_executable_action,
+    get_dataview_actions,
     render_action_success,
 )
 
@@ -32,22 +33,21 @@ def configured_dataview_action(
     if isinstance(state, HttpResponse):
         return state
 
-    match = find_executable_action(get_dataview_actions(state.model), action_id)
-    if match is None:
-        return HttpResponse("Action not found", status=404)
-    action, groups = match
-    if not isinstance(action, DataviewAction) or action.execution_func is None:
+    action = find_executable_action(
+        get_dataview_actions(state.model, state.layout_actions), action_id,
+    )
+    if not isinstance(action, DataviewActionDefinition) or action.execute is None:
         return HttpResponse("Action not found", status=404)
     if request.method != action.method:
         return HttpResponseNotAllowed([action.method])
 
     context = build_dataview_action_context(request, state)
-    if not all(action_is_visible(item, context) for item in (*groups, action)):
+    if not action_is_visible(action, context):
         return HttpResponse(status=403)
-    if not context.selected_ids and any(item.requires_selection for item in (*groups, action)):
+    if action.requires_selection and not context.selected_ids:
         return HttpResponse(gettext("Select at least one record."), status=400)
 
-    response = action.execution_func(context)
+    response = action.execute(context)
     if response is not None:
         return response
     return render_action_success(request, action, content_type_id=content_type_id)

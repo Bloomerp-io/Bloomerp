@@ -55,7 +55,7 @@ def email_filters(folder: "InboxFolder") -> list[InboxFolderTypeFilterDefinition
 
 
 EMAIL = InboxFolderTypeDefinition(
-    key="email",
+    id="email",
     name="Emails",
     description="Emails from a connected email account",
     icon="fa fa-envelope",
@@ -98,13 +98,13 @@ EMAIL = InboxFolderTypeDefinition(
     ),
     default_sources=[
         InboxJobSource(
-            key="email.sync.dispatch",
+            id="email.sync.dispatch",
             folder_qs_resolver="bloomerp.communication.builtins.emails.sync.resolve_email_folders",
             handler="bloomerp.communication.builtins.emails.sync.dispatch_due_email_syncs_source",
             schedule="*/2 * * * *",
         ),
         InboxEventSource(
-            key="email.sync.account",
+            id="email.sync.account",
             folder_qs_resolver="bloomerp.communication.builtins.emails.sync.resolve_email_folders",
             handler="bloomerp.communication.builtins.emails.sync.handle_email_account_sync",
             run_async=True,

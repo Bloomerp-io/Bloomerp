@@ -1,8 +1,8 @@
 # Proposed scaffolding parameters for scheduled, event-driven, or signal inbox sources.
 # app: str | None = None - Target app; resolve with cli.app._utils.resolve_app_dir.
 # name: str - Python module name and generated symbol prefix.
-# key: str - Globally unique source key used by InboxSourceRegistry.
-# folder_type: str - Existing persisted InboxFolderTypeDefinition.key.
+# id: str - Globally unique source ID used by InboxSourceRegistry.
+# folder_type: str - Existing persisted InboxFolderTypeDefinition.id.
 # source_type: Literal["job", "event", "signal"] - Source definition to generate.
 # folder_qs_resolver: str | None = None - Folder resolver import path or typed stub.
 # handler: str | None = None - Source handler import path or generated typed stub.

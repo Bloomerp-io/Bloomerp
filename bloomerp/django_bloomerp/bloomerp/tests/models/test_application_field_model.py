@@ -10,7 +10,11 @@ from django.http import HttpRequest
 from django.test import RequestFactory, override_settings
 
 from bloomerp.models.application_field import ApplicationField
-from bloomerp.models.definition import BloomerpModelConfig, FieldSettings, ObjectActionContext, ObjectHTMLAction, ObjectModalAction
+from django.template.loader import render_to_string
+from bloomerp.actions import ObjectActionDefinition
+from bloomerp.actions.builtins import modal_action_attrs
+from bloomerp.actions.definition import ObjectActionContext
+from bloomerp.models.definition import BloomerpModelConfig, FieldSettings
 from bloomerp.templatetags.bloomerp import render_object_action
 from bloomerp.tests.utils.users import create_admin
 from bloomerp.tests.base import (
@@ -143,13 +147,20 @@ class TestApplicationFieldModel(BloomerpModelTestCase):
         }]
         # 2. The nullable callback preserves old HTML behavior and can supply new data.
         with override_settings(TEMPLATES=templates):
-            plain = ObjectHTMLAction(id="plain", template_name="action.html")
+            plain = ObjectActionDefinition(
+                id="plain", render=lambda context, values: render_to_string("action.html", values),
+            )
             self.assertEqual(render_object_action(plain, self.html_field, request), ": app_label")
-            action = ObjectHTMLAction(
-                id="custom", template_name="action.html", context_func=self.object_html_context,
+            action = ObjectActionDefinition(
+                id="custom", render=lambda context, values: render_to_string(
+                    "action.html", {**values, **self.object_html_context(context)},
+                ),
             )
             self.assertEqual(render_object_action(action, self.html_field, request), "Configured object context: app_label")
         # 3. The actual modal button receives the label as its default title.
-        modal = ObjectModalAction(id="review", label="Review field", endpoint=self.object_modal_endpoint)
+        modal = ObjectActionDefinition(
+            id="review", label="Review field",
+            get_button_attrs=lambda context: modal_action_attrs(self.object_modal_endpoint(context), "Review field"),
+        )
         html = render_object_action(modal, self.html_field, request)
         self.assertIn('bloomerp-set-modal-title-to="Review field"', html)

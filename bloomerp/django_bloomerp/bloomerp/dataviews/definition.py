@@ -9,7 +9,6 @@ from typing import (
     Callable,
     ClassVar,
     Literal,
-    Type,
     Union,
     get_args,
     get_origin,
@@ -22,9 +21,12 @@ from django.db import models
 from django.db.models import QuerySet
 from django.http import HttpResponse
 from django.template.loader import render_to_string
+from django.utils.functional import Promise
 from django.utils.translation import gettext_lazy as _
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic.fields import FieldInfo
+
+from bloomerp.utils.registry import RegistryDefinition
 
 if TYPE_CHECKING:
     from django.contrib.contenttypes.models import ContentType
@@ -33,7 +35,8 @@ if TYPE_CHECKING:
 
     from bloomerp.filters.definition import Filters
     from bloomerp.models.application_field import ApplicationField
-    from bloomerp.models.definition import DataviewActionContext, ObjectActionDefinition
+    from bloomerp.actions.definition import DataviewActionContext
+    from bloomerp.services.action_services import ObjectActionEntry
     from bloomerp.models.users.user_list_view_preference import UserListViewPreference
     from bloomerp.services.user_services import DataViewFields
 
@@ -60,7 +63,7 @@ class DataviewState:
     layout_actions: list[str] | None = None
     create_url: str | None = None
     hide_filters: bool = False
-    object_actions: list[ObjectActionDefinition] = field(default_factory=list)
+    object_actions: list[ObjectActionEntry] = field(default_factory=list)
     context: dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -277,17 +280,29 @@ class BaseDataview(BaseModel):
         dict[str, Literal["single", "multiple"]]
     ] = {}
 
-    name: str = Field(default="Default", min_length=1, max_length=255)
-    is_default: bool = True
-    display_fields: list[str] = Field(default_factory=list)
-    default_filters: dict[str, str | list[str]] = Field(default_factory=dict)
-    view_mode: Literal["normal", "split", "drawer"] = "normal"
+    name: str = Field(
+        default="Default", min_length=1, max_length=255, description="Name of the dataview."
+    )
+    is_default: bool = Field(
+        default=True, description="Select this dataview as the model's default."
+    )
+    display_fields: list[str] = Field(
+        default_factory=list, description="Field names to display, in display order."
+    )
+    default_filters: dict[str, str | list[str]] = Field(
+        default_factory=dict, description="Initial filter query parameters and values."
+    )
+    view_mode: Literal["normal", "split", "drawer"] = Field(
+        default="normal", description="Choose how the dataview displays record details."
+    )
     item_click_action_id: str | None = Field(
         default=None,
         min_length=1,
         description="Registered Object Action ID to run on click. If unset, open record details.",
     )
-    component_args: dict[str, str] = Field(default_factory=dict)
+    component_args: dict[str, str] = Field(
+        default_factory=dict, description="Arguments passed to the dataview component."
+    )
     container_component_id: str = Field(
         default="dataview-container", description="Registered component for the dataview container."
     )
@@ -515,20 +530,114 @@ def page_size_choices(
     }
 
 
-@dataclass
-class DataviewTypeDefinition:
-    """Metadata, configuration, and renderer wiring for one dataview type."""
+def _available_for_any_model(_model: type[models.Model]) -> bool:
+    """Allow the dataview on any model by default."""
+    return True
 
-    key: str
-    label: str
-    description: str
-    icon: str
-    renderer_cls: type[BaseDataviewRenderer]
-    config_cls: type[BaseDataview]
-    requires_display_fields: bool = True
-    available_for_model: Callable[[Type[models.Model]], bool] = lambda model: True
-    record_based: bool = True
 
+class DataviewTypeDefinition(RegistryDefinition):
+    """Connect a dataview’s configuration to its renderer and picker metadata.
+
+    Register a definition from your app’s discovered dataviews module. Its
+    ID must match the default value of the configuration’s view_type. The
+    renderer can reuse an existing renderer or provide its own templates.
+
+    <!--START_BLOOMERP_EXAMPLE title="Register a compact table view" kind="extension"-->
+    Give the variant its own configuration type and reuse the standard table
+    renderer.
+
+    ```python
+    from typing import Literal
+
+    from pydantic import Field
+
+    from bloomerp.dataviews.definition import DataviewTypeDefinition
+    from bloomerp.dataviews.registry import register_dataview
+    from bloomerp.dataviews.table.config import TableDataView
+    from bloomerp.dataviews.table.renderer import TableDataviewRenderer
+
+
+    class CompactTable(TableDataView):
+        '''Start with ten rows per page.'''
+
+        view_type: Literal["example_compact_table"] = "example_compact_table"
+        page_size: Literal[10, 25, 50, 100] = Field(default=10)
+
+
+    register_dataview(
+        DataviewTypeDefinition(
+            id="example_compact_table",
+            label="Compact table",
+            description="A table that starts with ten rows per page.",
+            icon="fa-solid fa-table",
+            config_cls=CompactTable,
+            renderer_cls=TableDataviewRenderer,
+        )
+    )
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+
+    <!--START_BLOOMERP_EXAMPLE title="Offer a dataview on one model" kind="extension"-->
+    Use an availability callback to offer a view only on the To-do model.
+
+    ```python
+    from typing import Literal
+
+    from django.db.models import Model
+
+    from bloomerp.dataviews.definition import DataviewTypeDefinition
+    from bloomerp.dataviews.registry import register_dataview
+    from bloomerp.dataviews.table.config import TableDataView
+    from bloomerp.dataviews.table.renderer import TableDataviewRenderer
+    from bloomerp.models.project_management.todo import Todo
+
+
+    def is_todo_model(model: type[Model]) -> bool:
+        '''Offer this view on To-do records.'''
+        return model is Todo
+
+
+    class TodoReviewTable(TableDataView):
+        '''Identify the table variant for reviewing To-dos.'''
+
+        view_type: Literal["example_todo_review"] = "example_todo_review"
+
+
+    register_dataview(
+        DataviewTypeDefinition(
+            id="example_todo_review",
+            label="To-do review table",
+            description="A table available on the To-do model.",
+            icon="fa-solid fa-list-check",
+            config_cls=TodoReviewTable,
+            renderer_cls=TableDataviewRenderer,
+            available_for_model=is_todo_model,
+        )
+    )
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+    """
+
+    _positional_fields = (
+        "id", "label", "description", "icon", "renderer_cls", "config_cls",
+        "requires_display_fields", "available_for_model", "record_based",
+    )
+
+    id: str = Field(description="Stable ID stored in the dataview configuration.")
+    label: str | Promise = Field(description="Name shown in the dataview picker.")
+    description: str | Promise = Field(description="Summary shown when choosing a dataview.")
+    icon: str = Field(description="Icon shown for this dataview type.")
+    renderer_cls: type[BaseDataviewRenderer] = Field(
+        description="Renderer class and templates used to display the dataview."
+    )
+    config_cls: type[BaseDataview] = Field(description="Pydantic model for the dataview's options.")
+    requires_display_fields: bool = Field(
+        default=True, description="Whether the editor requires display fields for this type."
+    )
+    available_for_model: Callable[[type[models.Model]], bool] = Field(
+        default=_available_for_any_model, description="Callback that decides whether a model can use this dataview."
+    )
+    record_based: bool = Field(default=True, description="Whether the dataview renders individual records.")
 
 
     

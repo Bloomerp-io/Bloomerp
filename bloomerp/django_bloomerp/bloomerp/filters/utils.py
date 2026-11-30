@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from django.db.models import Model
@@ -19,7 +18,7 @@ def application_field_to_filter_field(application_field: ApplicationField) -> Fi
     field_type = application_field.get_field_type()
     extra_lookups = getattr(application_field.get_model(), "filter_lookups", {})
     if lookups := extra_lookups.get(application_field.field):
-        field_type = replace(field_type, lookups=(*field_type.lookups, *lookups))
+        field_type = field_type.model_copy(update={"lookups": (*field_type.lookups, *lookups)})
     return FilterField(
         field=application_field.field,
         label=str(application_field.title),

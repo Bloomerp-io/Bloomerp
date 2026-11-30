@@ -6,31 +6,26 @@ from django.db.models import Case, IntegerField, QuerySet, When
 from django.db.models.functions import Coalesce
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _, gettext_noop
-from django_htmx.http import HttpResponseLocation
 
+from bloomerp.actions import (
+    DATAVIEW_ACTION_REGISTRY,
+    OBJECT_ACTION_REGISTRY,
+    DataviewActionDefinition,
+    ObjectActionDefinition,
+)
+from bloomerp.actions.registry import DEFAULT_DATAVIEW_ACTION_LAYOUT
 from bloomerp.lookups.builtins.utils import no_value_form_factory
 from bloomerp.lookups.definition import CompiledLookup, LookupDefinition
 from bloomerp.middleware import current_request
 from bloomerp.models import BloomerpModel, FieldLayout, LayoutRow
 from bloomerp.models.application_field import ApplicationField
-from bloomerp.models.definition import (
-    DataviewAction,
-    DataviewActionContext,
-    DataviewActionDefinition,
-    ModelViewSettings,
-    ObjectAction,
-    ObjectActionContext,
-    ObjectActionDefinition,
-    StringSearchSettings,
-    get_default_dataview_actions,
-)
+from bloomerp.models.definition import ModelViewSettings, SearchSettings
 from bloomerp.models.mixins.content_layout_model_mixin import ContentLayoutModelMixin
 from bloomerp.models.mixins.default_filters_mixin import DefaultFiltersMixin
-from bloomerp.models.actions.object.builtins import get_default_object_actions
 from bloomerp.models.users.base_preference import BasePreference
 from bloomerp.models.users.user import AbstractBloomerpUser
 from bloomerp.models.workspaces.tile import Tile
-from bloomerp.modules.definition import module_registry
+from bloomerp.modules.definition import MODULE_REGISTRY
 
 
 def available_workspace_filter(
@@ -49,15 +44,14 @@ def available_workspace_filter(
     return CompiledLookup(predicate=predicate if value else ~predicate)
 
 
-def open_workspace_attrs(context: ObjectActionContext) -> dict[str, str]:
-    """Link a workspace card to its full workspace view."""
-    url = context.object.get_absolute_url()
+def workspace_navigation_attrs(url: str) -> dict[str, str]:
+    """Open the existing workspace page in the main content area."""
     return {"href": url, "hx-get": url, "hx-target": "#main-content", "hx-push-url": "true"}
 
 
-def open_workspace_create_view(_context: DataviewActionContext) -> HttpResponseLocation:
-    """Navigate to the workspace creation page through HTMX."""
-    return HttpResponseLocation(reverse("workspaces_add"), target="#main-content")
+def _workspace_model() -> type["Workspace"]:
+    """Resolve the model for the toolbar action declared before the class."""
+    return Workspace
 
 
 AVAILABLE_WORKSPACE = LookupDefinition(
@@ -67,29 +61,14 @@ AVAILABLE_WORKSPACE = LookupDefinition(
     q_factory=available_workspace_filter,
     default_form_factory=no_value_form_factory,
 )
-OPEN_WORKSPACE = ObjectAction(
-    id="open-workspace",
-    label=gettext_noop("Open workspace"),
-    button_attrs=open_workspace_attrs,
-)
-CREATE_WORKSPACE = DataviewAction(
-    id="add",
+CREATE_WORKSPACE = DataviewActionDefinition(
+    id="create-workspace",
+    models=_workspace_model,
     label=gettext_noop("Create"),
     icon="fa fa-plus",
-    execution_func=open_workspace_create_view,
-    method="GET",
-    button_attrs={"hx-target": "#main-content"},
+    description="Open the personal workspace creation form.",
+    get_button_attrs=lambda context: workspace_navigation_attrs(reverse("workspaces_add")),
 )
-
-
-def workspace_object_actions(model: type[models.Model]) -> list[ObjectActionDefinition]:
-    """Register the workspace link alongside the model's standard actions."""
-    return [OPEN_WORKSPACE, *get_default_object_actions(model)]
-
-
-def workspace_dataview_actions(model: type[models.Model]) -> list[DataviewActionDefinition]:
-    """Use the personal workspace form for the toolbar's create action."""
-    return [CREATE_WORKSPACE, *get_default_dataview_actions(model, skip=("add",))]
 
 
 class Workspace(DefaultFiltersMixin, ContentLayoutModelMixin, BasePreference):
@@ -98,9 +77,11 @@ class Workspace(DefaultFiltersMixin, ContentLayoutModelMixin, BasePreference):
     preference_scope_fields = ("module_id",)
     filter_lookups = {"id": (AVAILABLE_WORKSPACE,)}
     bloomerp_config = BasePreference.bloomerp_config.model_copy(update={
-        "model_view_settings": ModelViewSettings(dataview_actions=workspace_dataview_actions),
-        "object_actions": workspace_object_actions,
-        "string_search_settings": StringSearchSettings(string_search_fields=["name"]),
+        "model_view_settings": ModelViewSettings(dataview_actions=[
+            CREATE_WORKSPACE.id,
+            *(action_id for action_id in DEFAULT_DATAVIEW_ACTION_LAYOUT if action_id != "add"),
+        ]),
+        "string_search_settings": SearchSettings(string_search_fields=["name"]),
     })
 
     class Meta(BloomerpModel.Meta):
@@ -155,13 +136,13 @@ class Workspace(DefaultFiltersMixin, ContentLayoutModelMixin, BasePreference):
             )
         """
         module_id = scope.get("module_id")
-        module = module_registry.get(module_id) if module_id else None
+        module = MODULE_REGISTRY.get(module_id) if module_id else None
 
         if module is not None and module.workspaces:
             from bloomerp.services.workspace_services import create_or_update_default_tiles
 
             tiles_by_native_id = create_or_update_default_tiles(
-                registry=module_registry,
+                registry=MODULE_REGISTRY,
             )
             selected_workspace = None
 
@@ -262,3 +243,14 @@ class Workspace(DefaultFiltersMixin, ContentLayoutModelMixin, BasePreference):
         )
 
         return Tile.objects.filter(pk__in=tile_ids).order_by(preserved_order)
+
+
+OPEN_WORKSPACE = ObjectActionDefinition(
+    id="open-workspace",
+    models=Workspace,
+    label=gettext_noop("Open workspace"),
+    description="Open the selected workspace in the main content area.",
+    get_button_attrs=lambda context: workspace_navigation_attrs(context.object.get_absolute_url()),
+)
+OBJECT_ACTION_REGISTRY.register(OPEN_WORKSPACE.id, OPEN_WORKSPACE)
+DATAVIEW_ACTION_REGISTRY.register(CREATE_WORKSPACE.id, CREATE_WORKSPACE)

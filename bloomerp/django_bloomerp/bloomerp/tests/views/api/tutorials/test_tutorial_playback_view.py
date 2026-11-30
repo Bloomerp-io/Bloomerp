@@ -69,7 +69,8 @@ class TestTutorialPlaybackView(BloomerpAPIViewTestCase):
         """Verify readable introduction content, real steps, and the recorded launch."""
         result = response.json()
         return (
-            result["introduction"] == {
+            result["introduction"]
+            == {
                 "name": "Getting started",
                 "description": "<p>Learn <strong>the basics</strong>.</p>",
             }
@@ -80,6 +81,12 @@ class TestTutorialPlaybackView(BloomerpAPIViewTestCase):
                 first_shown_at__isnull=False,
             ).exists()
         )
+
+    def require_todo_access(self, _scenario: RequestScenario) -> None:
+        """Require model access the assigned learner has never been granted."""
+        tutorial = self.revision.tutorial
+        tutorial.required_access = {"bloomerp.todo": {"global_permissions": ["view"]}}
+        tutorial.save(update_fields=["required_access"])
 
     def completion_was_recorded(self, response: HttpResponse) -> bool:
         """Verify completion belongs to the authenticated learner and correct step."""
@@ -117,6 +124,15 @@ class TestTutorialPlaybackView(BloomerpAPIViewTestCase):
                 data=start,
                 content_type="application/json",
                 prepare=self.require_different_username,
+                expected=ExpectedResult(status_code=404),
+            ),
+            RequestScenario(
+                name="An assigned learner cannot start without the required model permission",
+                method="POST",
+                user=self.normal_user,
+                data=start,
+                content_type="application/json",
+                prepare=self.require_todo_access,
                 expected=ExpectedResult(status_code=404),
             ),
             RequestScenario(

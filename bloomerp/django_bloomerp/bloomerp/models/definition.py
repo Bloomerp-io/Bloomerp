@@ -3,16 +3,13 @@ import json
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
-from dataclasses import field as dataclass_field
-from typing import TYPE_CHECKING, Any, Literal, Optional, Self, Type
+from typing import TYPE_CHECKING, Any, Literal, Optional, Type
 from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.contrib.auth.base_user import AbstractBaseUser
-from django.contrib.contenttypes.models import ContentType
 from django.db.models import Model, QuerySet
-from django.http import HttpRequest, HttpResponse, StreamingHttpResponse
-from django.utils.translation import gettext
+from django.http import HttpRequest
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -23,22 +20,10 @@ from pydantic import (
 )
 from pydantic.json_schema import SkipJsonSchema
 
+from bloomerp.actions.definition import ObjectActionSettings
 from bloomerp.config.definition import BloomerpConfig
 from bloomerp.dataviews.definition import BaseDataview
 from bloomerp.field_types.registry import FormFactory, WidgetFactory
-from bloomerp.filters.definition import Filters
-from bloomerp.models.actions.dataview.add import (
-    can_create_dataview_object,  # noqa: F401
-)
-from bloomerp.models.actions.dataview.builtins import (  # noqa: F401
-    get_dataview_actions,
-    get_default_dataview_actions,
-)
-from bloomerp.models.actions.object.builtins import get_default_object_actions
-from bloomerp.models.actions.object.resolution import (  # noqa: F401
-    get_object_actions,
-    iter_object_actions,
-)
 from bloomerp.permissions.definition import AccessRule, BloomerpPermission
 from bloomerp.workspaces.base import BaseTileConfig
 
@@ -278,346 +263,7 @@ class ApiSettings(BaseModel):
         return [rule for rule in self.nesting if normalized_action in rule.on_action]
 
 
-# ------------------------------------
-# OBJECT ACTIONS & DATAVIEW ACTIONS
-# ------------------------------------
-ActionMethod = Literal["GET", "POST"]
-ActionModalSize = Literal["sm", "md", "lg", "xl", "full"]
-ActionDrawerSize = Literal["sm", "md", "lg", "xl", "2xl", "4xl", "6xl", "full"]
-ObjectActionSurface = Literal["detail", "dataview_item"]
-
-
-@dataclass(frozen=True)
-class DataviewActionContext:
-    """Describe the accessible collection and selection for a dataview action."""
-
-    request: HttpRequest
-    model: type[Model]
-    content_type: Any
-    preference: Any
-    queryset: QuerySet
-    querystring: str = ""
-    filters: Filters = dataclass_field(default_factory=list)
-    selected_ids: list[str] = dataclass_field(default_factory=list)
-    component_args: dict[str, str] = dataclass_field(default_factory=dict)
-    render_id: str | None = None
-    create_url: str | None = None
-
-
-@dataclass(frozen=True)
-class ObjectActionContext:
-    """Identify the action's record, surface, and optional originating dataview."""
-
-    request: HttpRequest
-    model: type[Model]
-    content_type: ContentType
-    object: Model
-    surface: ObjectActionSurface
-    dataview: DataviewActionContext | None = None
-
-    @property
-    def button_size(self) -> Literal["xs", "sm"]:
-        """Return the standard button size for this record's action surface."""
-        return "sm" if self.surface == "detail" else "xs"
-
-
-ActionResponse = HttpResponse | StreamingHttpResponse | None
-
-
-def _always_show_action(context: ObjectActionContext | DataviewActionContext) -> bool:
-    """Show actions that have no configured visibility predicate."""
-    return True
-
-
-class _ActionItem[Context](BaseModel):
-    """Define the identity and visibility of an action or group."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    id: str = Field(
-        min_length=1, description="Stable identifier used to reference the action."
-    )
-    should_render_func: Callable[[Context], bool] = Field(
-        default=_always_show_action,
-        description="Python callback that decides whether the action is available in this context.",
-    )
-
-
-class _ActionTrigger[Context](_ActionItem[Context]):
-    """Define the label and icon shared by buttons and dropdown triggers."""
-
-    label: str | None = Field(
-        default=None, description="Visible label. Omit it for an icon-only trigger."
-    )
-    icon: str | None = Field(
-        default=None, description="CSS classes for the trigger icon."
-    )
-    shortcut: str | None = Field(
-        default=None,
-        description="Optional keyboard shortcut for a dataview toolbar trigger.",
-    )
-
-
-class _Action[Context](_ActionTrigger[Context]):
-    """Render a button with defaults that can be overridden through its attributes."""
-
-    endpoint: str | Callable[[Context], str] | None = Field(
-        default=None,
-        description="URL to request or a callback that resolves it from the action context.",
-    )
-    method: ActionMethod = Field(
-        default="POST", description="HTTP method for the action request."
-    )
-    execution_func: Callable[[Context], ActionResponse] | None = Field(
-        default=None,
-        description="Server callback invoked through the configured action endpoint.",
-    )
-    button_attrs: dict[str, Any] | Callable[[Context], dict[str, Any]] = Field(
-        default_factory=dict,
-        description="HTML attributes or a callback. An href renders a link, and an empty href hides it.",
-    )
-    success_message: str | None = Field(
-        default=None,
-        description="Message displayed when the execution callback returns no response.",
-    )
-    refresh_on_success: Literal["dataview"] | None = Field(
-        default=None,
-        description="Refresh the originating Dataview when the execution callback returns None.",
-    )
-
-    @model_validator(mode="after")
-    def validate_activation(self) -> Self:
-        """Require one server request source or explicit client-side attributes."""
-        if self.endpoint is not None and self.execution_func is not None:
-            raise ValueError("Specify either endpoint or execution_func.")
-        if (
-            self.endpoint is None
-            and self.execution_func is None
-            and not self.button_attrs
-        ):
-            raise ValueError("Specify endpoint, execution_func, or button_attrs.")
-        return self
-
-    def default_button_attrs(self) -> dict[str, Any]:
-        """Return additional defaults contributed by this button type."""
-        return {}
-
-    def get_button_attrs(self, context: Context) -> dict[str, Any]:
-        """Combine button-type defaults with attributes configured on the action."""
-        overrides = (
-            self.button_attrs(context)
-            if callable(self.button_attrs)
-            else self.button_attrs
-        )
-        return {**self.default_button_attrs(), **overrides}
-
-
-class ObjectAction(_Action[ObjectActionContext]):
-    """Declare a button that acts on a single record."""
-
-    refresh_on_success: Literal["item", "dataview"] | None = Field(
-        default=None,
-        description=(
-            "Refresh the item in place, or the Dataview if the action changes selection, "
-            "grouping, or order. Applies when the execution callback returns None."
-        ),
-    )
-
-
-class _DataviewSelectionAction(BaseModel):
-    """Allow Dataview actions to appear in the selection controls."""
-
-    requires_selection: bool = Field(
-        default=False,
-        description="Show this action when the Dataview has a record selection.",
-    )
-
-
-class DataviewAction(_Action[DataviewActionContext], _DataviewSelectionAction):
-    """Declare a button that acts on a dataview or its selection."""
-
-    forward_dataview_context: bool = Field(
-        default=True,
-        description="Send the originating Dataview's filters and selection to the action.",
-    )
-
-
-class _ModalButton(BaseModel):
-    """Supply standard modal attributes to an ordinary action button."""
-
-    modal_id: str = Field(
-        default="bloomerp-general-use-modal",
-        min_length=1,
-        description="ID of the modal to open and load.",
-    )
-    title: str | None = Field(
-        default=None, description="Modal heading. Defaults to the button label."
-    )
-    size: ActionModalSize = Field(default="md", description="Modal width preset.")
-    body_class: str | None = Field(
-        default=None, description="CSS classes to apply to the modal body for this opening."
-    )
-
-    def modal_button_attrs(self, label: str | None) -> dict[str, str]:
-        """Build attributes for loading and opening the configured modal."""
-        modal_id = self.modal_id
-        title = self.title or label
-        attrs = {
-            "hx-target": f"#{modal_id}-body",
-            "bloomerp-open-modal": modal_id,
-            "bloomerp-set-modal-title-for": modal_id,
-            "bloomerp-set-modal-title-to": gettext(title) if title else "",
-            "bloomerp-set-modal-size-to": self.size,
-        }
-        if self.body_class:
-            attrs["bloomerp-set-modal-body-class-to"] = self.body_class
-        return attrs
-
-
-class _DrawerButton(BaseModel):
-    """Supply standard drawer attributes to an ordinary action button."""
-
-    drawer_id: str = Field(
-        default="bloomerp-general-use-drawer",
-        min_length=1,
-        description="ID of the drawer to open and load.",
-    )
-    title: str | None = Field(
-        default=None, description="Drawer heading. Defaults to the button label."
-    )
-    size: ActionDrawerSize = Field(default="md", description="Drawer width preset.")
-    body_class: str | None = Field(
-        default=None, description="CSS classes to apply to the drawer body for this opening."
-    )
-
-    def drawer_button_attrs(self, label: str | None) -> dict[str, str]:
-        """Build attributes for loading and opening the configured drawer."""
-        drawer_id = self.drawer_id
-        title = self.title or label
-        attrs = {
-            "hx-target": f"#{drawer_id}-body",
-            "hx-push-url": "false",
-            "bloomerp-open-drawer": drawer_id,
-            "bloomerp-set-drawer-title-for": drawer_id,
-            "bloomerp-set-drawer-title-to": gettext(title) if title else "",
-            "bloomerp-set-drawer-size-to": self.size,
-        }
-        if self.body_class:
-            attrs["bloomerp-set-drawer-body-class-to"] = self.body_class
-        return attrs
-
-
-class ObjectModalAction(ObjectAction, _ModalButton):
-    """Provide modal button defaults for a record action."""
-
-    method: ActionMethod = Field(
-        default="GET", description="HTTP method used to load the modal."
-    )
-
-    def default_button_attrs(self) -> dict[str, str]:
-        """Open the configured modal and load the response into it."""
-        return self.modal_button_attrs(self.label)
-
-
-class ObjectDrawerAction(ObjectAction, _DrawerButton):
-    """Provide drawer button defaults for a record action."""
-
-    method: ActionMethod = Field(
-        default="GET", description="HTTP method used to load the drawer."
-    )
-
-    def default_button_attrs(self) -> dict[str, str]:
-        """Open the configured drawer and load the response into it."""
-        return self.drawer_button_attrs(self.label)
-
-
-ObjectActionTarget = Literal["main", "modal", "drawer"]
-
-
-class DataviewDrawerAction(DataviewAction, _DrawerButton):
-    """Provide drawer button defaults for a dataview action."""
-
-    size: ActionDrawerSize = Field(default="2xl", description="Drawer width preset.")
-    method: ActionMethod = Field(
-        default="GET", description="HTTP method used to load the drawer."
-    )
-
-    def default_button_attrs(self) -> dict[str, str]:
-        """Open the configured drawer and load the response into it."""
-        return self.drawer_button_attrs(self.label)
-
-
-class DataviewModalAction(DataviewAction, _ModalButton):
-    """Provide modal button defaults for a dataview action."""
-
-    method: ActionMethod = Field(
-        default="GET", description="HTTP method used to load the modal."
-    )
-
-    def default_button_attrs(self) -> dict[str, str]:
-        """Open the configured modal and load the response into it."""
-        return self.modal_button_attrs(self.label)
-
-
-class _HTMLAction[Context](_ActionItem[Context]):
-    """Render a custom action template with optional context variables."""
-
-    shortcut: str | None = Field(
-        default=None, description="Optional dataview toolbar shortcut."
-    )
-    template_name: str = Field(description="Django template rendered for the action.")
-    context_func: Callable[[Context], dict[str, Any]] | None = Field(
-        default=None,
-        description="Python callback that supplies extra template variables.",
-    )
-
-
-class ObjectHTMLAction(_HTMLAction[ObjectActionContext]):
-    """Render an action template for a single record."""
-
-
-class DataviewHTMLAction(_HTMLAction[DataviewActionContext], _DataviewSelectionAction):
-    """Render an action template in the dataview toolbar."""
-
-
-class _ActionGrouping[Context](_ActionTrigger[Context]):
-    """Configure the shared dropdown trigger for a group of actions."""
-
-    button_size: Literal["xs", "sm", "md", "lg"] | None = Field(
-        default="sm", description="Size of the dropdown trigger button."
-    )
-
-
-class ObjectActionGrouping(_ActionGrouping[ObjectActionContext]):
-    """Render record actions and subgroups in a dropdown."""
-
-    button_size: Literal["xs", "sm", "md", "lg"] | None = Field(
-        default=None, description="Dropdown trigger size. Defaults to the record surface size."
-    )
-    actions: "list[ObjectActionDefinition]" = Field(
-        description="Child record actions and subgroups in display order."
-    )
-
-
-class DataviewActionGrouping(_ActionGrouping[DataviewActionContext], _DataviewSelectionAction):
-    """Render dataview actions and subgroups in a dropdown."""
-
-    actions: "list[DataviewActionDefinition]" = Field(
-        description="Child dataview actions and subgroups in display order."
-    )
-
-
-ObjectActionDefinition = (
-    ObjectAction | ObjectModalAction | ObjectDrawerAction | ObjectHTMLAction | ObjectActionGrouping
-)
-DataviewActionDefinition = (
-    DataviewAction | DataviewModalAction | DataviewDrawerAction | DataviewHTMLAction | DataviewActionGrouping
-)
-ObjectActionGrouping.model_rebuild()
-DataviewActionGrouping.model_rebuild()
-
-
-class DetailViewSettings(BaseModel):
+class DetailViewSettings(ObjectActionSettings):
     """Settings regarding detail views for a model.
 
     An empty ``tab_configurations`` list retains router-derived defaults. Each
@@ -658,24 +304,29 @@ class DetailViewSettings(BaseModel):
         return next((layout for layout in self.layouts if layout.is_default), None)
 
 
-class ModelViewSettings(BaseModel):
-    """Optional settings for a model's collection views."""
+class ModelViewSettings(ObjectActionSettings):
+    """Optional settings for a model's collection and create views."""
 
     skip_views: Optional[list[str]] = None
 
     default_dataviews: list[SerializeAsAny[BaseDataview]] = Field(default_factory=list)
 
+    dataview_actions: list[str] | None = Field(
+        default=None,
+        description=(
+            "Registered dataview toolbar action IDs in display order. "
+            "Omit to use the default toolbar or pass an empty list to hide it."
+        ),
+    )
+
+    create_redirect_url_name: str | None = Field(
+        default=None,
+        description="Named route to open after creation, reversed with the new record's primary key as `pk`.",
+    )
+
     embedded_queryset_scope: Callable[[HttpRequest, QuerySet, dict[str, str]], QuerySet] | None = Field(
         default=None,
         description="Narrow the authorized queryset for a signed inline Dataview layout.",
-    )
-
-    dataview_actions: (
-        list[DataviewActionDefinition]
-        | Callable[[type[Model]], list[DataviewActionDefinition]]
-    ) = Field(
-        default=get_default_dataview_actions,
-        description="Toolbar actions or a callable receiving the model. Defaults to the standard toolbar.",
     )
 
     @model_validator(mode="after")
@@ -701,11 +352,17 @@ class ModelViewSettings(BaseModel):
 class SearchSettings(BaseModel):
     """Optional settings for a model's search functionality."""
 
-    allow_global_search: bool = True
+    allow_global_search: bool = Field(
+        default=True, description="Allow this model to appear in global search."
+    )
 
-    string_search_fields: list[str] | None = None
+    string_search_fields: list[str] | None = Field(
+        default=None, description="Field paths to match against text queries."
+    )
 
-    include_search_routes: bool = True
+    include_search_routes: bool = Field(
+        default=True, description="Include the model's routes in search results."
+    )
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -789,53 +446,78 @@ class FieldSettings(BaseModel):
     form_factory: Optional[FormFactory] = None
 
 
-#
-StringSearchSettings = SearchSettings
-
-
 class BloomerpModelConfig(BaseModel):
+    """Configure how a Django model participates in Bloomerp.
+
+    <!--START_BLOOMERP_EXAMPLE title="Configure a custom model" kind="extension"-->
+    ```python
+    from bloomerp.models import BloomerpModelConfig
+    from bloomerp.models import BaseBloomerpModel
+
+
+    config = BloomerpModelConfig(
+        module=MyModule,
+        icon="fa fa-cube",
+        description="My model description",
+    )
+
+    class Customer(BaseBloomerpModel):
+        bloomerp_config = config
+
+        ...
+
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
     """
-    Used to define certain bloomerp related meta data on a model.
-    """
-    
-    module: str | type | None = None
+
+    module: str | type | None = Field(
+        default=None,
+        description="Owning module ID or Bloomerp module class.",
+    )
     icon: Optional[str] = Field(
         default="fa fa-cube",
-        description="Optional fa icon that represents the model"
+        description="Font awesome icon CSS classes used to represent the model. Example: 'fa fa-cube'",
     )
-    
     description: Optional[str] = Field(
         default=None,
-        description="A description of the model",
+        description="Human-readable description of the model.",
     )
-    
     tiles: list[SerializeAsAny[BaseTileConfig]] = Field(
         default_factory=list,
         description="Optional list of reusable tile configurations associated with this model.",
     )
-    field_settings: list[FieldSettings] = Field(default_factory=list)
-    is_internal: bool = False
-    api_settings: Optional[ApiSettings] = None
-    permission_settings: PermissionSettings = Field(default_factory=PermissionSettings)
-    create_redirect_url_func: Callable[[Model], str] | None = Field(
+    field_settings: list[FieldSettings] = Field(
+        default_factory=list,
+        description="Overrides applied when synchronizing application field metadata.",
+    )
+    is_internal: bool = Field(
+        default=False,
+        description="Exclude the model from global search and object reference discovery.",
+    )
+    api_settings: Optional[ApiSettings] = Field(
         default=None,
-        description="Python callback that resolves the redirect URL after object creation.",
+        description="Customize the generated REST API. Omit this to inherit the global API generation setting.",
     )
-    detail_view_settings: Optional[DetailViewSettings] = None
-    model_view_settings: Optional[ModelViewSettings] = None
-    object_actions: (
-        list[ObjectActionDefinition]
-        | Callable[[type[Model]], list[ObjectActionDefinition]]
-    ) = Field(
-        default=get_default_object_actions,
-        description="Record actions or a callable receiving the model. Defaults to the standard actions.",
+    permission_settings: PermissionSettings = Field(
+        default_factory=PermissionSettings,
+        description="Named default policies synchronized by the sync_defaults command.",
     )
-
-    string_search_settings: SearchSettings = SearchSettings(
-        allow_global_search=True, include_search_routes=True
+    detail_view_settings: Optional[DetailViewSettings] = Field(
+        default=None,
+        description="Object detail layouts, tabs, record actions, and skipped routes.",
     )
-
-    activity_log_settings: ActivityLogSettings = ActivityLogSettings(enabled=True)
+    model_view_settings: Optional[ModelViewSettings] = Field(
+        default=None,
+        description="Collection dataviews, record actions, create redirects, and skipped routes.",
+    )
+    string_search_settings: SearchSettings = Field(
+        default=SearchSettings(allow_global_search=True, include_search_routes=True),
+        description="Searchable field paths and participation in global search.",
+    )
+    activity_log_settings: ActivityLogSettings = Field(
+        default=ActivityLogSettings(enabled=True),
+        description="Activity logging and the optional callback for deciding what to record.",
+    )
 
     @field_validator("tiles")
     @classmethod

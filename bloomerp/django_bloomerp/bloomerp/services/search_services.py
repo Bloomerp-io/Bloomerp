@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict
 from bloomerp.models.application_field import ApplicationField
 from bloomerp.models.definition import BloomerpModelConfig, get_model_config
 from bloomerp.models.users.user import AbstractBloomerpUser
-from bloomerp.modules.definition import ModuleConfig, module_registry
+from bloomerp.modules.definition import ModuleConfig, MODULE_REGISTRY
 from bloomerp.permissions.definition import BloomerpPermission
 from bloomerp.permissions.manager import UserPolicyManager
 
@@ -115,24 +115,24 @@ def _normalize_key(value: str) -> str:
     return normalized.strip().casefold().replace("-", "_")
 
 
-def _ensure_module_registry_models() -> None:
+def _ensure_MODULE_REGISTRY_models() -> None:
     """Ensure dynamic models are mapped into the registry before scoped search."""
     try:
-        module_registry._register_models_from_apps()
+        MODULE_REGISTRY._register_models_from_apps()
     except Exception:  # noqa: BLE001 - preserve the registry refresh fallback
-        module_registry.refresh()
+        MODULE_REGISTRY.refresh()
 
 
 def _resolve_module(module_key: str) -> ModuleConfig | None:
     """Resolve a module by identifier, code or localized name, including prefixes."""
-    _ensure_module_registry_models()
+    _ensure_MODULE_REGISTRY_models()
     normalized = _normalize_key(module_key)
-    module = module_registry.get(normalized)
+    module = MODULE_REGISTRY.get(normalized)
     if module:
         return module
     exact_matches = []
     partial_matches = []
-    for item in module_registry.get_all().values():
+    for item in MODULE_REGISTRY.get_all().values():
         code = _normalize_key(item.code)
         name = _normalize_key(item.name)
         localized_name = _normalize_key(item.localized_name)
@@ -155,7 +155,7 @@ def _resolve_models_by_name(
     model_key: str, permission_manager: UserPolicyManager
 ) -> list[type[Model]]:
     """Resolve localized and partial model names within the user's accessible models."""
-    _ensure_module_registry_models()
+    _ensure_MODULE_REGISTRY_models()
     normalized = _normalize_key(model_key)
     matched = []
     for model in permission_manager.get_accessible_models(BloomerpPermission.VIEW):
@@ -258,7 +258,7 @@ class SearchManager:
                     parsed.error = "Module not found."
                 else:
                     parsed.scope = {"module": module.localized_name}
-                    parsed.models = module_registry.get_models_for_module(
+                    parsed.models = MODULE_REGISTRY.get_models_for_module(
                         module.id,
                         include_descendants=True,
                     )
@@ -275,7 +275,7 @@ class SearchManager:
                         parsed.error = "Module not found."
                     else:
                         module_models = set(
-                            module_registry.get_models_for_module(
+                            MODULE_REGISTRY.get_models_for_module(
                                 module.id,
                                 include_descendants=True,
                             )

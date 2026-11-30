@@ -26,6 +26,8 @@ from pydantic import (
     model_validator,
 )
 
+from bloomerp.utils.registry import RegistryDefinition
+
 
 class AgentPayload(BaseModel):
     """Reject unknown fields and non-finite numbers in structured payloads."""
@@ -356,24 +358,130 @@ class AIArtifactUpload[ArtifactPayloadT: AIArtifactPayload](Protocol):
         ...
 
 
-class AIArtifactTypeDefinition[ArtifactPayloadT: AIArtifactPayload](BaseModel):
-    """Define validation and optional presentation/discovery, never tool execution."""
+class AIArtifactTypeDefinition[ArtifactPayloadT: AIArtifactPayload](RegistryDefinition):
+    """Describe the versioned payload of an artifact available to agents and the UI.
+
+    The label and description callback summarize validated payload data. Supply
+    an authorization callback when the artifact refers to stored objects with
+    access rules. Keep earlier schema versions registered while saved artifacts
+    still use them.
+
+    <!--START_BLOOMERP_EXAMPLE title="Register an artifact for a review note" kind="extension"-->
+    Define a self-contained payload and describe only data carried by that
+    payload.
+
+    ```python
+    from pydantic import Field
+
+    from bloomerp.agents.artifacts.registry import AI_ARTIFACT_REGISTRY
+    from bloomerp.agents.definition import AIArtifactDescription, AIArtifactPayload, AIArtifactTypeDefinition
+
+
+    class ReviewNotePayload(AIArtifactPayload):
+        '''Store the note that will be presented with the artifact.'''
+
+        title: str = Field(min_length=1)
+        note: str = Field(min_length=1)
+
+
+    def describe_review_note(payload: ReviewNotePayload) -> AIArtifactDescription:
+        '''Use the note itself to build the artifact's title and summary.'''
+        return AIArtifactDescription(title=payload.title, summary=payload.note)
+
+
+    review_note = AIArtifactTypeDefinition[ReviewNotePayload](
+        id="example.review_note",
+        label="Review note",
+        model=ReviewNotePayload,
+        describe=describe_review_note,
+    )
+    AI_ARTIFACT_REGISTRY.register(review_note)
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+
+    <!--START_BLOOMERP_EXAMPLE title="Add a new artifact schema version" kind="extension"-->
+    Extend the previous example with a category. Register version two
+    alongside version one so stored notes still resolve their original payload
+    contract.
+
+    ```python
+    from pydantic import Field
+
+    from bloomerp.agents.artifacts.registry import AI_ARTIFACT_REGISTRY
+    from bloomerp.agents.definition import AIArtifactDescription, AIArtifactTypeDefinition
+
+
+    class CategorizedReviewNote(ReviewNotePayload):
+        '''Store an optional category in version two.'''
+
+        category: str = Field(default="general")
+
+
+    def describe_categorized_note(payload: CategorizedReviewNote) -> AIArtifactDescription:
+        '''Include the category in the note summary.'''
+        return AIArtifactDescription(
+            title=payload.title,
+            summary=f"{payload.category}: {payload.note}",
+        )
+
+
+    categorized_note = AIArtifactTypeDefinition[CategorizedReviewNote](
+        id="example.review_note",
+        schema_version=2,
+        label="Categorized review note",
+        model=CategorizedReviewNote,
+        describe=describe_categorized_note,
+    )
+    AI_ARTIFACT_REGISTRY.register(categorized_note)
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid", arbitrary_types_allowed=True)
 
-    key: str = Field(pattern=r"^[a-z][a-z0-9_.-]*$")
-    schema_version: int = Field(default=1, ge=1)
-    label: str
-    model: type[ArtifactPayloadT]
-    describe: Callable[[ArtifactPayloadT], AIArtifactDescription]
-    authorize: AIArtifactAuthorizer[ArtifactPayloadT] | None = None
-    icon: str | None = None
-    render_cls: type[AIArtifactRenderer] | None = None
-    search: AIArtifactSearch[ArtifactPayloadT] | None = None
-    upload: AIArtifactUpload[ArtifactPayloadT] | None = None
-    selection_file_id: Callable[[ArtifactPayloadT], UUID | None] | None = None
-    tool_names: tuple[str, ...] = ()
-    tool_result_adapters: tuple[type[AIArtifactToolResultAdapter], ...] = ()
+    id: str = Field(
+        pattern=r"^[a-z][a-z0-9_.-]*$",
+        description="Stable ID shared by all schema versions of an artifact type.",
+    )
+    schema_version: int = Field(
+        default=1,
+        ge=1,
+        description="Version used to resolve the exact stored payload schema.",
+    )
+    label: str = Field(description="Name shown for this artifact type.")
+    model: type[ArtifactPayloadT] = Field(description="Pydantic model for the artifact payload.")
+    describe: Callable[[ArtifactPayloadT], AIArtifactDescription] = Field(
+        description="Callback that supplies the display title and summary.",
+    )
+    authorize: AIArtifactAuthorizer[ArtifactPayloadT] | None = Field(
+        default=None,
+        description="Optional check on whether a user can access the artifact source.",
+    )
+    icon: str | None = Field(default=None, description="Icon shown for this artifact type.")
+    render_cls: type[AIArtifactRenderer] | None = Field(
+        default=None,
+        description="Optional renderer for the artifact's presentation.",
+    )
+    search: AIArtifactSearch[ArtifactPayloadT] | None = Field(
+        default=None,
+        description="Optional callback that searches for available artifacts.",
+    )
+    upload: AIArtifactUpload[ArtifactPayloadT] | None = Field(
+        default=None,
+        description="Optional callback that uploads content for an artifact.",
+    )
+    selection_file_id: Callable[[ArtifactPayloadT], UUID | None] | None = Field(
+        default=None,
+        description="Optional callback that resolves an artifact's stored file ID.",
+    )
+    tool_names: tuple[str, ...] = Field(
+        default=(),
+        description="Tool names associated with this artifact type.",
+    )
+    tool_result_adapters: tuple[type[AIArtifactToolResultAdapter], ...] = Field(
+        default=(),
+        description="Adapters that turn tool results into artifact candidates.",
+    )
 
 
 PAYLOAD_SCHEMAS: dict[str, type[BaseModel]] = {

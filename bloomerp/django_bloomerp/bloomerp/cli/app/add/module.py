@@ -12,4 +12,4 @@
 # enabled: bool = True - Whether the module is enabled.
 # tiles: tuple[str, ...] = () - Reusable tile configuration import paths.
 # workspaces: tuple[str, ...] = () - WorkspaceLayout import paths.
-# Registration: module_registry discovers BloomerpModule subclasses in app modules.
+# Registration: MODULE_REGISTRY discovers BloomerpModule subclasses in app modules.

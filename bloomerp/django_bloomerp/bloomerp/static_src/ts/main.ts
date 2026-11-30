@@ -87,6 +87,7 @@ import { DocumentTemplateBuilder } from './components/DocumentTemplateBuilder';
 import { SetupAnimationListener } from './utils/animations';
 import BaseWizard from './components/BaseWizard';
 import showMessage from './utils/messages';
+import { setupRequestErrorToasts } from './utils/requestErrors';
 import { copyToClipboard } from './utils/clipboard';
 import Breadcrumb from './components/Breadcrumb';
 import ResizableDiv from './components/ResizableDiv';
@@ -203,6 +204,7 @@ registerComponent('document-template-text-editor', DocumentTemplateTextEditor);
 
 // Messages
 registerComponent('ui-message', UiMessage);
+setupRequestErrorToasts();
 
 // CRUD detail/create view
 registerComponent('object-crud-view-container', ObjectCRUDViewContainer);

@@ -46,7 +46,7 @@ def describe_tile(payload: TileArtifactPayload) -> AIArtifactDescription:
 
 
 TILE_ARTIFACT = AIArtifactTypeDefinition[TileArtifactPayload](
-    key="tile",
+    id="tile",
     label="Tile",
     model=TileArtifactPayload,
     describe=describe_tile,

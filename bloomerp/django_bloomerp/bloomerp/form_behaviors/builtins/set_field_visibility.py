@@ -25,6 +25,7 @@ class SetFieldVisibilityForm(forms.Form):
     visibility = forms.ChoiceField(
         label=_('Visibility'),
         choices=(("visible", _("Visible")), ("hidden", _("Hidden"))),
+        help_text=_("Use visible to show the target field or hidden to hide it while retaining its draft value."),
     )
 
 
@@ -62,4 +63,20 @@ SET_FIELD_VISIBILITY = BehaviorActionDefinition(
     execute=set_field_visibility,
     config_form_factory=set_field_visibility_config_form_factory,
     group=_("Field state"),
+    documentation="""
+    <!--START_BLOOMERP_EXAMPLE title="Hide the delivery address for pickup" kind="usage"-->
+    Listen to `shipping_method` and put this action in the rule that matches
+    pickup. Use a second rule with `visible` to show the address for delivery.
+
+    ```python
+    from bloomerp.form_behaviors.definition import BehaviorAction
+
+    action = BehaviorAction(
+        action="set_field_visibility",
+        target_field="delivery_address",
+        config={"visibility": "hidden"},
+    )
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+    """,
 )

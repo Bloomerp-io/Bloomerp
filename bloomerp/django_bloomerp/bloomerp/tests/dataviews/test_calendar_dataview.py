@@ -11,7 +11,7 @@ from pydantic import ValidationError
 
 from bloomerp.dataviews.calendar.config import CalendarDataView
 from bloomerp.dataviews.calendar.renderer import CalendarDataviewRenderer
-from bloomerp.models.definition import can_create_dataview_object
+from bloomerp.actions.builtins.dataview.add import can_create_dataview_object
 from bloomerp.tests.base import BloomerpDataviewTestCase
 
 
@@ -20,13 +20,16 @@ class TestCalendarDataview(BloomerpDataviewTestCase):
 
     def test_creation_requires_a_route_and_add_permission(self) -> None:
         """Avoid exposing cell creation when either the model route or user add access is absent."""
-        state = SimpleNamespace(model=Mock(), request=SimpleNamespace(user=Mock()), content_type=SimpleNamespace(pk=10))
+        state = SimpleNamespace(
+            model=Mock(), request=SimpleNamespace(user=Mock()),
+            content_type=SimpleNamespace(pk=10), create_url=None,
+        )
         with patch("bloomerp.permissions.manager.UserPolicyManager") as manager:
             manager.return_value.has_global_permission.return_value = False
             self.assertFalse(can_create_dataview_object(state))
             manager.return_value.has_global_permission.return_value = True
             with patch("bloomerp.utils.models.get_create_view_url", return_value="items_add"), patch(
-                "django.urls.reverse", side_effect=NoReverseMatch,
+                "bloomerp.actions.builtins.dataview.add.reverse", side_effect=NoReverseMatch,
             ):
                 self.assertFalse(can_create_dataview_object(state))
 

@@ -16,11 +16,11 @@ from django.utils.translation import gettext as _
 
 from bloomerp.dataviews.definition import BaseDataviewRenderer, DataviewPagination
 from bloomerp.dataviews.file_browser.config import _get_related_fields, _resolve_object
-from bloomerp.modules.definition import module_registry
+from bloomerp.modules.definition import MODULE_REGISTRY
 from bloomerp.utils.models import string_search_on_qs
 
 if TYPE_CHECKING:
-    from bloomerp.models.definition import DataviewActionContext
+    from bloomerp.actions.definition import DataviewActionContext
     from bloomerp.models.files.file_node import FileNode
     from bloomerp.models.files.file_reference import FileReference
 
@@ -109,7 +109,7 @@ class FileBrowserRenderer(BaseDataviewRenderer):
                     "content_type_id": reference.content_type_id,
                     "field_label": str(field.title) if field else "",
                 }
-                module = module_registry.get_module_for_model(type(obj))
+                module = MODULE_REGISTRY.get_module_for_model(type(obj))
                 module_id = (module.full_id or module.code) if module else "__other__"
                 path = [module_id, str(reference.content_type_id), str(obj.pk)]
                 labels = [module.localized_name if module else _("Other"), str(obj._meta.verbose_name_plural), str(obj)]
@@ -214,7 +214,7 @@ class FileBrowserRenderer(BaseDataviewRenderer):
     @cached_property
     def browser_context(self) -> dict[str, Any]:
         """Build the current folder's permission-filtered rows and navigation."""
-        from bloomerp.models.definition import get_object_actions
+        from bloomerp.services.action_services import get_object_actions
         from bloomerp.models.files.file_node import FileNode
         files, entries = self._visible_entries()
         mode = self.state.request.GET.get("folder_type", getattr(self.options, "folder_type", "virtual"))
@@ -222,7 +222,10 @@ class FileBrowserRenderer(BaseDataviewRenderer):
         context = self._physical_context(files) if mode == "physical" else self._virtual_context(files, entries)
         context.update({
             "folder_type": mode,
-            "file_actions": get_object_actions(FileNode, surface="dataview_item"),
+            "file_actions": (
+                self.state.object_actions if self.state.model is FileNode
+                else get_object_actions(FileNode, surface="dataview_item")
+            ),
             "file_content_type_id": ContentType.objects.get_for_model(FileNode).pk,
         })
         return context

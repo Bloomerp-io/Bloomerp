@@ -17,16 +17,14 @@ from django.utils.translation import gettext, gettext_noop
 from django.utils.translation import gettext_lazy as _
 from django_htmx.http import HttpResponseClientRefresh, trigger_client_event
 
+from bloomerp.actions import OBJECT_ACTION_REGISTRY, ObjectActionDefinition
+from bloomerp.actions.definition import ObjectActionContext
 from bloomerp.models.base_bloomerp_model import BloomerpModel
 from bloomerp.models.definition import (
     ApiSettings,
     BloomerpModelConfig,
-    ObjectAction,
-    ObjectActionContext,
-    ObjectActionDefinition,
     SearchSettings,
 )
-from bloomerp.models.actions.object.builtins import get_default_object_actions
 from bloomerp.permissions.definition import BloomerpPermission, PermissionMatch
 
 from .tutorial_step import TutorialStep
@@ -103,36 +101,12 @@ def publish_revision_action(context: ObjectActionContext) -> HttpResponse:
     )
 
 
-def tutorial_revision_object_actions(
-    model: type[models.Model],
-) -> list[ObjectActionDefinition]:
-    """Add editing and publication to the standard revision actions."""
-    return [
-        *get_default_object_actions(model),
-        ObjectAction(
-            id="edit-revision",
-            label=gettext_noop("Edit"),
-            icon="fa-solid fa-pencil",
-            button_attrs=edit_revision_button_attrs,
-            should_render_func=can_render_edit_revision,
-        ),
-        ObjectAction(
-            id="publish-revision",
-            label=gettext_noop("Publish"),
-            icon="fa-solid fa-upload",
-            execution_func=publish_revision_action,
-            should_render_func=can_render_publish_revision,
-        ),
-    ]
-
-
 TUTORIAL_REVISION_CONFIG = BloomerpModelConfig(
     is_internal=True,
     api_settings=ApiSettings(enable_auto_generation=False),
     string_search_settings=SearchSettings(
         allow_global_search=False, include_search_routes=False
     ),
-    object_actions=tutorial_revision_object_actions,
 )
 
 
@@ -254,3 +228,30 @@ class TutorialRevision(BloomerpModel):
             "tutorial": self.tutorial,
             "number": self.number,
         }
+
+
+OBJECT_ACTION_REGISTRY.register(
+    "edit-revision",
+    ObjectActionDefinition(
+        models=TutorialRevision,
+        id="edit-revision",
+        label=gettext_noop("Edit"),
+        description="Open this tutorial revision in the editor.",
+        icon="fa-solid fa-pen",
+        is_visible=can_render_edit_revision,
+        get_button_attrs=edit_revision_button_attrs,
+    ),
+)
+OBJECT_ACTION_REGISTRY.register(
+    "publish-revision",
+    ObjectActionDefinition(
+        models=TutorialRevision,
+        id="publish-revision",
+        label=gettext_noop("Publish"),
+        description="Publish the selected tutorial revision.",
+        icon="fa-solid fa-upload",
+        method="POST",
+        is_visible=can_render_publish_revision,
+        execute=publish_revision_action,
+    ),
+)

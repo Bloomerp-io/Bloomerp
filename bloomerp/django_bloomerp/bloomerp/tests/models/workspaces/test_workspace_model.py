@@ -250,7 +250,7 @@ class TestWorkspaceModel(BloomerpModelTestCase, BaseBloomerpTestCaseWithModels):
         ]
         self.planning_registry = ModuleRegistry()
         self.planning_registry.register(PlanningModule.to_config())
-        with patch("bloomerp.models.workspaces.workspace.module_registry", self.planning_registry):
+        with patch("bloomerp.models.workspaces.workspace.MODULE_REGISTRY", self.planning_registry):
             return Workspace.create_default_for_user(self.admin_user, module_id="planning")
 
     def planning_workspaces_are_materialized(self, selected):
@@ -276,7 +276,7 @@ class TestWorkspaceModel(BloomerpModelTestCase, BaseBloomerpTestCaseWithModels):
             Initiative._meta.label_lower: Initiative,
         }
         self.todos_registry.validate_workspace_tile_references()
-        with patch("bloomerp.models.workspaces.workspace.module_registry", self.todos_registry):
+        with patch("bloomerp.models.workspaces.workspace.MODULE_REGISTRY", self.todos_registry):
             return Workspace.create_default_for_user(
                 self.admin_user,
                 module_id="todos_and_initiatives",

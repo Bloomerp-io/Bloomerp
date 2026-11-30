@@ -11,7 +11,12 @@ from bloomerp.views.mixins.layout_mixin import LayoutMixin
 
 
 class LayoutFormMixin(LayoutMixin, FormMixin):
-    """Transform form fields into rendered layout items."""
+    """Place fields from a Django form in a Bloomerp layout.
+
+    Pair it with a form view. Set `form_class` and supply a `FieldLayout`
+    with item IDs matching the form field names. Override `get_layout_widget()`
+    when an individual field needs a layout-specific widget.
+    """
 
     apply_permissions: bool = True
     label_extractor_func = lambda self, item: self.render_label(item)

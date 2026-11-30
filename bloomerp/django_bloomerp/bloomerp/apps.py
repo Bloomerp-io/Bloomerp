@@ -47,7 +47,7 @@ class BloomerpApp(AppConfig):
         from bloomerp.signals.automation_signals import setup_automation_signals
         from bloomerp.signals.inbox_source_signals import ensure_inbox_source_schedules
         from bloomerp.communication.inbox_sources import InboxSourceRegistry
-        from bloomerp.modules.definition import module_registry
+        from bloomerp.modules.definition import MODULE_REGISTRY
         from bloomerp.signals.activity_log_signals import before_save_of_object  # noqa: F401
         from bloomerp.signals.activity_log_signals import after_save_of_object
         from bloomerp.signals.activity_log_signals import before_delete_of_object  # noqa: F401
@@ -86,7 +86,7 @@ class BloomerpApp(AppConfig):
             pass
 
         # Refresh the module registry
-        module_registry.refresh()
+        MODULE_REGISTRY.refresh()
 
         if not self._should_run_startup_validation():
             return

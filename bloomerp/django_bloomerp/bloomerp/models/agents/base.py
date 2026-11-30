@@ -13,7 +13,7 @@ from bloomerp.models.definition import (
     ActivityLogSettings,
     ApiSettings,
     BloomerpModelConfig,
-    StringSearchSettings,
+    SearchSettings,
 )
 from bloomerp.modules.bloomai import BloomAIModule
 
@@ -22,9 +22,9 @@ from .fields import AgentJSONField
 
 def agent_search_settings(
     *, include_search_routes: bool = False, allow_global_search: bool = False
-) -> StringSearchSettings:
+) -> SearchSettings:
     """Build agent search settings with search routes disabled unless opted in."""
-    return StringSearchSettings(
+    return SearchSettings(
         allow_global_search=allow_global_search,
         include_search_routes=include_search_routes,
     )

@@ -173,22 +173,26 @@ class TestRecipientsComponent(PhoneDirectoryFixtures, BloomerpComponentTestCase)
         return "im-internal-create_group" in section and all(
             not group["actions"]
             for group in response.context["groups"]
-            if group["provider"].key != "internal"
+            if group["provider"].id != "internal"
         )
 
     def prepare_alternate_creation(self, scenario: RequestScenario) -> None:
         """Expose a definition-owned action on a provider with no recipient selection steps."""
+        group_action = next(
+            action for action in INTERNAL_IM_PROVIDER.creation_actions if action.key == "create_group"
+        )
         action = replace(
-            INTERNAL_IM_PROVIDER.creation_actions[0],
+            group_action,
             key="example_action",
             label="Example creation",
         )
-        provider = replace(
-            INTERNAL_IM_PROVIDER,
-            key="example",
-            display_name="Example provider",
-            selection_steps=(),
-            creation_actions=(action,),
+        provider = INTERNAL_IM_PROVIDER.model_copy(
+            update={
+                "id": "example",
+                "display_name": "Example provider",
+                "selection_steps": (),
+                "creation_actions": (action,),
+            }
         )
         self.enterContext(
             patch.dict(IM_PROVIDER_REGISTRY._registry, {"example": provider})

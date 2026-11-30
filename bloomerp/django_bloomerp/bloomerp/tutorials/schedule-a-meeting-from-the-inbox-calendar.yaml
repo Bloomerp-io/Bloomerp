@@ -1,0 +1,151 @@
+schema_version: 1
+tutorial:
+  source_key: schedule-a-meeting-from-the-inbox-calendar
+  name: Schedule a meeting from the Inbox calendar
+  description: >-
+    <p>Schedule a practice meeting with a teammate who has agreed to help,
+    then find the event again and reschedule it. You need access to create
+    and edit events on the calendar you choose.</p>
+  available_to_all: true
+  required_access:
+    bloomerp.calendarevent:
+      global_permissions: [view, add, change]
+      field_permissions:
+        title: [add]
+        organizer_email: [add]
+        inboxes: [add]
+        organizing_inbox: [add]
+        all_day: [add]
+        start: [add]
+        end: [add]
+        event_timezone: [add]
+  topics: [getting-started]
+  revisions:
+    - number: 1
+      published_at: "2026-11-27T00:00:00+01:00"
+      trigger_route: inbox
+      auto_start: false
+      steps:
+        - sequence: 1
+          key: open-calendar
+          name: Open your Inbox calendar
+          destination_route: inbox
+          show_as_tooltip: true
+          include_backdrop: false
+          advance_mode: navigation
+          advance_url_pattern: '/inbox/*/calendar/'
+          text: >-
+            <p>In <strong>Inbox</strong>, switch to your own inbox using
+            <strong>Select Inbox</strong> if needed. Select
+            <strong>Calendar</strong> to open its schedule.</p>
+          interaction:
+            highlights:
+              - {id: calendar, label: Calendar, selector: '#inbox [data-inbox-calendar]', allow_interaction: true}
+            tooltip_highlight_id: calendar
+            before: []
+            after: []
+
+        - sequence: 2
+          key: open-event-form
+          name: Start a meeting
+          show_as_tooltip: true
+          include_backdrop: false
+          advance_mode: click
+          advance_delay_ms: 250
+          hide_next_button: true
+          text: >-
+            <p>Select <strong>Add</strong> to open the event form. You can
+            choose another calendar in the form if you have access to it.</p>
+          interaction:
+            highlights:
+              - {id: add, label: Add event, selector: '#main-content [data-dataview-create-button]', allow_interaction: true}
+            advance_highlight_id: add
+            tooltip_highlight_id: add
+            before: []
+            after: []
+
+        - sequence: 3
+          key: set-time
+          name: Choose a title and time
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Use <strong>Practice meeting</strong> as the <strong>Event
+            title</strong>. Check the selected <strong>Calendar</strong> and
+            set a start and end time later today or on a day you can easily
+            find again. Leave <strong>All day</strong> off and confirm the
+            <strong>Timezone</strong>.</p>
+          interaction:
+            highlights:
+              - {id: title, label: Event title, selector: '#calendar-event-create-form input[name="title"]', allow_interaction: true}
+              - {id: start, label: Start time, selector: '#calendar-event-create-form input[name="start_time"]', allow_interaction: true}
+            tooltip_highlight_id: title
+            before: []
+            after: []
+
+        - sequence: 4
+          key: invite-participant
+          name: Add a test participant and send
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>In <strong>Participants</strong>, search for and select a
+            teammate who has agreed to receive the practice meeting.
+            Selecting a BloomERP user adds it to their calendar.</p>
+            <p>To send an email invitation as well, choose a connected
+            account under <strong>Send from</strong> and enable
+            <strong>Email invitations</strong>. Review the calendar, time,
+            and participant, then select <strong>Send</strong>. Continue
+            once the event is saved.</p>
+          interaction:
+            highlights:
+              - {id: participants, label: Participants, selector: '#calendar-event-create-form [data-layout-item-id="attendees"] input[role="combobox"]', allow_interaction: true}
+              - {id: send, label: Send meeting, selector: '#calendar-event-create-form #object-crud-container-save-button', allow_interaction: true}
+            tooltip_highlight_id: participants
+            before: []
+            after: []
+
+        - sequence: 5
+          key: find-event
+          name: Find the saved meeting
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Use <strong>Today</strong> or the arrows above the calendar
+            to return to the period you scheduled. Look for
+            <strong>Practice meeting</strong> at the time you chose.
+            Double-click it to open its event details, then continue.</p>
+          interaction:
+            highlights:
+              - {id: today, label: Today, selector: '#main-content [data-calendar-nav="today"]', allow_interaction: true}
+            tooltip_highlight_id: today
+            before: []
+            after: []
+
+        - sequence: 6
+          key: reschedule
+          name: Reschedule the meeting
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>In <strong>Update</strong> for the event, move the start and
+            end forward by 15 minutes. Keep the participant selected.
+            Check the email invitation option if you want to send them an
+            email update, then select <strong>Send</strong> to save the
+            changes.</p>
+          interaction:
+            highlights:
+              - {id: start, label: New start time, selector: '#calendar-event-create-form input[name="start_time"]', allow_interaction: true}
+              - {id: save, label: Save the change, selector: '#calendar-event-create-form #object-crud-container-save-button', allow_interaction: true}
+            tooltip_highlight_id: start
+            before: []
+            after: []
+
+        - sequence: 7
+          key: verify-change
+          name: Check the updated time
+          include_backdrop: false
+          text: >-
+            <p>Return to the Inbox calendar and confirm the meeting now
+            appears at the new time. Ask your test participant to check
+            the time on their calendar too.</p>

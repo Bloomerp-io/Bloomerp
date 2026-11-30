@@ -301,7 +301,7 @@ class TestI18nConfiguration(SimpleTestCase):
         app = SimpleNamespace(label="vendas")
 
         with patch(
-            "bloomerp.i18n.modules.module_registry.get_all",
+            "bloomerp.i18n.modules.MODULE_REGISTRY.get_all",
             return_value={"users": module},
         ):
             messages = module_messages(app)

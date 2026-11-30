@@ -7,12 +7,15 @@ from django.urls import reverse
 from django.utils import timezone
 from playwright.sync_api import expect
 
+from bloomerp.docs_generator.tutorials.sync_tutorials import sync_default_tutorials
 from bloomerp.models import EmailAccount
 from bloomerp.models.communication.calendar import BookingLink
 from bloomerp.models.communication.inbox.inbox import Inbox
 from bloomerp.models.communication.inbox.inbox_folder import InboxFolder
 from bloomerp.models.communication.inbox.inbox_item import InboxItem
-from bloomerp.models.communication.inbox.user_inbox_preference import UserInboxPreference
+from bloomerp.models.communication.inbox.user_inbox_preference import (
+    UserInboxPreference,
+)
 from bloomerp.services.preference_services import PreferenceManager
 from bloomerp.tests.base import BloomerpE2ETestCase, E2EAction, E2ERequestScenario
 
@@ -71,7 +74,61 @@ class TestInboxViewE2E(BloomerpE2ETestCase):
                 E2EAction(name="Open the list and view a booking in place", execute=self.open_booking_links),
                 E2EAction(name="Create a booking and refresh the list", execute=self.create_booking_link),
             ],
+        ), E2ERequestScenario(
+            name="The shipped Inbox tutorial advances through real folder, filter, and search controls",
+            user=self.admin_user,
+            url=reverse("inbox"),
+            prepare=self.prepare_inbox_tutorial,
+            actions=[E2EAction(name="Follow the interactive Inbox tutorial", execute=self.follow_inbox_tutorial)],
         )]
+
+    def prepare_inbox_tutorial(self) -> None:
+        """Install the default tutorial and seed results for its filter and search steps."""
+        sync_default_tutorials()
+        folder, _ = self.following.folder.inbox.folders.get_or_create(
+            type="in_app_notifications"
+        )
+        for title, is_read in [
+            ("Review invoice", False),
+            ("Check delivery", False),
+            ("Archived report", True),
+        ]:
+            InboxItem.objects.create(
+                folder=folder,
+                item_type="notification",
+                title=title,
+                is_read=is_read,
+                datetime_received=timezone.now(),
+            )
+
+    def follow_inbox_tutorial(self) -> None:
+        """Advance by operating the Inbox and verify each resulting change."""
+        self.page.get_by_role("button", name="Tutorials for this page").click()
+        self.page.get_by_role("menuitem", name="Navigate the Inbox", exact=True).click()
+        card = self.page.locator("#tutorial-presentation")
+        card.get_by_role("button", name="Start", exact=True).click()
+
+        expect(card.get_by_role("heading", name="Open the folder menu")).to_be_visible()
+        self.page.locator("#select-folder-dropdown > button").click()
+        expect(card.get_by_role("heading", name="Switch to Notifications")).to_be_visible()
+        self.page.get_by_role("menuitem", name="Notifications", exact=True).click()
+        items = self.page.locator("#inbox-items")
+        expect(items.get_by_text("Archived report")).to_be_visible()
+
+        expect(card.get_by_role("heading", name="Open the Filters menu")).to_be_visible()
+        self.page.get_by_role("button", name="Filters", exact=True).click()
+        expect(card.get_by_role("heading", name="Find unread items")).to_be_visible()
+        self.page.get_by_role("menuitem", name="Unread", exact=True).click()
+        expect(items.get_by_text("Archived report")).to_be_hidden()
+        expect(items.get_by_text("Check delivery")).to_be_visible()
+
+        expect(card.get_by_role("heading", name="Search the current folder")).to_be_visible()
+        self.page.get_by_role("textbox", name="Search inbox").fill("invoice")
+        expect(items.get_by_text("Check delivery")).to_be_hidden()
+        expect(items.get_by_text("Review invoice")).to_be_visible()
+        expect(card.get_by_role("heading", name="Open and read an item")).to_be_visible()
+        card.get_by_role("button", name="Finish", exact=True).click()
+        expect(card).to_be_hidden()
 
     def open_booking_links(self) -> None:
         """Load the booking table and open a row without navigating away."""

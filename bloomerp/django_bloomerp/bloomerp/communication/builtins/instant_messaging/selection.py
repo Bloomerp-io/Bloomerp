@@ -21,7 +21,7 @@ def resolve_steps(
     cursor: str = "",
 ) -> tuple[dict[str, str], IMSelectionStep | None, IMSelectionPage]:
     """Revalidate each prerequisite and return the next unresolved selection."""
-    selected: dict[str, str] = {"_provider": provider.key}
+    selected: dict[str, str] = {"_provider": provider.id}
     for step in provider.selection_steps:
         value = submitted.get(step.key, "")
         if cursor and not value:

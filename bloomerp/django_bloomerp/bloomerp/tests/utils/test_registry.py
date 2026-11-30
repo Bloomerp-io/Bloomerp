@@ -17,13 +17,14 @@ class TestBloomerpRegistry(TestCase):
         """
         key = "EXTERNAL_TILE"
         external_tile = TileTypeDefinition(
+            id=key,
             name="External Tile",
             description="A tile registered by an external app.",
             icon="fa-solid fa-puzzle-piece",
         )
 
         try:
-            TILE_TYPE_REGISTRY.register(key, external_tile)
+            TILE_TYPE_REGISTRY.register(external_tile)
 
             self.assertIn(external_tile, TILE_TYPE_REGISTRY.values())
             self.assertIs(TILE_TYPE_REGISTRY.get(key), external_tile)

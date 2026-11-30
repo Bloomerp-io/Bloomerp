@@ -16,15 +16,12 @@ from bloomerp.dataviews.kanban.config import KanbanDataView
 from bloomerp.dataviews.table.config import TableDataView
 from bloomerp.models import FieldLayout, LayoutItem, LayoutRow
 from bloomerp.models.definition import (
-    ActionResponse,
     BloomerpModelConfig,
     DetailTab,
     DetailTabsConfiguration,
     DetailViewSettings,
     ModelViewSettings,
-    ObjectAction,
-    ObjectActionDefinition,
-    StringSearchSettings,
+    SearchSettings,
 )
 from bloomerp.utils.models import get_list_view_url
 from bloomerp.workspaces.analytics_tile.model import AnalyticsTileFilter, FieldConfig
@@ -88,7 +85,7 @@ class Todo(BloomerpModel):
 
     bloomerp_config = BloomerpModelConfig(
         module="todos_and_initiatives",
-        string_search_settings=StringSearchSettings(
+        string_search_settings=SearchSettings(
             string_search_fields=["title", "content"],
         ),
         model_view_settings=ModelViewSettings(
@@ -510,5 +507,3 @@ class Todo(BloomerpModel):
             return ""
         
         return f"todo/{str(self.id)[-4:]}-{slugify(self.title)}"
-
-    

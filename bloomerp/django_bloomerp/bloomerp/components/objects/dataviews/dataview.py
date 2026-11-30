@@ -5,7 +5,7 @@ from django import forms
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import FieldDoesNotExist, ValidationError
 from django.db.models import Q, QuerySet
-from django.http import Http404, HttpRequest, HttpResponse
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, render
 from django.template.loader import render_to_string
 from django.urls import reverse
@@ -13,6 +13,9 @@ from django.utils.safestring import mark_safe
 from django.views.generic import TemplateView
 from pydantic import ValidationError as PydanticValidationError
 
+from bloomerp.actions.builtins.dataview.add import can_create_dataview_object
+from bloomerp.actions.builtins.object.details import CONTACT_ACTION
+from bloomerp.actions.definition import DataviewActionContext, DataviewActionDefinition
 from bloomerp.dataviews.definition import (
     DATAVIEW_PAGE_PARAM,
     BaseDataview,
@@ -23,30 +26,23 @@ from bloomerp.dataviews.registry import DATAVIEW_REGISTRY
 from bloomerp.filters.manager import ModelFilterManager
 from bloomerp.filters.parser import parse_filters
 from bloomerp.models import ApplicationField
-from bloomerp.models.actions.dataview.add import can_create_dataview_object
-from bloomerp.models.actions.dataview.builtins import get_dataview_actions
-from bloomerp.models.actions.object.resolution import (
-    get_object_actions,
-    iter_object_actions,
-)
-from bloomerp.models.definition import (
-    DataviewActionContext,
-    DataviewHTMLAction,
-    ObjectHTMLAction,
-    get_model_config,
-)
+from bloomerp.models.definition import get_model_config
 from bloomerp.models.users.user_list_view_preference import UserListViewPreference
 from bloomerp.permissions.definition import BloomerpPermission
 from bloomerp.permissions.manager import UserPolicyManager
 from bloomerp.router import router
 from bloomerp.services.action_services import (
     ACTION_DATAVIEW_PREFERENCE_PARAM,
+    ACTION_DATAVIEW_RENDER_PARAM,
+    ACTION_DATAVIEW_SOURCE_PARAM,
+    get_dataview_actions,
+    get_object_actions,
+    iter_actions,
     render_action,
     with_dataview_context,
 )
 from bloomerp.services.object_contact_services import (
     get_object_contact_access,
-    object_contact_context,
 )
 from bloomerp.services.preference_services import PreferenceManager
 from bloomerp.services.search_services import string_search_on_queryset
@@ -74,6 +70,8 @@ SHELL_RESERVED_QUERY_KEYS = REQUEST_TOKEN_QUERY_KEYS | {
     "_component_id",
     DATAVIEW_PAGE_PARAM,
     ACTION_DATAVIEW_PREFERENCE_PARAM,
+    ACTION_DATAVIEW_RENDER_PARAM,
+    ACTION_DATAVIEW_SOURCE_PARAM,
 }
 
 class _DataviewPage(HtmxMixin, TemplateView):
@@ -221,15 +219,12 @@ def _build_dataview_state(
                 key, filter_querydict.getlist(key) + (value if isinstance(value, list) else [value])
             )
     
-    filters = parse_filters(filter_querydict, model=Model)
-    
-    manager.validate_filters(Model, filters)
-    
-    filter_manager = ModelFilterManager(Model)
-    queryset = filter_manager.apply(
-        filters,
-        queryset
-    )
+    try:
+        filters = parse_filters(filter_querydict, model=Model)
+        manager.validate_filters(Model, filters)
+        queryset = ModelFilterManager(Model).apply(filters, queryset)
+    except ValidationError as error:
+        return HttpResponseBadRequest(" ".join(error.messages))
     
     queryset = _select_related_rendered_relations(
         queryset,
@@ -247,15 +242,11 @@ def _build_dataview_state(
         calculate_count = definition.renderer_cls.action_requires_count(renderer_action)
     count = queryset.count() if calculate_count else 0
     object_actions = get_object_actions(
-        Model, surface="dataview_item", group_all=definition.key == "calendar",
+        Model, surface="dataview_item", group_all=definition.id == "calendar",
+        allowed_ids=token.object_actions if token is not None else None,
     )
-    if token is not None and token.object_actions is not None:
-        object_actions = [action for action in object_actions if action.id in token.object_actions]
     permission_fields = dataview_render_fields + ([avatar_field] if avatar_field else [])
-    if any(
-        isinstance(action, ObjectHTMLAction) and action.context_func is object_contact_context
-        for action in iter_object_actions(object_actions)
-    ):
+    if any(action is CONTACT_ACTION for action in iter_actions(object_actions)):
         permission_fields.extend(get_object_contact_access(request).fields_for(Model))
     queryset = manager.annotate_field_permissions(
         queryset,
@@ -396,13 +387,14 @@ def _get_dataview_options(
 def _get_dataview_options_form(
     state: DataviewState,
 ) -> forms.Form | None:
+    """Build the options form using preferences for the selected dataview ID."""
     definition = DATAVIEW_REGISTRY.get(state.preference.view_type)
     if definition is None or not definition.config_cls.option_field_names():
         return None
 
     form_cls = definition.config_cls.form_factory(state)
     return form_cls(
-        initial=_get_dataview_options_initial(state.preference, definition.key)
+        initial=_get_dataview_options_initial(state.preference, definition.id)
     )
 
 
@@ -436,7 +428,8 @@ def build_dataview_action_context(
         str(value) for value in state.queryset.filter(pk__in=normalized_ids).values_list("pk", flat=True)
     } if normalized_ids else set()
     query = request_query_params(request)
-    query.pop(ACTION_DATAVIEW_PREFERENCE_PARAM, None)
+    for key in (ACTION_DATAVIEW_PREFERENCE_PARAM, ACTION_DATAVIEW_RENDER_PARAM, ACTION_DATAVIEW_SOURCE_PARAM):
+        query.pop(key, None)
     return DataviewActionContext(
         request=request,
         model=state.model,
@@ -447,7 +440,7 @@ def build_dataview_action_context(
         filters=state.filters or [],
         selected_ids=list(dict.fromkeys(str(value) for value in normalized_ids if str(value) in accessible_ids)),
         component_args=getattr(state.options, "component_args", {}),
-        render_id=render_id,
+        render_id=render_id or request.GET.get(ACTION_DATAVIEW_RENDER_PARAM),
         create_url=state.create_url,
     )
 
@@ -460,7 +453,6 @@ def _render_dataview_actions(
     """Render toolbar and selection controls with the same layout and visibility rules."""
     toolbar_actions: list[str] = []
     selection_actions: list[str] = []
-    allowed_ids = set(action_ids) if action_ids is not None else None
 
     def execution_url(action_id: str) -> str:
         """Build a server-action URL scoped to this toolbar's dataview."""
@@ -471,11 +463,7 @@ def _render_dataview_actions(
         return with_dataview_context(url, action_context)
 
     template_context = {**context, "model": action_context.model}
-    for action in get_dataview_actions(action_context.model):
-        if action_context.preference.pk is None and action.id in {"display-options", "select-preference"}:
-            continue
-        if allowed_ids is not None and action.id not in allowed_ids:
-            continue
+    for action in get_dataview_actions(action_context.model, action_ids):
         for selection_only, rendered_actions in ((False, toolbar_actions), (True, selection_actions)):
             markup = render_action(
                 action, action_context, template_context, execution_url,
@@ -483,7 +471,7 @@ def _render_dataview_actions(
             )
             if not markup:
                 continue
-            if selection_only or not isinstance(action, DataviewHTMLAction):
+            if selection_only or not (isinstance(action, DataviewActionDefinition) and action.render is not None):
                 markup = render_to_string(
                     "components/objects/dataview_actions/action.html",
                     {
@@ -534,10 +522,21 @@ def dataview(
         return state
 
     context_id = request_token_id(request)
-    if preference_was_explicit and request.user.is_authenticated and state.preference.pk is not None:
+    restrict_actions = actions is not None and state.layout_actions is None
+    if (
+        (preference_was_explicit or restrict_actions)
+        and request.user.is_authenticated
+        and getattr(getattr(request, "session", None), "session_key", None)
+    ):
         token = get_token(request) or RequestToken()
-        if state.model not in token.dataviews:
-            layout = DataviewToken(preference_id=state.preference.pk)
+        layout = token.dataviews.get(state.model)
+        if restrict_actions and layout is not None:
+            layout = layout.model_copy(update={"dataview_actions": actions})
+        elif layout is None and state.preference.pk is not None:
+            layout = DataviewToken(preference_id=state.preference.pk, dataview_actions=actions)
+        else:
+            layout = None
+        if layout is not None:
             token = token.model_copy(update={
                 "dataviews": {**token.dataviews, state.model: layout},
             })
@@ -579,7 +578,7 @@ def dataview(
     sync_url = (
         standalone
         or request.headers.get("X-Bloomerp-Sync-Url", "false").lower() == "true"
-        or definition.key == "file_browser"
+        or definition.id == "file_browser"
     )
     container_component_id = request.GET.get("_component_id") or getattr(
         state.options, "container_component_id", None,

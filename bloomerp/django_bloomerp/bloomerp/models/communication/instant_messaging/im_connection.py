@@ -13,7 +13,7 @@ def im_provider_choices() -> list[tuple[str, str]]:
     )
 
     return [
-        (provider.key, provider.display_name)
+        (provider.id, provider.display_name)
         for provider in IM_PROVIDER_REGISTRY.values()
         if not provider.internal
     ]

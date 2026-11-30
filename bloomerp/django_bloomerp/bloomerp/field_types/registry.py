@@ -9,14 +9,18 @@ from typing import TYPE_CHECKING, Any, Callable
 from django import forms
 from django.db import models
 from django.template import engines
+from pydantic import ConfigDict, Field
 
 from bloomerp.field_types.construction import FieldConstructionOption
 from bloomerp.field_types.display_options import FieldDisplayOption
-from bloomerp.lookups.definition import LookupDefinition
-from bloomerp.utils.registry import BaseRegistry
+from bloomerp.lookups.definition import Lookup
+from bloomerp.utils.registry import BaseRegistry, RegistryDefinition
 
 if TYPE_CHECKING:
     from bloomerp.models import ApplicationField
+else:
+    # ApplicationField imports the field registry during Django model setup.
+    ApplicationField = Any
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -47,27 +51,93 @@ class FieldConstruction:
 
 
 
-@dataclass(frozen=True, kw_only=True)
-class FieldTypeDefinition:
-    id: str
-    label: str
-    description: str | None = None
-    icon: str = "fa-solid fa-table-columns"
+def _render_field_value(application_field: ApplicationField, instance: models.Model) -> Any:
+    """Read the model field value for display without a custom renderer."""
+    return getattr(instance, application_field.field, None)
 
-    model_field_cls: type[models.Field] | None = None
-    construction: FieldConstruction | None = None
 
-    batch_value_loader: BatchValueLoader | None = None
-    widget_factory: WidgetFactory | None = None
-    form_factory: FormFactory | None = None
-    render_value: ValueRenderer = lambda application_field, instance: getattr(
-        instance, application_field.field, None
+class FieldTypeDefinition(RegistryDefinition):
+    """Connect a Django field class to its Bloomerp editors, renderers, and lookups.
+
+    Use a stable definition ID in application field metadata. A symbolic
+    lookup alias lets Python code retrieve the same registered definition.
+
+    <!--START_BLOOMERP_EXAMPLE title="Register a field for warehouse codes" kind="extension"-->
+    Create a distinct Django field subclass so Bloomerp can resolve the field
+    type by class.
+
+    ```python
+    from django.db import models
+
+    from bloomerp.field_types.registry import FIELD_TYPE_REGISTRY, FieldTypeDefinition
+    from bloomerp.lookups.builtins import EQUALS
+
+
+    class WarehouseCodeField(models.CharField):
+        '''Store a warehouse code as short text.'''
+
+
+    warehouse_code = FieldTypeDefinition(
+        id="ExampleWarehouseCode",
+        label="Warehouse code",
+        description="A short warehouse reference.",
+        model_field_cls=WarehouseCodeField,
+        lookups=(EQUALS,),
     )
+    FIELD_TYPE_REGISTRY.register("EXAMPLE_WAREHOUSE_CODE", warehouse_code)
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
 
-    lookups: tuple[LookupDefinition, ...] = ()
+    <!--START_BLOOMERP_EXAMPLE title="Expose constructor defaults in the model builder" kind="extension"-->
+    The model builder can apply the field constructor arguments when it
+    creates the field.
+
+    ```python
+    from django.db import models
+
+    from bloomerp.field_types.registry import FIELD_TYPE_REGISTRY, FieldConstruction, FieldTypeDefinition
+
+
+    class AssetLabelField(models.CharField):
+        '''Store an asset label as short text.'''
+
+
+    asset_label = FieldTypeDefinition(
+        id="ExampleAssetLabel",
+        label="Asset label",
+        model_field_cls=AssetLabelField,
+        construction=FieldConstruction(defaults={"max_length": 40}),
+    )
+    FIELD_TYPE_REGISTRY.register("EXAMPLE_ASSET_LABEL", asset_label)
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    id: str = Field(description="Stable field type ID stored in application field metadata.")
+    label: str = Field(description="Display name of the field type.")
+    description: str | None = Field(default=None, description="Summary of the values this field type represents.")
+    icon: str = Field(default="fa-solid fa-table-columns", description="Icon used in the field picker.")
+    model_field_cls: type[models.Field] | None = Field(
+        default=None, description="Django field class associated with this type."
+    )
+    construction: FieldConstruction | None = Field(
+        default=None, description="Constructor defaults and options used by the model builder."
+    )
+    batch_value_loader: BatchValueLoader | None = Field(
+        default=None, description="Callback that preloads field values for a group of records."
+    )
+    widget_factory: WidgetFactory | None = Field(default=None, description="Callback that builds the field's editor widget.")
+    form_factory: FormFactory | None = Field(
+        default=None, description="Callback that builds or updates the Django form field."
+    )
+    render_value: ValueRenderer = Field(default=_render_field_value, description="Callback that formats a value for display.")
+
+    lookups: tuple[Lookup, ...] = Field(default=(), description="Filter operators enabled for this field type.")
     display_options: (
         Callable[["ApplicationField"], tuple[FieldDisplayOption, ...]] | None
-    ) = None
+    ) = Field(default=None, description="Callback that lists display options for an application field.")
     
     
     def resolved_render_value(
@@ -129,7 +199,8 @@ class FieldTypeDefinition:
             return ()
         return tuple(self.display_options(application_field))
 
-    def get_lookup_by_id(self, lookup_id: str) -> LookupDefinition | None:
+    def get_lookup_by_id(self, lookup_id: str) -> Lookup | None:
+        """Return the field's lookup with the requested ID, if configured."""
         for lookup in self.lookups:
             if lookup.id == lookup_id:
                 return lookup
@@ -141,6 +212,12 @@ class FieldTypeDefinition:
 
 
 class FieldTypeRegistry(BaseRegistry[FieldTypeDefinition]):
+    """Register field definitions and resolve them for model fields.
+
+    The symbolic alias supports Python lookups. The definition ID is used in
+    saved field metadata. Resolve a definition by ID or Django field class.
+    """
+
     def _ensure_loaded(self) -> None:
         # Raw-module imports and public-package imports must behave identically.
         # Independently constructed registries remain empty until registered into.
@@ -159,12 +236,13 @@ class FieldTypeRegistry(BaseRegistry[FieldTypeDefinition]):
         self._ensure_loaded()
         return super().values()
 
-    def register(self, key: str, obj: FieldTypeDefinition) -> None:
+    def _register(self, key: str, obj: FieldTypeDefinition) -> None:
+        """Reject duplicate stable IDs while retaining the supplied lookup alias."""
         if isinstance(obj, FieldTypeDefinition) and any(
             item.id == obj.id for item in self.values()
         ):
             raise ValueError(f"Field type ID {obj.id!r} is already registered")
-        super().register(key, obj)
+        super()._register(key, obj)
 
     def from_id(self, field_id: str) -> FieldTypeDefinition:
         for definition in self.values():
@@ -226,7 +304,7 @@ class FieldTypeRegistry(BaseRegistry[FieldTypeDefinition]):
     def items(self) -> list[tuple[str, FieldTypeDefinition]]:
         """Return symbolic keys and definitions in registration order."""
         self._ensure_loaded()
-        return list(self._registry.items())
+        return super().items()
 
     def template_context(
         self, field_type: FieldTypeDefinition | str | None

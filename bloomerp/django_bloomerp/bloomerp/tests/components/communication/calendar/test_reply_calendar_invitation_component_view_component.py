@@ -12,7 +12,8 @@ from bloomerp.models.communication.calendar import CalendarEvent
 from bloomerp.models.communication.email_account import EmailAccount
 from bloomerp.models.communication.inbox.inbox import Inbox
 from bloomerp.models.communication.inbox.inbox_folder import InboxFolder
-from bloomerp.models.definition import ObjectActionContext, get_object_actions
+from bloomerp.actions.definition import ObjectActionContext
+from bloomerp.services.action_services import get_object_actions
 from bloomerp.tests.base import (
     BloomerpComponentTestCase,
     ExpectedResult,
@@ -99,23 +100,23 @@ class TestReplyCalendarInvitationComponentViewComponent(InboxCalendarFixtures, B
         )
         request = RequestFactory().get("/")
         context = ObjectActionContext(
-            request=request, object=self.timed, model=CalendarEvent, surface="detail",
+            request=request, object=self.timed, model=CalendarEvent,
             content_type=ContentType.objects.get_for_model(CalendarEvent),
         )
-        self.assertEqual(action.endpoint(context), reverse("components_calendar_reply", kwargs={"event_id": self.timed.pk}))
+        self.assertEqual(action.get_button_attrs(context)["hx-get"], reverse("components_calendar_reply", kwargs={"event_id": self.timed.pk}))
         request.user = self.outsider
-        self.assertTrue(action.should_render_func(context))
+        self.assertTrue(action.is_visible(context))
         request.user = self.owner
-        self.assertFalse(action.should_render_func(context))
+        self.assertFalse(action.is_visible(context))
         request.user = self.normal_user
-        self.assertFalse(action.should_render_func(context))
+        self.assertFalse(action.is_visible(context))
         request.user = self.outsider
         self.timed.cancelled = True
-        self.assertFalse(action.should_render_func(context))
+        self.assertFalse(action.is_visible(context))
         self.timed.cancelled = False
         self.attendance.invitation_cancelled = True
         self.attendance.save()
-        self.assertFalse(action.should_render_func(context))
+        self.assertFalse(action.is_visible(context))
 
 
     def attendance_form(self, response: HttpResponse) -> bool:

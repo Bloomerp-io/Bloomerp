@@ -37,7 +37,7 @@ def start_meeting(
         url = (
             reverse("components_im_create_group")
             + "?"
-            + urlencode({"provider": provider.key, "action": action.key})
+            + urlencode({"provider": provider.id, "action": action.key})
         )
         return render(
             request,

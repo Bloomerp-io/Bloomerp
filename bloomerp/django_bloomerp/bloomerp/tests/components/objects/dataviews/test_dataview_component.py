@@ -1,3 +1,5 @@
+from typing import Literal
+
 """Readable dataview scenarios for the draft unified filtering pipeline."""
 import json
 from collections.abc import Callable
@@ -19,13 +21,12 @@ from bloomerp.dataviews.definition import BaseDataview
 from bloomerp.dataviews.registry import DATAVIEW_REGISTRY
 from bloomerp.dataviews.table.config import TableDataView
 from bloomerp.filters.definition import Filter, FilterCondition, Filters
-from bloomerp.models.actions.object.call_dataview import call_dataview_action
+from bloomerp.actions.builtins.object.call_dataview import call_dataview_action
 from bloomerp.models.application_field import ApplicationField
 from bloomerp.models.definition import (
     FieldLayout,
     LayoutItem,
     LayoutRow,
-    ObjectActionTarget,
 )
 from bloomerp.models.document_templates.document_template import DocumentTemplate
 from bloomerp.models.filters.filter import SavedFilter
@@ -248,7 +249,7 @@ class TestDataviewComponent(BloomerpComponentTestCase):
         )
 
     def prepare_dataview_action(
-        self, scenario: RequestScenario, *, target: ObjectActionTarget,
+        self, scenario: RequestScenario, *, target: Literal["main", "modal", "drawer"],
         detail_view_token: DetailViewToken | None = None,
     ) -> None:
         """Render an action and extract its filtered URL and context header."""
@@ -340,7 +341,7 @@ class TestDataviewComponent(BloomerpComponentTestCase):
         detail_view_token = DetailViewToken(
             field_layout=FieldLayout(rows=[LayoutRow(columns=1, items=[LayoutItem(id="first_name")])]),
         )
-        overlay_targets: tuple[ObjectActionTarget, ...] = ("modal", "drawer")
+        overlay_targets: tuple[Literal["modal", "drawer"], ...] = ("modal", "drawer")
         target_scenarios = [
             RequestScenario(
                 name=f"A Data View action loads the same filtered rows in the {target}",

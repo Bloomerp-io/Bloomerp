@@ -17,7 +17,7 @@ from bloomerp.filters.definition import Filter, FilterCondition
 from bloomerp.models.files.file_node import FileNode
 from bloomerp.models.files.file_reference import FileReference
 from bloomerp.models.project_management.todo import Todo
-from bloomerp.modules.definition import module_registry
+from bloomerp.modules.definition import MODULE_REGISTRY
 from bloomerp.permissions.definition import RowPolicyRuleContent
 from bloomerp.permissions.manager import PolicyManager
 from bloomerp.tests.base import BaseBloomerpTestCaseWithModels
@@ -61,13 +61,13 @@ class TestFileBrowserRenderer(BaseBloomerpTestCaseWithModels):
 
     def test_virtual_module_model_object_navigation(self) -> None:
         """Show reference-derived folders, shared files in both scopes, and breadcrumbs."""
-        module = module_registry.get_module_for_model(Todo)
+        module = MODULE_REGISTRY.get_module_for_model(Todo)
         root = self.renderer().render()
         self.assertIn(module.localized_name, BeautifulSoup(root, "html.parser").get_text())
-        self.assertIn(module_registry.get_module_for_model(self.CustomerModel).localized_name, root)
+        self.assertIn(MODULE_REGISTRY.get_module_for_model(self.CustomerModel).localized_name, root)
         self.assertIn("Unassigned", root)
         self.assertNotIn('data-file-id=', root)
-        for obj, module_id in [(self.todo, module.full_id or module.code), (self.customer, module_registry.get_module_for_model(self.CustomerModel).full_id or module_registry.get_module_for_model(self.CustomerModel).code)]:
+        for obj, module_id in [(self.todo, module.full_id or module.code), (self.customer, MODULE_REGISTRY.get_module_for_model(self.CustomerModel).full_id or MODULE_REGISTRY.get_module_for_model(self.CustomerModel).code)]:
             ct = ContentType.objects.get_for_model(obj)
             path = [module_id, str(ct.pk), str(obj.pk)]
             for depth, label in [(1, str(obj._meta.verbose_name_plural)), (2, str(obj)), (3, self.shared.name)]:
@@ -127,9 +127,9 @@ class TestFileBrowserRenderer(BaseBloomerpTestCaseWithModels):
         )
         policy.users.add(self.normal_user)
         root = self.renderer(user=self.normal_user).render()
-        self.assertIn(module_registry.get_module_for_model(self.CustomerModel).localized_name, root)
+        self.assertIn(MODULE_REGISTRY.get_module_for_model(self.CustomerModel).localized_name, root)
         self.assertNotIn("Private task", root)
-        module = module_registry.get_module_for_model(Todo)
+        module = MODULE_REGISTRY.get_module_for_model(Todo)
         ct = ContentType.objects.get_for_model(Todo)
         forged = self.renderer(user=self.normal_user, params={
             "virtual_path": json.dumps([module.full_id or module.code, str(ct.pk), str(self.todo.pk)])

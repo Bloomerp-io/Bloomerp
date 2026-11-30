@@ -44,7 +44,7 @@ def selection_item(
     if definition.authorize:
         definition.authorize(validated, request)
     body = {
-        "type": definition.key,
+        "type": definition.id,
         "version": definition.schema_version,
         "payload": validated.model_dump(mode="json"),
     }
@@ -54,7 +54,7 @@ def selection_item(
             {**body, "user": str(request.user.pk)}, salt=SALT, compress=True
         ),
         "key": hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest(),
-        "type": definition.key,
+        "type": definition.id,
         "title": description.title,
         "summary": description.summary,
         "icon": definition.icon or "fa-paperclip",
@@ -119,7 +119,7 @@ def resolve_selection(
     if definition.authorize:
         definition.authorize(payload, request)
     return {
-        "kind": definition.key,
+        "kind": definition.id,
         "schema_version": definition.schema_version,
         "payload": payload.model_dump(mode="json"),
         "file_id": definition.selection_file_id(payload)

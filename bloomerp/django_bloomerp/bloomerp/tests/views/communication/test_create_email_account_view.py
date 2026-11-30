@@ -161,7 +161,7 @@ class TestCreateEmailAccountView(BloomerpModelViewTestCase):
         self.client.force_login(self.admin_user)
         response = self.client.post(
             reverse("email_accounts_add"),
-            {"provider": EmailProvider.IMAP.value.key},
+            {"provider": EmailProvider.IMAP.value.id},
         )
         self.assertEqual(response.status_code, 200)
 
@@ -198,7 +198,7 @@ class TestCreateEmailAccountView(BloomerpModelViewTestCase):
         account = EmailAccount.objects.get(email_address="support@example.com")
         self.connection_check.assert_called_once()
         return (
-            account.provider == EmailProvider.IMAP.value.key
+            account.provider == EmailProvider.IMAP.value.id
             and account.status == EmailAccount.Status.ACTIVE
             and account.last_validated_at is not None
             and account.mailboxes["INBOX"]["main_folder"]

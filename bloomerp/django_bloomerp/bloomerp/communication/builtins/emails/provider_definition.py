@@ -5,6 +5,11 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Protocol
 
+from django.utils.functional import Promise
+from pydantic import ConfigDict, Field, SkipValidation
+
+from bloomerp.utils.registry import RegistryDefinition
+
 from .base_adapter import BaseEmailAdapter
 
 
@@ -75,21 +80,103 @@ class EmailAuthorizationDefinition:
     prepare: Callable[[BaseEmailAdapter], None] | None = None
 
 
-@dataclass(frozen=True)
-class EmailProviderDefinition:
-    """Register transport behavior and optional capabilities without vendor branching."""
+class EmailProviderDefinition(RegistryDefinition):
+    """Describe an email transport and the fields required to connect an account.
 
-    key: str
-    name: str
-    description: str
-    icon: str
-    adapter_class: type[BaseEmailAdapter]
-    fields: list[str] = field(default_factory=list)
-    required_fields: list[str] = field(default_factory=list)
-    initial: dict[str, Any] = field(default_factory=dict)
-    setup_instructions: str | None = None
-    sync_capabilities: EmailSyncCapability = field(default_factory=EmailSyncCapability)
-    authorization: EmailAuthorizationDefinition | None = None
-    mailbox_defaults: Callable[[BaseEmailAdapter], dict[str, dict[str, Any]]] | None = (
-        None
+    The registry resolves the transport from the provider ID stored on the
+    account. The definition controls setup fields, defaults, authorization,
+    and synchronization capabilities.
+
+    <!--START_BLOOMERP_EXAMPLE title="Add an account preset for a known mail server" kind="extension"-->
+    Reuse the IMAP and SMTP adapter. Use the example hosts as placeholders for
+    your organization’s servers.
+
+    ```python
+    from bloomerp.communication.builtins.emails.email_providers import EmailProvider
+    from bloomerp.communication.builtins.emails.provider_definition import EmailProviderDefinition
+    from bloomerp.communication.builtins.emails.registry import EMAIL_PROVIDER_REGISTRY
+
+    imap = EmailProvider.IMAP.value
+    operations = EmailProviderDefinition(
+        id="example_operations_mail",
+        name="Operations mail",
+        description="IMAP and SMTP setup for operations mailboxes.",
+        icon=imap.icon,
+        adapter_class=imap.adapter_class,
+        fields=imap.fields,
+        required_fields=imap.required_fields,
+        initial={"imap_host": "imap.example.com", "smtp_host": "smtp.example.com"},
+    )
+    EMAIL_PROVIDER_REGISTRY.register("EXAMPLE_OPERATIONS_MAIL", operations)
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+
+    <!--START_BLOOMERP_EXAMPLE title="Set the polling interval for a provider preset" kind="extension"-->
+    Keep the original transport and account fields while publishing a
+    different polling default.
+
+    ```python
+    from bloomerp.communication.builtins.emails.email_providers import EmailProvider
+    from bloomerp.communication.builtins.emails.provider_definition import EmailSyncCapability
+    from bloomerp.communication.builtins.emails.registry import EMAIL_PROVIDER_REGISTRY
+
+    archive_mail = EmailProvider.IMAP.value.model_copy(
+        update={
+            "id": "example_archive_mail",
+            "name": "Archive mail",
+            "sync_capabilities": EmailSyncCapability(default_poll_interval_minutes=15),
+        },
+    )
+    EMAIL_PROVIDER_REGISTRY.register("EXAMPLE_ARCHIVE_MAIL", archive_mail)
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+    """
+
+    model_config = ConfigDict(frozen=True)
+    _positional_fields = (
+        "id",
+        "name",
+        "description",
+        "icon",
+        "adapter_class",
+        "fields",
+        "required_fields",
+        "initial",
+        "setup_instructions",
+        "sync_capabilities",
+        "authorization",
+        "mailbox_defaults",
+    )
+
+    id: str = Field(description="Stable ID stored on email accounts that use this provider.")
+    name: str = Field(description="Name shown when adding an email account.")
+    description: str | Promise = Field(description="Summary of the provider's supported transport.")
+    icon: str = Field(description="Icon shown for this provider.")
+    adapter_class: type[BaseEmailAdapter] = Field(
+        description="Transport adapter class for incoming and outgoing email.",
+    )
+    fields: list[str] = Field(
+        default_factory=list,
+        description="Connection form fields offered by this provider.",
+    )
+    required_fields: list[str] = Field(
+        default_factory=list,
+        description="Connection form fields that must be supplied.",
+    )
+    initial: dict[str, Any] = Field(default_factory=dict, description="Initial connection form values.")
+    setup_instructions: str | None = Field(
+        default=None,
+        description="Setup instructions shown to the account owner.",
+    )
+    sync_capabilities: EmailSyncCapability = Field(
+        default_factory=EmailSyncCapability,
+        description="Sync features implemented by this provider.",
+    )
+    authorization: SkipValidation[EmailAuthorizationDefinition] | None = Field(
+        default=None,
+        description="OAuth setup metadata when the provider uses authorization.",
+    )
+    mailbox_defaults: Callable[[BaseEmailAdapter], dict[str, dict[str, Any]]] | None = Field(
+        default=None,
+        description="Callback that supplies initial folder settings for a connected mailbox.",
     )

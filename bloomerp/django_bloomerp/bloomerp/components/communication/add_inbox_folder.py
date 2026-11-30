@@ -43,7 +43,8 @@ class AddInboxFolder(WizardMixin, BaseBloomerpView, TemplateView):
         
         return folder_type
     
-    def get_step(self, step):
+    def get_step(self, step: int) -> WizardStep | WizardError | None:
+        """Return the folder type picker and any required related object picker."""
         if step == 0:
             return WizardStep(
                 name="Select Folder Type",
@@ -55,7 +56,7 @@ class AddInboxFolder(WizardMixin, BaseBloomerpView, TemplateView):
                             "icon": folder_type.icon,
                             "name": folder_type.name,
                             "description": folder_type.description,
-                            "value": folder_type.key,
+                            "value": folder_type.id,
                         }
                         for folder_type in INBOX_FOLDER_REGISTRY.values()
                     ],
@@ -113,7 +114,8 @@ class AddInboxFolder(WizardMixin, BaseBloomerpView, TemplateView):
                 f"Inbox with id {self.inbox_id} does not exist or cannot be managed"
             )
         
-    def done(self):
+    def done(self) -> HttpResponse:
+        """Create the selected inbox folder and refresh the client's page."""
         # Get the data
         folder_type = self.get_folder_type()
         inbox = self.get_inbox()
@@ -122,7 +124,7 @@ class AddInboxFolder(WizardMixin, BaseBloomerpView, TemplateView):
         # Create the inbox folder
         InboxFolder.objects.create(
             inbox=inbox,
-            type=folder_type.key,
+            type=folder_type.id,
             related_object_id=related_object_id if related_object_id else None
         )
         

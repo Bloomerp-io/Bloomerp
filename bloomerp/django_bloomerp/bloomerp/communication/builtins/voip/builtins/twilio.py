@@ -263,7 +263,7 @@ class TwilioAdapter(BaseVoIPAdapter):
 
 
 TWILIO_PROVIDER = VoIPProviderDefinition(
-    key="twilio",
+    id="twilio",
     display_name=_("Twilio"),
     icon="fa-solid fa-phone",
     description=_("SMS, browser calls and synchronized call history."),

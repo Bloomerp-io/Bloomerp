@@ -1,11 +1,17 @@
+from typing import TYPE_CHECKING, Any
+
 from bloomerp.communication.builtins.in_app_notifications.base import BaseSystemMessageType, SystemMessageItemData
 from django.http import HttpRequest
 from django.template.loader import render_to_string
-from django.db.models import Q
+from django.db.models import QuerySet
 from bloomerp.communication.inbox_sources import (
     InboxSourceDelivery,
     InboxSourceExecutionResult,
 )
+
+if TYPE_CHECKING:
+    from bloomerp.models.communication.inbox.inbox_folder import InboxFolder
+    from bloomerp.models.forms.form_submission import FormSubmission
 
 # TODO: Handling for deleted form submissions
 class FormSubmissionMessage(BaseSystemMessageType):
@@ -47,15 +53,10 @@ def should_notify_form_submission(
     return created and not raw and instance.form_id is not None
 
 
-def resolve_form_submission_folders(*, instance, **kwargs):
-    """Resolve the folders
-
-    Args:
-        instance (_type_): _description_
-
-    Returns:
-        _type_: _description_
-    """
+def resolve_form_submission_folders(
+    *, instance: "FormSubmission", **kwargs: Any
+) -> QuerySet["InboxFolder"]:
+    """Find notification folders belonging to the form's creator."""
     from bloomerp.communication.registry import INBOX_FOLDER_REGISTRY
     from bloomerp.models.communication.inbox.inbox_folder import InboxFolder
 
@@ -65,7 +66,7 @@ def resolve_form_submission_folders(*, instance, **kwargs):
 
     folders = InboxFolder.get_folders_by_users_and_type(
         users=recipient_id,
-        folder_type=INBOX_FOLDER_REGISTRY.IN_APP_NOTIFICATIONS.key
+        folder_type=INBOX_FOLDER_REGISTRY.IN_APP_NOTIFICATIONS.id
     )
     return folders
     

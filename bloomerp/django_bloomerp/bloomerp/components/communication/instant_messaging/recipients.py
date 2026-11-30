@@ -31,15 +31,15 @@ def recipients(request: HttpRequest) -> HttpResponse:
     groups = []
     try:
         for provider in IM_PROVIDER_REGISTRY.values():
-            if request.GET.get("provider") and request.GET["provider"] != provider.key:
+            if request.GET.get("provider") and request.GET["provider"] != provider.id:
                 continue
             actions = [
                 {
                     "definition": action,
-                    "id": f"im-{provider.key}-{action.key}",
+                    "id": f"im-{provider.id}-{action.key}",
                     "url": reverse("components_im_create_group")
                     + "?"
-                    + urlencode({"provider": provider.key, "action": action.key}),
+                    + urlencode({"provider": provider.id, "action": action.key}),
                 }
                 for action in provider.creation_actions
                 if resolve_hook(action.permission_resolver)(request)

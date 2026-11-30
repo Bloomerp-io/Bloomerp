@@ -50,15 +50,13 @@ class TestMyWorkspacesView(BloomerpViewTestCase):
         dataview = self.client.get(url, headers=headers)
         self.assertContains(dataview, 'data-view-type="card"')
         markup = BeautifulSoup(dataview.content, "html.parser")
-        create = markup.select_one('[data-data-view-button="add"] button[hx-get]')
+        create = markup.select_one('[data-data-view-button="create-workspace"] [hx-get]')
         self.assertIsNotNone(create)
-        navigation = self.client.get(create["hx-get"], headers=headers)
-        self.assertEqual(navigation.status_code, 200)
-        location = json.loads(navigation.headers["HX-Location"])
-        self.assertEqual(location["path"], reverse("workspaces_add"))
-        self.assertEqual(location["target"], "#main-content")
+        self.assertEqual(create["href"], reverse("workspaces_add"))
+        self.assertEqual(create["hx-get"], create["href"])
+        self.assertEqual(create["hx-target"], "#main-content")
         form = self.client.get(
-            location["path"], headers={"HX-Request": "true", "HX-Target": "main-content"},
+            create["hx-get"], headers={"HX-Request": "true", "HX-Target": "main-content"},
         )
         self.assertContains(form, 'name="name"')
 

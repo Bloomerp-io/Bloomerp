@@ -45,7 +45,7 @@ class EmailAttachmentFixtureMixin:
         )
         self.folder = InboxFolder.objects.create(
             inbox=inbox,
-            type=INBOX_FOLDER_REGISTRY.EMAIL.key,
+            type=INBOX_FOLDER_REGISTRY.EMAIL.id,
             related_object_id=str(self.email_account.pk),
         )
         self.item = InboxItem.objects.create(

@@ -28,18 +28,14 @@ from bloomerp.config.settings import BLOOMERP_LANGUAGES
 from bloomerp.field_types.registry import FIELD_TYPE_REGISTRY
 from bloomerp.filters.definition import Filter, FilterCondition
 from bloomerp.models import AbstractBloomerpUser, ApplicationField
-from bloomerp.models.definition import (
-    DataviewActionContext,
-    ObjectActionContext,
-    ObjectActionDefinition,
-)
+from bloomerp.actions.definition import DataviewActionContext, ObjectActionContext
 from bloomerp.models.users.base_preference import BasePreference
 from bloomerp.models.workspaces.sidebar import Sidebar
 from bloomerp.permissions.manager import (
     FIELD_ACCESS_CONTROLLED_ANNOTATION,
     field_access_annotation_name,
 )
-from bloomerp.services.action_services import render_action, with_dataview_context
+from bloomerp.services.action_services import ObjectActionEntry, render_action, with_dataview_context
 from bloomerp.services.preference_services import PreferenceManager
 from bloomerp.services.sectioned_layout_services import (
     dump_layout_json as dump_layout_json_service,
@@ -497,7 +493,7 @@ def dataview_record_attrs(
 
 @register.simple_tag
 def render_object_action(
-    action: ObjectActionDefinition,
+    action: ObjectActionEntry,
     object: Model,
     request: HttpRequest,
     content_type_id: int | None = None,
@@ -514,13 +510,12 @@ def render_object_action(
         model=object._meta.model,
         content_type=content_type,
         object=object,
-        surface="dataview_item" if dataview is not None else "detail",
         dataview=dataview,
     )
 
     def execution_url(action_id: str) -> str:
-        """Address the record and configured action callback."""
-        return reverse(
+        """Address the record action and carry its originating dataview scope."""
+        url = reverse(
             "components_objects_actions",
             kwargs={
                 "content_type_id": content_type.pk,
@@ -528,6 +523,7 @@ def render_object_action(
                 "action_id": action_id,
             },
         )
+        return with_dataview_context(url, dataview, record_action=True) if dataview else url
 
     return mark_safe(render_action(action, context, {
         "object": object,

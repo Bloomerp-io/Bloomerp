@@ -2,7 +2,7 @@
 # app: str | None = None - Target app; resolve with cli.app._utils.resolve_app_dir.
 # name: str - Python module name and generated symbol prefix.
 # key: str - Symbolic INBOX_FOLDER_REGISTRY registration key.
-# folder_key: str - Persisted InboxFolderTypeDefinition.key.
+# id: str - Persisted InboxFolderTypeDefinition.id.
 # label: str - Human-readable folder name.
 # description: str | None = None - Explanation of the inbox category.
 # icon: str | None = None - Folder icon.

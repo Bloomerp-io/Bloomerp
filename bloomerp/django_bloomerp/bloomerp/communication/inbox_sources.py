@@ -9,13 +9,20 @@ from uuid import UUID, uuid4
 from django.apps import apps
 from django.db import transaction
 from django.db.models import Model, QuerySet
+from django.dispatch import Signal
 from django.utils.html import escape
 from django.utils.module_loading import import_string
+from pydantic import ConfigDict, Field, SkipValidation
 
 from bloomerp.celery.utils import is_celery_available, parse_cron_schedule
 from bloomerp.models.communication.inbox.inbox import Inbox
 from bloomerp.utils.json_serialization import make_json_safe
-from bloomerp.utils.realtime import NotificationPayload, ToastPayload, send_user_inbox_message
+from bloomerp.utils.realtime import (
+    NotificationPayload,
+    ToastPayload,
+    send_user_inbox_message,
+)
+from bloomerp.utils.registry import BaseRegistry, RegistryDefinition
 
 if TYPE_CHECKING:
     from bloomerp.models.communication.inbox.inbox_folder import InboxFolder
@@ -88,22 +95,24 @@ class InboxSourceReceipt:
 
 @dataclass(frozen=True, kw_only=True)
 class BaseInboxSource:
-    key: str
+    id: str
     folder_qs_resolver: FolderResolverReference
     handler: HandlerReference
 
     def resolve_folder_qs_resolver(self) -> FolderQuerySetResolver:
+        """Load the callable that selects folders for a source delivery."""
         return resolve_callable(
             self.folder_qs_resolver,
             field_name="folder_qs_resolver",
-            source_key=self.key,
+            source_key=self.id,
         )
 
     def resolve_handler(self) -> InboxSourceHandler:
+        """Load the callable that handles each source execution."""
         return resolve_callable(
             self.handler,
             field_name="handler",
-            source_key=self.key,
+            source_key=self.id,
         )
 
 
@@ -126,26 +135,92 @@ class InboxSignalSource(BaseInboxSource):
     run_async: bool = True
 
     def resolve_predicate(self) -> Callable[..., Any] | None:
+        """Load the optional predicate for filtering signal deliveries."""
         if self.predicate is None:
             return None
         return resolve_callable(
             self.predicate,
             field_name="predicate",
-            source_key=self.key,
+            source_key=self.id,
         )
 
 
-@dataclass(frozen=True)
-class RegisteredInboxSource:
-    folder_type: str
-    source: BaseInboxSource
-    origin: str
+class RegisteredInboxSource(RegistryDefinition):
+    """Associate a runtime inbox source with the folder type it supplies.
+
+    Register source declarations through InboxSourceRegistry. The registry
+    records their origin and uses the source ID to find the resolver and
+    delivery handler.
+
+    <!--START_BLOOMERP_EXAMPLE title="Register a project event for system notifications" kind="extension"-->
+    Reuse the system message resolver and handler. The event publisher
+    supplies recipient IDs, message type, and message data.
+
+    ```python
+    from bloomerp.communication.builtins.in_app_notifications.inbox_sources import handle_system_message, resolve_system_message_folders
+    from bloomerp.communication.inbox_sources import InboxEventSource, InboxSourceRegistry
+    from bloomerp.communication.registry import INBOX_FOLDER_REGISTRY
+
+    review_event = InboxEventSource(
+        id="example.review_requested",
+        folder_qs_resolver=resolve_system_message_folders,
+        handler=handle_system_message,
+        run_async=False,
+    )
+    InboxSourceRegistry.register_source(
+        review_event,
+        folder_type=INBOX_FOLDER_REGISTRY.IN_APP_NOTIFICATIONS.id,
+        origin="example.reviews",
+    )
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+
+    <!--START_BLOOMERP_EXAMPLE title="Connect an inbox source to a project signal" kind="extension"-->
+    Declare the signal and a stable receiver ID. When the app sends the
+    signal, it supplies the same notification arguments as the event source.
+
+    ```python
+    from django.dispatch import Signal
+
+    from bloomerp.communication.builtins.in_app_notifications.inbox_sources import handle_system_message, resolve_system_message_folders
+    from bloomerp.communication.inbox_sources import InboxSignalSource, InboxSourceRegistry
+    from bloomerp.communication.registry import INBOX_FOLDER_REGISTRY
+
+    review_due = Signal()
+    review_due_source = InboxSignalSource(
+        id="example.review_due",
+        signal=review_due,
+        dispatch_uid="example.review_due.receiver",
+        folder_qs_resolver=resolve_system_message_folders,
+        handler=handle_system_message,
+        run_async=False,
+    )
+    InboxSourceRegistry.register_source(
+        review_due_source,
+        folder_type=INBOX_FOLDER_REGISTRY.IN_APP_NOTIFICATIONS.id,
+        origin="example.reviews",
+    )
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+    """
+
+    model_config = ConfigDict(frozen=True)
+    _positional_fields = ("folder_type", "source", "origin")
+
+    folder_type: str = Field(description="ID of the inbox folder type the source supplies.")
+    source: SkipValidation[BaseInboxSource] = Field(
+        description="Job, event, or signal configuration for the source."
+    )
+    origin: str = Field(description="Name of the registration that contributed the source.")
 
 
-class InboxSourceRegistry:
-    """Runtime registry compiled from folder defaults and module extensions."""
+class InboxSourceRegistry(BaseRegistry[RegisteredInboxSource]):
+    """Resolve inbox events, schedules, and signals by source key.
 
-    _sources: ClassVar[dict[str, RegisteredInboxSource]] = {}
+    Folder defaults and app extensions share the same registry. Startup
+    validation resolves their handlers and connects declared Django signals.
+    """
+
     _defaults_loaded: ClassVar[bool] = False
     _loaded_default_sources: ClassVar[set[tuple[str, str]]] = set()
     _signals_connected: ClassVar[bool] = False
@@ -159,19 +234,22 @@ class InboxSourceRegistry:
         source: BaseInboxSource,
         origin: str,
     ) -> None:
-        if not source.key:
+        """Register a source and remember how it was contributed."""
+        if not source.id:
             raise ValueError("Inbox source keys cannot be empty.")
-        if source.key in cls._sources:
-            existing = cls._sources[source.key]
+        if (existing := INBOX_SOURCE_REGISTRY.get(source.id)) is not None:
             raise ValueError(
-                f"Inbox source {source.key!r} is already registered by "
+                f"Inbox source {source.id!r} is already registered by "
                 f"{existing.origin!r}."
             )
 
-        cls._sources[source.key] = RegisteredInboxSource(
-            folder_type=folder_type,
-            source=source,
-            origin=origin,
+        INBOX_SOURCE_REGISTRY._store(
+            source.id, RegisteredInboxSource(
+                id=source.id,
+                folder_type=folder_type,
+                source=source,
+                origin=origin,
+            ),
         )
 
     @classmethod
@@ -187,17 +265,18 @@ class InboxSourceRegistry:
 
     @classmethod
     def load_defaults(cls) -> None:
+        """Register sources contributed by the current inbox folder definitions."""
         from bloomerp.communication.registry import INBOX_FOLDER_REGISTRY
 
         for definition in INBOX_FOLDER_REGISTRY.values():
             for source in definition.default_sources or ():
-                source_identity = (definition.key, source.key)
+                source_identity = (definition.id, source.id)
                 if source_identity in cls._loaded_default_sources:
                     continue
                 cls.register(
-                    folder_type=definition.key,
+                    folder_type=definition.id,
                     source=source,
-                    origin=f"InboxFolderRegistry.{definition.key}",
+                    origin=f"InboxFolderRegistry.{definition.id}",
                 )
                 cls._loaded_default_sources.add(source_identity)
 
@@ -205,16 +284,17 @@ class InboxSourceRegistry:
 
     @classmethod
     def get_by_key(cls, key: str) -> RegisteredInboxSource:
+        """Load built-ins and resolve a source by its public key."""
         cls.load_defaults()
-        try:
-            return cls._sources[key]
-        except KeyError as error:
-            raise KeyError(f"Unknown inbox source {key!r}.") from error
+        if (registered := INBOX_SOURCE_REGISTRY.get(key)) is None:
+            raise KeyError(f"Unknown inbox source {key!r}.")
+        return registered
 
     @classmethod
     def all(cls) -> tuple[RegisteredInboxSource, ...]:
+        """Return contributed sources after loading the folder defaults."""
         cls.load_defaults()
-        return tuple(cls._sources.values())
+        return tuple(INBOX_SOURCE_REGISTRY.values())
 
     @classmethod
     def for_folder(cls, folder_type: str) -> tuple[RegisteredInboxSource, ...]:
@@ -226,13 +306,14 @@ class InboxSourceRegistry:
 
     @classmethod
     def validate(cls) -> None:
+        """Check the schedules, signal settings, and callables of all sources."""
         for registered in cls.all():
             source = registered.source
             source.resolve_folder_qs_resolver()
             source.resolve_handler()
 
             if isinstance(source, InboxJobSource):
-                parse_cron_schedule(source.schedule, source_key=source.key)
+                parse_cron_schedule(source.schedule, source_key=source.id)
 
             if isinstance(source, InboxSignalSource):
                 _resolve_signal(source)
@@ -241,45 +322,56 @@ class InboxSourceRegistry:
 
     @classmethod
     def connect_signals(cls) -> None:
+        """Connect each registered signal source to its inbox handler."""
         for registered in cls.all():
             source = registered.source
             if not isinstance(source, InboxSignalSource):
                 continue
-            if source.key in cls._connected_signal_sources:
+            if source.id in cls._connected_signal_sources:
                 continue
 
             signal = _resolve_signal(source)
             signal.connect(
-                partial(_receive_inbox_source_signal, source_key=source.key),
+                partial(_receive_inbox_source_signal, source_key=source.id),
                 sender=_resolve_signal_sender(source),
                 dispatch_uid=source.dispatch_uid,
                 weak=False,
             )
-            cls._connected_signal_sources.add(source.key)
+            cls._connected_signal_sources.add(source.id)
 
         cls._signals_connected = True
 
     @classmethod
     def reset(cls) -> None:
         """Clear registry state. Intended for isolated tests."""
-        cls._sources.clear()
+        INBOX_SOURCE_REGISTRY.clear()
+
+    def clear(self) -> None:
+        """Clear registrations and forget which defaults and signals were loaded."""
+        super().clear()
+        cls = type(self)
         cls._defaults_loaded = False
         cls._loaded_default_sources.clear()
         cls._signals_connected = False
         cls._connected_signal_sources.clear()
 
 
+INBOX_SOURCE_REGISTRY = InboxSourceRegistry(RegisteredInboxSource)
+
+
 def _resolve_signal(source: InboxSignalSource) -> "Signal":
+    """Load the Django signal referenced by the source."""
     signal = import_string(source.signal) if isinstance(source.signal, str) else source.signal
     if not hasattr(signal, "connect"):
-        raise TypeError(f"signal for inbox source {source.key!r} must be a Django signal.")
+        raise TypeError(f"signal for inbox source {source.id!r} must be a Django signal.")
     return signal
 
 
 def _resolve_signal_sender(source: InboxSignalSource) -> type[Model] | None:
+    """Load the optional sender that limits which signals the source receives."""
     sender = import_string(source.sender) if isinstance(source.sender, str) else source.sender
     if sender is not None and not isinstance(sender, type):
-        raise TypeError(f"sender for inbox source {source.key!r} must resolve to a type.")
+        raise TypeError(f"sender for inbox source {source.id!r} must resolve to a type.")
     return sender
 
 
@@ -404,7 +496,7 @@ def _dispatch_source(
             partial(
                 execute_inbox_source_task.apply_async,
                 args=[
-                    source.key,
+                    source.id,
                     serialized_args,
                     serialized_kwargs,
                     str(execution_id),
@@ -413,16 +505,16 @@ def _dispatch_source(
             )
         )
         return InboxSourceReceipt(
-            source_key=source.key,
+            source_key=source.id,
             execution_id=execution_id,
             state="scheduled",
         )
     else:
         return InboxSourceReceipt(
-            source_key=source.key,
+            source_key=source.id,
             execution_id=execution_id,
             state="completed",
-            result=execute_registered_source(source.key, *args, **kwargs),
+            result=execute_registered_source(source.id, *args, **kwargs),
         )
 
 
@@ -462,6 +554,7 @@ def _receive_inbox_source_signal(*args, source_key: str, **kwargs) -> None:
 
 
 def synchronize_job_schedules() -> None:
+    """Synchronize Celery Beat entries with the currently registered job sources."""
     from django.conf import settings
     from django_celery_beat.models import CrontabSchedule, PeriodicTask
 
@@ -471,10 +564,10 @@ def synchronize_job_schedules() -> None:
         if not isinstance(source, InboxJobSource):
             continue
 
-        cron_kwargs = parse_cron_schedule(source.schedule, source_key=source.key)
+        cron_kwargs = parse_cron_schedule(source.schedule, source_key=source.id)
         cron_kwargs["timezone"] = settings.TIME_ZONE
         crontab, _ = CrontabSchedule.objects.get_or_create(**cron_kwargs)
-        task_name = f"bloomerp.inbox_source.{source.key}"
+        task_name = f"bloomerp.inbox_source.{source.id}"
         active_names.add(task_name)
         PeriodicTask.objects.update_or_create(
             name=task_name,
@@ -484,9 +577,9 @@ def synchronize_job_schedules() -> None:
                 "interval": None,
                 "solar": None,
                 "clocked": None,
-                "args": json.dumps([source.key]),
+                "args": json.dumps([source.id]),
                 "enabled": True,
-                "description": f"Scheduled inbox source: {source.key}",
+                "description": f"Scheduled inbox source: {source.id}",
             },
         )
 

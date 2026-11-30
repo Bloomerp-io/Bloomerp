@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 from datetime import date, datetime
 from decimal import Decimal, DecimalException
+from functools import partial
 from typing import Any
 
 from django import forms
@@ -257,46 +258,54 @@ def calculate_config_form_factory(
     target: ApplicationField | None,
     listener: ApplicationField | None,
     request: HttpRequest | None = None,
+    *,
+    describe_row_mode: bool | None = None,
 ) -> type[forms.Form]:
     """Build a formula editor whose destination column appears only for O2M targets."""
     owner = listener or target
-    if owner is None or target is None:
+    if describe_row_mode is not None:
+        row_mode = describe_row_mode
+        parent_operands = collections = target_columns = ApplicationField.objects.none()
+    elif owner is None or target is None:
         raise forms.ValidationError(_("Select a listener and target field first."))
-    row_mode = target.field_type == FIELD_TYPE_REGISTRY.ONE_TO_MANY_FIELD.id
-    parent_operands = numeric_fields(owner.get_model())
-    if not row_mode:
-        parent_operands = parent_operands | temporal_fields(
-            ApplicationField.get_for_model(owner.get_model())
-        )
-    collections = ApplicationField.get_for_model(owner.get_model()).filter(
-        field_type=FIELD_TYPE_REGISTRY.ONE_TO_MANY_FIELD.id
-    )
-    if row_mode:
-        layout_config = getattr(target, "_behavior_layout_config", {})
-        rendered_ids = [
-            column.pk
-            for column in target.get_widget(layout_config=layout_config).get_columns()
-        ]
-        target_columns = numeric_fields(target.get_related_model()).filter(
-            pk__in=rendered_ids
-        )
     else:
+        row_mode = target.field_type == FIELD_TYPE_REGISTRY.ONE_TO_MANY_FIELD.id
+        parent_operands = numeric_fields(owner.get_model())
+        collections = ApplicationField.get_for_model(owner.get_model()).filter(
+            field_type=FIELD_TYPE_REGISTRY.ONE_TO_MANY_FIELD.id
+        )
         target_columns = ApplicationField.objects.none()
+        if row_mode:
+            layout_config = getattr(target, "_behavior_layout_config", {})
+            rendered_ids = [
+                column.pk
+                for column in target.get_widget(layout_config=layout_config).get_columns()
+            ]
+            target_columns = numeric_fields(target.get_related_model()).filter(pk__in=rendered_ids)
+        else:
+            parent_operands = parent_operands | temporal_fields(
+                ApplicationField.get_for_model(owner.get_model())
+            )
 
     class CalculateForm(forms.Form):
         """Configure the destination and safe formula for a calculation."""
 
         if row_mode:
             target_column = forms.ModelChoiceField(
-                queryset=target_columns, label=_("Target column")
+                queryset=target_columns,
+                label=_("Target column"),
+                help_text=_("The numeric collection column to update in each row."),
             )
         expression = forms.CharField(
             label=_('Expression'),
             max_length=500,
             help_text=(
-                _("Use numeric fields, collection.column, and sum/count/first/last. "
-                "For scalar date/datetime targets, add or subtract whole-number offsets "
-                "from a date (days) or datetime (minutes). Blank dates leave the target unchanged.")
+                _("Use numeric fields and collection.column references to the current row. "
+                  "For example, lines.quantity * lines.unit_price.")
+                if row_mode
+                else _("Use numeric fields and sum, count, first, or last over collection columns. "
+                       "For date or datetime targets, add or subtract whole days or minutes, respectively. "
+                       "Blank dates leave the target unchanged.")
             ),
         )
         write_policy = WritePolicyField(
@@ -452,5 +461,25 @@ CALCULATE = BehaviorActionDefinition(
     requires_target_field=True,
     execute=calculate,
     config_form_factory=calculate_config_form_factory,
+    config_forms_for_docs={
+        "Scalar target": partial(calculate_config_form_factory, None, None, describe_row_mode=False),
+        "Collection target": partial(calculate_config_form_factory, None, None, describe_row_mode=True),
+    },
     get_target_fields=calculate_targets,
+    documentation="""
+    <!--START_BLOOMERP_EXAMPLE title="Sum invoice lines" kind="usage"-->
+    Use `lines` as the listener. Give the collection a numeric `total` column
+    and the draft a numeric `invoice_total` field.
+
+    ```python
+    from bloomerp.form_behaviors.definition import BehaviorAction
+
+    action = BehaviorAction(
+        action="calculate",
+        target_field="invoice_total",
+        config={"expression": "sum(lines.total)"},
+    )
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+    """,
 )

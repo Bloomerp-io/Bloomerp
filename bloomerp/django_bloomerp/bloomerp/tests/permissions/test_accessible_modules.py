@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from django.contrib.auth.models import AnonymousUser
 
-from bloomerp.modules.definition import ModuleConfig, module_registry
+from bloomerp.modules.definition import ModuleConfig, MODULE_REGISTRY
 from bloomerp.permissions.definition import BloomerpPermission, PermissionMatch
 from bloomerp.permissions.manager import UserPolicyManager
 from bloomerp.tests.base import BaseBloomerpTestCaseWithModels
@@ -31,7 +31,7 @@ class TestAccessibleModules(BaseBloomerpTestCaseWithModels):
         )
         with (
             patch.object(
-                module_registry,
+                MODULE_REGISTRY,
                 "items",
                 {
                     item.full_id or item.id: item
@@ -39,7 +39,7 @@ class TestAccessibleModules(BaseBloomerpTestCaseWithModels):
                 },
             ),
             patch.object(
-                module_registry,
+                MODULE_REGISTRY,
                 "get_models_for_module",
                 return_value=[self.CustomerModel],
             ) as models,
@@ -78,9 +78,9 @@ class TestAccessibleModules(BaseBloomerpTestCaseWithModels):
         hidden = ModuleConfig(id="hidden", code="hidden", name="Hidden", visible=False)
         with (
             patch.object(
-                module_registry, "items", {"empty": visible, "hidden": hidden}
+                MODULE_REGISTRY, "items", {"empty": visible, "hidden": hidden}
             ),
-            patch.object(module_registry, "get_models_for_module", return_value=[]),
+            patch.object(MODULE_REGISTRY, "get_models_for_module", return_value=[]),
         ):
             self.assertEqual(
                 UserPolicyManager(self.admin_user).get_accessible_modules(

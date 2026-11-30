@@ -1,6 +1,52 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Run the repository's developer documentation generator.
+generate-developer-docs() {
+    local script_dir
+    script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+    (
+        cd "$script_dir/bloomerp/django_bloomerp"
+        uv run python - "$@" <<'PY'
+import argparse
+import os
+import sys
+from pathlib import Path
+
+parser = argparse.ArgumentParser(
+    prog="./scripts.sh generate-developer-docs",
+    description="Generate developer references and the marked sections of documentation indexes.",
+)
+parser.add_argument(
+    "--docs-root", type=Path, help="Override the developer documentation directory."
+)
+mode = parser.add_mutually_exclusive_group()
+mode.add_argument("--check", action="store_true", help="Report stale files without writing them.")
+mode.add_argument(
+    "--screenshots", action="store_true", help="Capture dataview screenshots when supported."
+)
+args = parser.parse_args()
+
+if args.screenshots:
+    parser.error("Dataview screenshot generation is unavailable in the current docs generator.")
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
+
+import django
+
+django.setup()
+
+from bloomerp.docs_generator.developers.base import DOCS_ROOT
+from bloomerp.docs_generator.generator import generate_developer_docs
+
+try:
+    generate_developer_docs(args.docs_root or DOCS_ROOT, check=args.check, stdout=sys.stdout)
+except (OSError, ValueError) as exc:
+    parser.exit(1, f"{exc}\n")
+PY
+    )
+}
+
 update-internal-sdk() {
     local script_dir
     local django_root
@@ -532,6 +578,10 @@ PY
 }
 
 case "${1:-}" in
+    generate-developer-docs)
+        shift
+        generate-developer-docs "$@"
+        ;;
     update-internal-sdk)
         shift
         update-internal-sdk "$@"
@@ -556,6 +606,7 @@ case "${1:-}" in
         echo "Usage: ./scripts.sh <command>"
         echo
         echo "Commands:"
+        echo "  generate-developer-docs [--check | --screenshots] [--docs-root PATH]"
         echo "  update-internal-sdk [create_sdk options]"
         echo "  sync-cli-config-settings [--check] [--no-backup]"
         echo "  reset-test-data"
@@ -565,7 +616,7 @@ case "${1:-}" in
   *)
     echo "Unknown command: $1" >&2
     echo "Usage: ./scripts.sh <command>" >&2
-                                echo "Commands: update-internal-sdk, sync-cli-config-settings, reset-test-data, document-cotton-components, autoCreateTests" >&2
+    echo "Commands: generate-developer-docs, update-internal-sdk, sync-cli-config-settings, reset-test-data, document-cotton-components, autoCreateTests" >&2
     exit 1
     ;;
 esac

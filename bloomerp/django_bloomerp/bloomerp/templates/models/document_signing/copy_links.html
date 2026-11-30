@@ -2,9 +2,9 @@
 <c-ui.dropdown.body
     trigger_text="{% trans 'Copy links' %}"
     trigger_icon_class="fa fa-link"
-    trigger_button_class="btn-secondary"
-    :trigger_size="action_context.button_size"
+    trigger_button_class="btn-ghost"
     position="right"
+    :trigger_size="action_context.button_size"
     :fixed="True"
 >
     {% for link in signing_links %}

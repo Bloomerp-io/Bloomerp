@@ -47,18 +47,40 @@ class KanbanOptionsForm(forms.Form):
 
 
 class KanbanDataView(BaseDataview):
-    """A declarative Kanban dataview."""
+    """Organize records into lanes based on a field such as status.
 
-    view_type: Literal["kanban"] = "kanban"
-    dataview_component_id: str | None = "kanban-board"
-    group_by_field: str | None = None
-    custom_groupings: dict[str, list[str]] = Field(default_factory=dict)
-    custom_group_order: list[str] = Field(default_factory=list)
-    show_unmapped_lanes: bool = True
-    lane_colouring: dict[str, str] = Field(default_factory=dict)
-    page_size: Literal[10, 25, 50, 100] = 25
-    sort_field: str | None = None
-    sort_direction: Literal["asc", "desc"] = "asc"
+    Combine several values into a custom lane, arrange and color the lanes,
+    and sort cards within each lane. When the grouping field is editable,
+    dragging a card to a compatible lane updates that field. Use Kanban to see
+    where work is queued, in progress, or ready for review.
+    """
+
+    view_type: Literal["kanban"] = Field(default="kanban", description="Select the Kanban board.")
+    dataview_component_id: str | None = Field(
+        default="kanban-board", description="Registered component that renders the Kanban board."
+    )
+    group_by_field: str | None = Field(
+        default=None, description="Field whose values determine which lane each card belongs to."
+    )
+    custom_groupings: dict[str, list[str]] = Field(
+        default_factory=dict, description="Map custom lane names to grouping values to combine in each lane."
+    )
+    custom_group_order: list[str] = Field(
+        default_factory=list, description="Custom lane names in display order."
+    )
+    show_unmapped_lanes: bool = Field(
+        default=True, description="Show individual lanes for values outside the custom groups."
+    )
+    lane_colouring: dict[str, str] = Field(
+        default_factory=dict, description="Map lane names or grouping values to six-digit hex colors."
+    )
+    page_size: Literal[10, 25, 50, 100] = Field(
+        default=25, description="The number of cards initially shown in each lane."
+    )
+    sort_field: str | None = Field(default=None, description="Field used to sort cards in each lane.")
+    sort_direction: Literal["asc", "desc"] = Field(
+        default="asc", description="Choose ascending or descending order within each lane."
+    )
     application_field_options = {
         "group_by_field": "single",
         "sort_field": "single",

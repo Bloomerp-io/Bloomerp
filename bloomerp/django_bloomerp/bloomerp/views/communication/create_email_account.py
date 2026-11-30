@@ -82,7 +82,7 @@ class EmailAccountSettingsForm(forms.ModelForm):
             else EMAIL_PROVIDER_REGISTRY.get(provider)
         )
         if self.provider is not None:
-            self.instance.provider = self.provider.key
+            self.instance.provider = self.provider.id
         self._apply_field_styles()
         self._apply_provider_fields()
 
@@ -158,11 +158,11 @@ def get_provider_context(
         "selected_provider": selected_provider,
         "providers": [
             {
-                "key": provider.key,
+                "id": provider.id,
                 "name": provider.name,
                 "description": provider.description,
                 "icon": provider.icon,
-                "selected": selected_provider == provider.key,
+                "selected": selected_provider == provider.id,
             }
             for provider in EMAIL_PROVIDER_REGISTRY.values()
         ],
@@ -183,7 +183,7 @@ def process_provider(
             step=0,
         )
 
-    orchestrator.set_session_data(PROVIDER_SESSION_KEY, provider.key)
+    orchestrator.set_session_data(PROVIDER_SESSION_KEY, provider.id)
 
 
 def _get_settings_initial(orchestrator: BaseStateOrchestrator) -> dict[str, Any]:
@@ -222,7 +222,7 @@ def get_settings_context(
             pass
     return {
         "form": form,
-        "provider": provider.key if provider else "",
+        "provider": provider.id if provider else "",
         "provider_label": provider.name if provider else "",
         "provider_definition": provider,
         "authorization_callback_uri": callback_uri,
@@ -495,8 +495,8 @@ class CRUDEmailAccountMixin(WizardMixin):
             email_account = self.get_account() or EmailAccount(
                 created_by=self.request.user
             )
-            provider_changed = email_account.provider != provider.key
-            email_account.provider = provider.key
+            provider_changed = email_account.provider != provider.id
+            email_account.provider = provider.id
             email_account.updated_by = self.request.user
             for name, value in settings.items():
                 setattr(email_account, name, value)

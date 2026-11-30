@@ -7,7 +7,8 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from playwright.sync_api import Response, expect
 
 from bloomerp.models import FileNode, FileReference, Label, ObjectLabel
-from bloomerp.models.definition import get_object_actions
+from bloomerp.actions import OBJECT_ACTION_REGISTRY
+from bloomerp.actions.definition import ObjectActionContext
 from bloomerp.permissions.definition import BloomerpPermission, RowPolicyRuleContent
 from bloomerp.permissions.manager import PolicyManager
 from bloomerp.tests.base import E2EAction, E2ERequestScenario
@@ -82,12 +83,14 @@ class TestGroupedFileAttachments(BloomerpE2ETestCase):
 
     def use_large_preview_drawer(self) -> None:
         """Set a preview width different from the shared drawer's default."""
-        actions = get_object_actions(FileNode, surface="detail")
-        actions = [
-            action.model_copy(update={"size": "lg"}) if action.id == "view_file" else action
-            for action in actions
-        ]
-        self.enterContext(patch.object(FileNode.bloomerp_config, "object_actions", actions))
+        action = OBJECT_ACTION_REGISTRY.get("view_file")
+        original_attrs = action.get_button_attrs
+
+        def resize(context: ObjectActionContext) -> dict[str, str]:
+            """Override the shared drawer size for this scenario."""
+            return {**original_attrs(context), "bloomerp-set-drawer-size-to": "lg"}
+
+        self.enterContext(patch.object(action, "get_button_attrs", resize))
 
     def open_file_preview_action(self) -> None:
         """Load the existing preview fragment into a drawer without navigating."""

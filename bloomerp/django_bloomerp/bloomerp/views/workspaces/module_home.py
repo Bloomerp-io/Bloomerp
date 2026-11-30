@@ -8,7 +8,7 @@ from bloomerp.models.workspaces.workspace import Workspace
 from bloomerp.services.preference_services import PreferenceManager
 from bloomerp.views.workspaces.base import BaseWorkspaceView
 from django.views.generic import TemplateView
-from bloomerp.modules.definition import module_registry
+from bloomerp.modules.definition import MODULE_REGISTRY
 
 @router.register(
     path=f"/",
@@ -24,7 +24,7 @@ class BloomerpModuleHomeView(BaseWorkspaceView, TemplateView):
         
         manager = UserPolicyManager(self.request.user)
         accessible_models = manager.get_accessible_models(BloomerpPermission.VIEW)
-        models = module_registry.get_models_for_module(self.module.id, include_descendants=True)
+        models = MODULE_REGISTRY.get_models_for_module(self.module.id, include_descendants=True)
         return any(model in accessible_models for model in models)
         
         

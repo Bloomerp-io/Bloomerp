@@ -8,8 +8,11 @@ from typing import Any, ClassVar
 from uuid import UUID
 
 from django.http import HttpRequest
+from django.utils.functional import Promise
 from django.utils.translation import gettext_lazy as _
 from pydantic import BaseModel, ConfigDict, Field
+
+from bloomerp.utils.registry import RegistryDefinition
 
 
 @dataclass(frozen=True)
@@ -134,30 +137,146 @@ class BaseVoIPAdapter(ABC):
         raise NotImplementedError
 
 
-@dataclass(frozen=True)
-class VoIPProviderDefinition:
-    """Declare carrier setup and transport implementation in the registry."""
+class VoIPProviderDefinition(RegistryDefinition):
+    """Declare a carrier’s account settings and transport adapter.
 
-    key: str
-    display_name: str
-    icon: str
-    description: str
-    config_schema: type[VoIPConfiguration]
-    adapter_class: type[BaseVoIPAdapter]
-    number_search_schema: type[VoIPNumberOptions] | None = None
-    number_purchase_schema: type[VoIPNumberOptions] | None = None
-    purchase_notice: str = ""
-    pricing_url: str = ""
-    account_id_field: str = ""
-    immutable_config_fields: tuple[str, ...] = ()
-    callback_labels: Mapping[str, str] = field(default_factory=dict)
-    callback_help: str = ""
-    configuration_help: str = ""
-    webhook_handlers: Mapping[str, str] = field(default_factory=dict)
-    browser_driver: str = ""
-    operation_errors: tuple[type[Exception], ...] = (ValueError,)
-    max_sms_length: int = 1600
-    max_assigned_users: int | None = None
+    The connection wizard validates the configuration with the carrier’s
+    schema. Match the definition ID to the adapter’s provider_key. The
+    definition can advertise number selection, callbacks, and calling support.
+
+    <!--START_BLOOMERP_EXAMPLE title="Register a project carrier using an existing adapter" kind="extension"-->
+    Give the variant a unique adapter key and keep the existing connection
+    schema and capability declarations.
+
+    ```python
+    from bloomerp.communication.builtins.voip.builtins.telnyx import TELNYX_PROVIDER, TelnyxAdapter
+    from bloomerp.communication.builtins.voip.registry import VOIP_PROVIDER_REGISTRY
+
+
+    class DispatchCarrierAdapter(TelnyxAdapter):
+        '''Identify the Telnyx-backed carrier for dispatch.'''
+
+        provider_key = "example_dispatch_carrier"
+
+
+    dispatch_carrier = TELNYX_PROVIDER.model_copy(
+        update={
+            "id": DispatchCarrierAdapter.provider_key,
+            "display_name": "Dispatch carrier",
+            "adapter_class": DispatchCarrierAdapter,
+        },
+    )
+    VOIP_PROVIDER_REGISTRY.register(dispatch_carrier)
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+
+    <!--START_BLOOMERP_EXAMPLE title="Limit a carrier preset to one user per number" kind="extension"-->
+    Use the carrier’s existing number setup and configure the assignment limit
+    on the new provider entry.
+
+    ```python
+    from bloomerp.communication.builtins.voip.builtins.twilio import TWILIO_PROVIDER, TwilioAdapter
+    from bloomerp.communication.builtins.voip.registry import VOIP_PROVIDER_REGISTRY
+
+
+    class SingleUserCarrierAdapter(TwilioAdapter):
+        '''Identify the Twilio-backed carrier for individual lines.'''
+
+        provider_key = "example_single_user_carrier"
+
+
+    single_user_carrier = TWILIO_PROVIDER.model_copy(
+        update={
+            "id": SingleUserCarrierAdapter.provider_key,
+            "display_name": "Individual lines",
+            "adapter_class": SingleUserCarrierAdapter,
+            "max_assigned_users": 1,
+        },
+    )
+    VOIP_PROVIDER_REGISTRY.register(single_user_carrier)
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+    """
+
+    model_config = ConfigDict(frozen=True)
+    _positional_fields = (
+        "id",
+        "display_name",
+        "icon",
+        "description",
+        "config_schema",
+        "adapter_class",
+        "number_search_schema",
+        "number_purchase_schema",
+        "purchase_notice",
+        "pricing_url",
+        "account_id_field",
+        "immutable_config_fields",
+        "callback_labels",
+        "callback_help",
+        "configuration_help",
+        "webhook_handlers",
+        "browser_driver",
+        "operation_errors",
+        "max_sms_length",
+        "max_assigned_users",
+    )
+
+    id: str = Field(description="Stable ID for the phone provider.")
+    display_name: str | Promise = Field(description="Provider name in the connection editor.")
+    icon: str = Field(description="Icon shown for this provider.")
+    description: str | Promise = Field(description="Summary of the supported calling and messaging transport.")
+    config_schema: type[VoIPConfiguration] = Field(
+        description="Pydantic model used to validate provider connection settings.",
+    )
+    adapter_class: type[BaseVoIPAdapter] = Field(description="Class implementing provider operations.")
+    number_search_schema: type[VoIPNumberOptions] | None = Field(
+        default=None,
+        description="Options for searching available phone numbers.",
+    )
+    number_purchase_schema: type[VoIPNumberOptions] | None = Field(
+        default=None,
+        description="Options for buying a phone number.",
+    )
+    purchase_notice: str | Promise = Field(
+        default="",
+        description="Provider-specific information shown before buying a number.",
+    )
+    pricing_url: str = Field(default="", description="Link to the provider's pricing page.")
+    account_id_field: str = Field(
+        default="",
+        description="Configuration field that identifies the connected provider account.",
+    )
+    immutable_config_fields: tuple[str, ...] = Field(
+        default=(),
+        description="Settings that become fixed after connecting.",
+    )
+    callback_labels: Mapping[str, str | Promise] = Field(
+        default_factory=dict,
+        description="Display names for provider callback endpoints.",
+    )
+    callback_help: str | Promise = Field(default="", description="Instructions for configuring callbacks.")
+    configuration_help: str | Promise = Field(
+        default="",
+        description="Help displayed with the connection settings.",
+    )
+    webhook_handlers: Mapping[str, str] = Field(
+        default_factory=dict,
+        description="Import paths for provider event handlers by event key.",
+    )
+    browser_driver: str = Field(default="", description="Browser calling integration key.")
+    operation_errors: tuple[type[Exception], ...] = Field(
+        default=(ValueError,),
+        description="Provider exceptions handled as operation failures.",
+    )
+    max_sms_length: int = Field(
+        default=1600,
+        description="Maximum number of characters for an SMS submission.",
+    )
+    max_assigned_users: int | None = Field(
+        default=None,
+        description="Maximum number of users assignable to a phone line, when limited.",
+    )
 
     def create_adapter(self, context: VoIPContext) -> BaseVoIPAdapter:
         """Construct a server-side adapter from freshly resolved secrets."""

@@ -20,7 +20,7 @@ from ..definition import BaseDataviewRenderer, DataviewPagination, DataviewState
 from ..unscheduled import UnscheduledDataviewMixin
 
 if TYPE_CHECKING:
-    from bloomerp.models.definition import DataviewActionContext
+    from bloomerp.actions.definition import DataviewActionContext
 
 
 class GanttDataviewRenderer(UnscheduledDataviewMixin, BaseDataviewRenderer):

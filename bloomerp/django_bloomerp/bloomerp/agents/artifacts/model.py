@@ -76,7 +76,7 @@ def describe_model(payload: ModelArtifactPayload) -> AIArtifactDescription:
 
 
 MODEL_ARTIFACT = AIArtifactTypeDefinition[ModelArtifactPayload](
-    key="model",
+    id="model",
     label="Model",
     model=ModelArtifactPayload,
     describe=describe_model,

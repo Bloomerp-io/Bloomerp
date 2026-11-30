@@ -36,13 +36,14 @@ def _default_inbox_name(request: HttpRequest) -> str:
 
 
 def _create_default_folders(inbox: Inbox) -> list[InboxFolder]:
+    """Populate the inbox with every folder type marked as a default."""
     folders: list[InboxFolder] = []
     for folder_type in INBOX_FOLDER_REGISTRY.values():
         if folder_type.is_default:
             folders.append(
                 InboxFolder.objects.create(
                     inbox=inbox,
-                    type=folder_type.key,
+                    type=folder_type.id,
                 )
             )
     return folders

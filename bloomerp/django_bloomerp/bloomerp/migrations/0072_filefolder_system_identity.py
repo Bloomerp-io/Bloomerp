@@ -6,7 +6,7 @@ from django.db import migrations, models
 def _module_scope_key(content_type):
     from django.apps import apps as django_apps
 
-    from bloomerp.modules.definition import module_registry
+    from bloomerp.modules.definition import MODULE_REGISTRY
 
     try:
         model = django_apps.get_model(content_type.app_label, content_type.model)
@@ -14,10 +14,10 @@ def _module_scope_key(content_type):
         model = None
 
     if model is not None:
-        module = module_registry.get_module_for_model(model)
+        module = MODULE_REGISTRY.get_module_for_model(model)
         if module is not None:
             module_id = getattr(module, "full_id", None) or module.id
-            root_module = module_registry.get_root(module_id)
+            root_module = MODULE_REGISTRY.get_root(module_id)
             if root_module is not None:
                 module_id = getattr(root_module, "full_id", None) or root_module.id
                 return f"module:{module_id}"

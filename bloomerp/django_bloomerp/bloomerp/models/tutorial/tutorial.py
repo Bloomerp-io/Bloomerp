@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from io import BytesIO
 from typing import TYPE_CHECKING, Any, ClassVar
 from uuid import UUID
 
 import yaml
 from django import forms
+from django.apps import apps
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.base_user import AbstractBaseUser
@@ -18,27 +20,37 @@ from django.http import FileResponse, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
 from django.utils.text import slugify
-from django.utils.translation import gettext
+from django.utils.translation import gettext, gettext_noop
 from django.utils.translation import gettext_lazy as _
-from django.utils.translation import gettext_noop
 from django_htmx.http import HttpResponseClientRedirect
-from pydantic import TypeAdapter, ValidationError as SchemaValidationError
+from pydantic import ConfigDict, Field, TypeAdapter
+from pydantic import ValidationError as SchemaValidationError
 
+from bloomerp.actions import (
+    DATAVIEW_ACTION_REGISTRY,
+    OBJECT_ACTION_REGISTRY,
+    DataviewActionDefinition,
+    ObjectActionDefinition,
+)
+from bloomerp.actions.builtins import dataview_action_url, modal_action_attrs
+from bloomerp.actions.definition import DataviewActionContext, ObjectActionContext
+from bloomerp.actions.registry import DEFAULT_DATAVIEW_ACTION_LAYOUT
 from bloomerp.dataviews.table.config import TableDataView
 from bloomerp.field_types.registry import FieldContext
 from bloomerp.filters.compiler import resolve_condition
 from bloomerp.filters.definition import Filter, FilterCondition, Filters
 from bloomerp.filters.manager import ModelFilterManager
 from bloomerp.filters.resolver import FilterFieldResolver
-from bloomerp.lookups.definition import CompiledLookup, FilterFieldContext, LookupDefinition
+from bloomerp.lookups.definition import (
+    CompiledLookup,
+    FilterFieldContext,
+    LookupDefinition,
+)
 from bloomerp.middleware import current_request
 from bloomerp.models.base_bloomerp_model import BloomerpModel
 from bloomerp.models.definition import (
     ApiSettings,
     BloomerpModelConfig,
-    DataviewAction,
-    DataviewActionContext,
-    DataviewActionDefinition,
     DetailTab,
     DetailTabsConfiguration,
     DetailViewSettings,
@@ -47,18 +59,19 @@ from bloomerp.models.definition import (
     LayoutItem,
     LayoutRow,
     ModelViewSettings,
-    ObjectAction,
-    ObjectActionContext,
-    ObjectActionDefinition,
-    StringSearchSettings,
-    get_default_dataview_actions,
+    SearchSettings,
 )
-from bloomerp.models.actions.object.call_dataview import call_dataview_action
-from bloomerp.models.actions.object.builtins import get_default_object_actions
 from bloomerp.modules.misc import MiscModule
-from bloomerp.permissions.definition import BloomerpPermission, PermissionMatch
+from bloomerp.permissions.definition import (
+    AccessRule,
+    BloomerpPermission,
+    PermissionMatch,
+    PermissionScope,
+)
 from bloomerp.utils.requests import render_message
+from bloomerp.widgets.access_requirement_widget import AccessRequirementWidget
 from bloomerp.widgets.filter_widget import FilterWidget
+
 from .tutorial_revision import TutorialRevision
 from .tutorial_step import TUTORIAL_STEP_CONTENT_FIELDS
 from .tutorial_topic import TutorialTopic
@@ -75,6 +88,175 @@ REVISION_EXPORT_FIELDS = ("number", "trigger_route", "auto_start", "published_at
 STEP_EXPORT_FIELDS = ("sequence", "key", *TUTORIAL_STEP_CONTENT_FIELDS)
 TUTORIAL_YAML_VERSION = 1
 _USER_FILTERS = TypeAdapter(Filters)
+_PERMISSIONS = {permission.value.codename: permission for permission in BloomerpPermission}
+
+
+class TutorialAccessRequirement(AccessRule):
+    """Describe existing access a learner must have on one model."""
+
+    model_config = ConfigDict(extra="forbid")
+    global_permissions: list[str] = Field(default_factory=list)
+
+
+def requirement_permissions(
+    permissions: Iterable[str | BloomerpPermission],
+    scope: PermissionScope,
+) -> set[str]:
+    """Return portable operation names and reject operations outside the given scope."""
+    names = {
+        value.value.codename if isinstance(value, BloomerpPermission) else value
+        for value in permissions
+    }
+    for name in names:
+        if name not in _PERMISSIONS or scope not in _PERMISSIONS[name].value.scopes:
+            raise ValidationError(
+                _("Unknown %(scope)s permission: %(permission)s"),
+                params={"scope": scope.value, "permission": name},
+            )
+    return names
+
+
+def parse_tutorial_required_access(
+    value: object,
+) -> dict[type[models.Model], TutorialAccessRequirement]:
+    """Resolve portable model labels and validate their serialized access requirements."""
+    from bloomerp.models.application_field import ApplicationField
+
+    if not isinstance(value, dict):
+        raise ValidationError(_("Enter an object keyed by model label."))
+    parsed = {}
+    for label, data in value.items():
+        try:
+            model = apps.get_model(label) if isinstance(label, str) else None
+        except (LookupError, ValueError):
+            model = None
+        if model is None or model._meta.label_lower != label:
+            raise ValidationError(
+                _("Unknown model label: %(label)s"), params={"label": label}
+            )
+        try:
+            requirement = TutorialAccessRequirement.model_validate(data)
+        except SchemaValidationError as exc:
+            raise ValidationError(
+                _("Enter valid access requirements for %(model)s."),
+                params={"model": label},
+            ) from exc
+
+        requirement_permissions(requirement.global_permissions, PermissionScope.GLOBAL)
+        field_names = requirement.field_permissions.keys() - {"__all__"}
+        if (
+            field_names
+            and set(
+                ApplicationField.get_for_model(model)
+                .filter(
+                    field__in=field_names,
+                )
+                .values_list("field", flat=True)
+            )
+            != field_names
+        ):
+            raise ValidationError(
+                _("Use field names from %(model)s."), params={"model": label}
+            )
+        for permissions in requirement.field_permissions.values():
+            if not requirement_permissions(permissions, PermissionScope.FIELD):
+                raise ValidationError(
+                    _("Each required field must list at least one permission.")
+                )
+
+        for row in requirement.row_permissions:
+            if not requirement_permissions(row.permissions, PermissionScope.ROW):
+                raise ValidationError(
+                    _("Each required row rule must list at least one permission.")
+                )
+            resolver = FilterFieldResolver.for_model(model)
+            for condition in row.conditions:
+                _, _, lookup, _ = resolve_condition(condition, resolver=resolver)
+                if lookup.get_q_factory() is None:
+                    raise ValidationError(_("This lookup cannot check row access."))
+        parsed[model] = requirement
+    return parsed
+
+
+def validate_tutorial_required_access(value: object) -> None:
+    """Validate the access requirement stored by the tutorial form or YAML loader."""
+    parse_tutorial_required_access(value)
+
+
+def tutorial_required_access_widget(context: FieldContext) -> AccessRequirementWidget:
+    """Expose the serialized prerequisite editor in the authoring layout."""
+    return AccessRequirementWidget(attrs=context.attrs)
+
+
+def meets_tutorial_access_requirement(
+    manager: UserPolicyManager,
+    model: type[models.Model],
+    requirement: TutorialAccessRequirement,
+) -> bool:
+    """Verify existing global, row, and field access without granting permissions."""
+    from bloomerp.models.application_field import ApplicationField
+    from bloomerp.permissions.compilers.django_q_permission_compiler import (
+        DjangoQPermissionCompiler,
+    )
+    from bloomerp.permissions.manager import field_access_annotation_name
+
+    global_permissions = set(requirement.global_permissions)
+    fields_by_permission: dict[str, set[str]] = {}
+    for name, permissions in requirement.field_permissions.items():
+        for permission in requirement_permissions(permissions, PermissionScope.FIELD):
+            fields_by_permission.setdefault(permission, set()).add(name)
+
+    rows_by_permission: dict[str, models.Q] = {}
+    compiler = DjangoQPermissionCompiler([], user=manager.user, model=model)
+    for row in requirement.row_permissions:
+        predicate = compiler.compile_row_rule(row)
+        if predicate is None:
+            return False
+        for permission in requirement_permissions(row.permissions, PermissionScope.ROW):
+            rows_by_permission[permission] = (
+                rows_by_permission.get(permission, models.Q(pk__in=[])) | predicate
+            )
+
+    actions = (
+        global_permissions | fields_by_permission.keys() | rows_by_permission.keys()
+    )
+    if actions and not manager.has_global_permission(
+        model, sorted(actions), PermissionMatch.ALL
+    ):
+        return False
+
+    for permission, predicate in rows_by_permission.items():
+        required_rows = model._base_manager.filter(predicate)
+        allowed_rows = manager.get_accessible_queryset(model, permission)
+        if required_rows.exclude(pk__in=allowed_rows.order_by().values("pk")).exists():
+            return False
+
+    for permission, names in fields_by_permission.items():
+        fields = ApplicationField.get_for_model(model)
+        if "__all__" not in names:
+            fields = fields.filter(field__in=names)
+        required_fields = list(fields)
+        allowed_ids = set(
+            manager.get_accessible_fields(model, permission).values_list(
+                "pk", flat=True
+            )
+        )
+        if any(field.pk not in allowed_ids for field in required_fields):
+            return False
+        predicate = rows_by_permission.get(permission)
+        rows = (
+            manager.get_accessible_queryset(model, permission)
+            if predicate is None
+            else model._base_manager.filter(predicate)
+        )
+        annotated = manager.annotate_field_permissions(
+            rows, required_fields, permission
+        )
+        if annotated.exclude(
+            **{field_access_annotation_name(field): True for field in required_fields}
+        ).exists():
+            return False
+    return True
 
 
 def parse_tutorial_user_filter(value: object) -> Filters:
@@ -174,7 +356,7 @@ def startable_revision_id(context: ObjectActionContext) -> UUID | None:
 
 def can_render_start_tutorial(context: ObjectActionContext) -> bool:
     """Show Start tutorial for records the current learner can play."""
-    return startable_revision_id(context) is not None
+    return isinstance(context.object, Tutorial) and startable_revision_id(context) is not None
 
 
 def start_tutorial_button_attrs(context: ObjectActionContext) -> dict[str, str]:
@@ -198,36 +380,9 @@ def tutorial_revision_filters(context: ObjectActionContext) -> Filters:
     ]
 
 
-def tutorial_object_actions(model: type[models.Model]) -> list[ObjectActionDefinition]:
-    """Expose tutorial playback, revision creation, and the revisions modal."""
-    return [
-        ObjectAction(
-            id="start-tutorial",
-            label=gettext_noop("Start tutorial"),
-            icon="fa-solid fa-play",
-            button_attrs=start_tutorial_button_attrs,
-            should_render_func=can_render_start_tutorial,
-        ),
-        ObjectAction(
-            id="create-revision",
-            label=gettext_noop("Create revision"),
-            icon="fa-solid fa-plus",
-            button_attrs=create_revision_button_attrs,
-            should_render_func=can_render_create_revision,
-        ),
-        call_dataview_action(
-            id="revisions",
-            model=TutorialRevision,
-            label=gettext_noop("Revisions"),
-            icon="fa-solid fa-list",
-            filters=tutorial_revision_filters,
-        ),
-    ]
-
-
-def can_export_tutorials(_context: DataviewActionContext) -> bool:
+def can_export_tutorials(context: DataviewActionContext) -> bool:
     """Show the tutorial YAML action in DEBUG mode."""
-    return settings.DEBUG
+    return context.model is Tutorial and settings.DEBUG
 
 
 def export_selected_tutorial(context: DataviewActionContext) -> HttpResponse | FileResponse:
@@ -258,20 +413,7 @@ def export_selected_tutorial(context: DataviewActionContext) -> HttpResponse | F
     return response
 
 
-def tutorial_dataview_actions(model: type[models.Model]) -> list[DataviewActionDefinition]:
-    """Add YAML export to the Tutorials toolbar."""
-    return [
-        *get_default_dataview_actions(model),
-        DataviewAction(
-            id="export-tutorial-yaml",
-            label=gettext_noop("Export YAML"),
-            icon="fa-solid fa-file-arrow-down",
-            method="GET",
-            should_render_func=can_export_tutorials,
-            execution_func=export_selected_tutorial,
-            button_attrs={"hx-swap": "beforeend", "hx-push-url": "false"},
-        ),
-    ]
+TUTORIAL_ACTION_IDS = ["start-tutorial", "create-revision", "revisions"]
 
 
 TUTORIAL_CONFIG = BloomerpModelConfig(
@@ -280,9 +422,11 @@ TUTORIAL_CONFIG = BloomerpModelConfig(
     api_settings=ApiSettings(enable_auto_generation=False),
     field_settings=[
         FieldSettings(field="user_filter", widget_factory=tutorial_user_filter_widget),
+        FieldSettings(field="required_access", widget_factory=tutorial_required_access_widget),
     ],
-    string_search_settings=StringSearchSettings(string_search_fields=["name", "description"]),
+    string_search_settings=SearchSettings(string_search_fields=["name", "description"]),
     detail_view_settings=DetailViewSettings(
+        actions=TUTORIAL_ACTION_IDS,
         skip_views=["files", "todos", "document_templates"],
         layouts=[
             FieldLayout(
@@ -304,6 +448,7 @@ TUTORIAL_CONFIG = BloomerpModelConfig(
                             LayoutItem(id="assigned_users"),
                             LayoutItem(id="available_to_all"),
                             LayoutItem(id="user_filter", colspan=3),
+                            LayoutItem(id="required_access", colspan=3),
                         ],
                     ),
                 ],
@@ -331,9 +476,9 @@ TUTORIAL_CONFIG = BloomerpModelConfig(
                 sort_field="name",
             )
         ],
-        dataview_actions=tutorial_dataview_actions,
+        actions=TUTORIAL_ACTION_IDS,
+        dataview_actions=[*DEFAULT_DATAVIEW_ACTION_LAYOUT, "export-tutorial-yaml"],
     ),
-    object_actions=tutorial_object_actions,
 )
 
 
@@ -377,6 +522,13 @@ class Tutorial(BloomerpModel):
         verbose_name=_("User filter"),
         help_text=_("Users in the tutorial audience must also match these conditions."),
     )
+    required_access = models.JSONField(
+        default=dict,
+        blank=True,
+        validators=[validate_tutorial_required_access],
+        verbose_name=_("Required access"),
+        help_text=_("Learners must already have these permissions to start this tutorial."),
+    )
     assigned_users = models.ManyToManyField(
         settings.AUTH_USER_MODEL,
         blank=True,
@@ -400,7 +552,7 @@ class Tutorial(BloomerpModel):
     def audience_for(
         cls, user: AbstractBaseUser | AnonymousUser
     ) -> models.QuerySet[Tutorial]:
-        """Narrow the active assigned audience to filters matching this user."""
+        """Apply user filters and permission prerequisites to the assigned audience."""
         if not user.is_authenticated or user.pk is None:
             return cls.objects.none()
 
@@ -428,7 +580,35 @@ class Tutorial(BloomerpModel):
             matches |= models.Q(pk=tutorial_id, user_filter=stored_filter) & models.Q(
                 models.Exists(matching_user)
             )
-        return audience.filter(matches).distinct()
+        return cls.filter_required_access(audience.filter(matches).distinct(), user)
+
+    @classmethod
+    def filter_required_access(
+        cls,
+        audience: models.QuerySet[Tutorial],
+        user: AbstractBaseUser,
+    ) -> models.QuerySet[Tutorial]:
+        """Keep tutorials whose requirements match the learner's ordinary permissions."""
+        from bloomerp.permissions.manager import UserPolicyManager
+
+        manager = UserPolicyManager(user, use_request_token=False)
+        eligible = models.Q(required_access={})
+        configured = (
+            audience.exclude(required_access={})
+            .order_by()
+            .values_list("pk", "required_access")
+        )
+        for tutorial_id, document in configured:
+            try:
+                requirements = parse_tutorial_required_access(document)
+                if all(
+                    meets_tutorial_access_requirement(manager, model, rule)
+                    for model, rule in requirements.items()
+                ):
+                    eligible |= models.Q(pk=tutorial_id, required_access=document)
+            except (FieldError, LookupError, ValidationError, ValueError):
+                continue
+        return audience.filter(eligible)
 
     def get_export_data(self, permissions: UserPolicyManager) -> dict[str, Any]:
         """Serialize portable tutorial fields after checking read access to every record."""
@@ -439,6 +619,10 @@ class Tutorial(BloomerpModel):
             raise PermissionDenied()
 
         tutorial = {field: getattr(self, field) for field in TUTORIAL_EXPORT_FIELDS}
+        if self.required_access:
+            if not permissions.has_access_to_object(self, view, fields=["required_access"]):
+                raise PermissionDenied()
+            tutorial["required_access"] = self.required_access
         if permissions.has_access_to_object(self, view, fields=["topics"]):
             tutorial["topics"] = [
                 topic.source_key
@@ -485,3 +669,45 @@ class Tutorial(BloomerpModel):
     def __str__(self) -> str:
         """Return the tutorial's display name."""
         return self.name
+
+
+for tutorial_action in (
+    ObjectActionDefinition(
+        models=Tutorial,
+        id="start-tutorial", label=gettext_noop("Start tutorial"), icon="fa-solid fa-play",
+        description="Start the published walkthrough for this tutorial.",
+        is_visible=can_render_start_tutorial, get_button_attrs=start_tutorial_button_attrs,
+    ),
+    ObjectActionDefinition(
+        models=Tutorial,
+        id="create-revision", label=gettext_noop("Create revision"), icon="fa-solid fa-plus",
+        description="Open the form to create a new revision of this tutorial.",
+        is_visible=can_render_create_revision, get_button_attrs=create_revision_button_attrs,
+    ),
+    ObjectActionDefinition(
+        models=Tutorial,
+        id="revisions", label=gettext_noop("Revisions"), icon="fa-solid fa-list",
+        description="Open the dataview of revisions belonging to this tutorial.",
+        is_visible=lambda context: isinstance(context.object, Tutorial),
+        get_button_attrs=lambda context: modal_action_attrs(
+            dataview_action_url(TutorialRevision, tutorial_revision_filters(context)),
+            gettext("Revisions"), size="lg",
+        ),
+    ),
+):
+    OBJECT_ACTION_REGISTRY.register(tutorial_action.id, tutorial_action)
+
+DATAVIEW_ACTION_REGISTRY.register(
+    "export-tutorial-yaml",
+    DataviewActionDefinition(
+        id="export-tutorial-yaml",
+        models=Tutorial,
+        label=gettext_noop("Export YAML"),
+        description="Download the selected tutorial as a YAML file in debug mode.",
+        icon="fa-solid fa-file-arrow-down",
+        method="GET",
+        is_visible=can_export_tutorials,
+        execute=export_selected_tutorial,
+        get_button_attrs=lambda context: {"hx-swap": "beforeend", "hx-push-url": "false"},
+    ),
+)

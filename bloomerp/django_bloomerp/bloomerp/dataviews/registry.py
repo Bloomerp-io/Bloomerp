@@ -23,15 +23,21 @@ from bloomerp.utils.registry import BaseRegistry
 
 
 class DataviewRegistry(BaseRegistry[DataviewTypeDefinition]):
-    def register(self, key: str, obj: DataviewTypeDefinition) -> None:
-        """Register a complete dataview definition under its canonical key."""
+    """Register dataview configuration and renderer pairs.
+
+    Each registration binds a unique ID to a renderer and a configuration
+    whose view type default matches that ID.
+    """
+
+    def _register(self, key: str, obj: DataviewTypeDefinition) -> None:
+        """Register a complete dataview definition under its canonical ID."""
         if not isinstance(obj, DataviewTypeDefinition):
             raise TypeError(
                 "Dataview definitions must be DataviewTypeDefinition instances."
             )
-        if not key or key != obj.key:
+        if not key or key != obj.id:
             raise ValueError(
-                "The registry key must be non-empty and match the dataview definition key."
+                "The registry ID must be non-empty and match the dataview definition ID."
             )
         if not isinstance(obj.renderer_cls, type) or not issubclass(
             obj.renderer_cls,
@@ -50,7 +56,7 @@ class DataviewRegistry(BaseRegistry[DataviewTypeDefinition]):
         view_type_field = obj.config_cls.model_fields.get("view_type")
         if view_type_field is None or view_type_field.default != key:
             raise ValueError(
-                "The dataview config view_type default must match the definition key."
+                "The dataview config view_type default must match the definition ID."
             )
         unknown_field_options = (
             set(obj.config_cls.application_field_options)
@@ -70,11 +76,11 @@ class DataviewRegistry(BaseRegistry[DataviewTypeDefinition]):
                 "Dataview application_field_options contains unsupported "
                 f"cardinalities: {names}."
             )
-        super().register(key, obj)
+        super()._register(key, obj)
 
     def choices(self) -> list[tuple[str, str]]:
         """Return model choices from the currently registered dataviews."""
-        return [(definition.key, definition.label) for definition in self.values()]
+        return [(definition.id, definition.label) for definition in self.values()]
 
 
 def get_dataview_type_choices() -> list[tuple[str, str]]:
@@ -99,16 +105,16 @@ def register_dataview(
     ``{% dataview_record_attrs object dataview_action_context row_index %}``
     on each item root and include ``data-dataview-item-placement`` when the
     renderer needs it to replace an individual occurrence.
-    The built-in types use ``dataview/<key>/body.html`` and
-    ``dataview/<key>/item.html``.
+    The built-in types use ``dataview/<id>/body.html`` and
+    ``dataview/<id>/item.html``.
     """
-    DATAVIEW_REGISTRY.register(definition.key, definition)
+    DATAVIEW_REGISTRY.register(definition)
     return definition
 
 
 register_dataview(
     DataviewTypeDefinition(
-        key="table",
+        id="table",
         label=_("Table"),
         description=_("Displays records in a sortable table."),
         icon="fa fa-table",
@@ -119,7 +125,7 @@ register_dataview(
 
 register_dataview(
     DataviewTypeDefinition(
-        key="kanban",
+        id="kanban",
         label=_("Kanban"),
         description=_("Displays records in a kanban board."),
         icon="fa fa-columns",
@@ -130,7 +136,7 @@ register_dataview(
 
 register_dataview(
     DataviewTypeDefinition(
-        key="card",
+        id="card",
         label=_("Card"),
         description=_("Displays records in a card grid."),
         icon="fa fa-id-card",
@@ -141,7 +147,7 @@ register_dataview(
 
 register_dataview(
     DataviewTypeDefinition(
-        key="calendar",
+        id="calendar",
         label=_("Calendar"),
         description=_("Displays records in a calendar view."),
         icon="fa fa-calendar",
@@ -152,7 +158,7 @@ register_dataview(
 
 register_dataview(
     DataviewTypeDefinition(
-        key="gantt",
+        id="gantt",
         label=_("Gantt"),
         description=_("Displays records in a Gantt chart."),
         icon="fa fa-chart-gantt",
@@ -163,7 +169,7 @@ register_dataview(
 
 register_dataview(
     DataviewTypeDefinition(
-        key="pivot_table",
+        id="pivot_table",
         label=_("Pivot"),
         description=_("Displays records in a pivot table."),
         icon="fa fa-table",
@@ -175,7 +181,7 @@ register_dataview(
 
 register_dataview(
     DataviewTypeDefinition(
-        key="file_browser",
+        id="file_browser",
         label=_("File Browser"),
         description=_("File browser"),
         icon="fa fa-file",

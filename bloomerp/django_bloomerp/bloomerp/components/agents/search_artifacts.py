@@ -37,15 +37,15 @@ def search_artifacts(request: HttpRequest) -> HttpResponse:
                 if (
                     definition.search is not None or definition.upload is not None
                 ) and (
-                    definition.key not in latest
-                    or definition.schema_version > latest[definition.key].schema_version
+                    definition.id not in latest
+                    or definition.schema_version > latest[definition.id].schema_version
                 ):
-                    latest[definition.key] = definition
+                    latest[definition.id] = definition
             return JsonResponse(
                 {
                     "types": [
                         {
-                            "key": item.key,
+                            "key": item.id,
                             "label": item.label,
                             "icon": item.icon,
                             "upload": item.upload is not None,
@@ -54,7 +54,7 @@ def search_artifacts(request: HttpRequest) -> HttpResponse:
                     ]
                 }
             )
-        versions = [item for item in AI_ARTIFACT_REGISTRY.values() if item.key == key]
+        versions = [item for item in AI_ARTIFACT_REGISTRY.values() if item.id == key]
         if not versions:
             return JsonResponse({"error": "Unknown artifact type"}, status=400)
         definition = max(versions, key=artifact_version)
@@ -96,7 +96,7 @@ def upload_artifact(request: HttpRequest) -> HttpResponse:
         versions = [
             item
             for item in AI_ARTIFACT_REGISTRY.values()
-            if item.key == request.POST.get("type")
+            if item.id == request.POST.get("type")
         ]
         if not versions or len(request.FILES.getlist("file")) != 1:
             return JsonResponse(

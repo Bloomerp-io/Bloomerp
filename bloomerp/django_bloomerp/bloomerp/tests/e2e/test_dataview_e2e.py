@@ -7,11 +7,11 @@ from django.db import models
 from django.urls import reverse
 from playwright.sync_api import Locator, Page, expect
 
+from bloomerp.dataviews.definition import DataviewTypeDefinition
 from bloomerp.dataviews.registry import DATAVIEW_REGISTRY
 from bloomerp.management.commands import save_application_fields
-from bloomerp.models import ApplicationField
-from bloomerp.models.users.user_list_view_preference import UserListViewPreference
 from bloomerp.models import ApplicationField, Sidebar, SidebarItem
+from bloomerp.models.users.user_list_view_preference import UserListViewPreference
 from bloomerp.tests.base import BaseBloomerpTestCaseWithModels
 from bloomerp.tests.utils.dynamic_models import create_test_models
 from bloomerp.utils.models import get_list_view_url
@@ -254,20 +254,21 @@ def search(
     )
 
 
-def change_view_type(view_type, page: Page) -> None:
+def change_view_type(view_type: DataviewTypeDefinition, page: Page) -> None:
+    """Select the configured dataview and wait for the view to update."""
     page.get_by_role("button", name="Display").click()
     display_menu = page.locator("div[role='menu']:visible").filter(
-        has=page.locator(f"button[data-display-options-values*='\"view_type\": \"{view_type.value.key}\"']")
+        has=page.locator(f"button[data-display-options-values*='\"view_type\": \"{view_type.id}\"']")
     )
 
     with page.expect_response(
         lambda response: "change_data_view_preference" in response.url,
         timeout=5000,
     ):
-        display_menu.locator(f"button[data-display-options-values*='\"view_type\": \"{view_type.value.key}\"']").click()
+        display_menu.locator(f"button[data-display-options-values*='\"view_type\": \"{view_type.id}\"']").click()
 
     expect(page.locator("[bloomerp-component='dataview-container']")).to_have_attribute(
-        "data-view-type", view_type.value.key
+        "data-view-type", view_type.id
     )
 
 def toggle_field_visibility(field_name: str, page: Page) -> None:

@@ -303,7 +303,7 @@ def resolve_workflow_notification_folders(
         | Q(inbox__shared_with_users__id=recipient_id)
         | Q(inbox__shared_with_groups__user__id=recipient_id),
         inbox__source_object__isnull=True,
-        type=INBOX_FOLDER_REGISTRY.IN_APP_NOTIFICATIONS.key,
+        type=INBOX_FOLDER_REGISTRY.IN_APP_NOTIFICATIONS.id,
     ).distinct()
 
 

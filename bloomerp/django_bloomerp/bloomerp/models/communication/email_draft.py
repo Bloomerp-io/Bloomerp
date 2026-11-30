@@ -13,7 +13,7 @@ from bloomerp.models.definition import (
     ApiAccessSettings,
     ApiSettings,
     BloomerpModelConfig,
-    StringSearchSettings,
+    SearchSettings,
 )
 from bloomerp.permissions.definition import AccessRule, RowPolicyRuleContent
 
@@ -44,7 +44,7 @@ class EmailDraft(BloomerpModel):
                 ),
             ]),
         ),
-        string_search_settings=StringSearchSettings(allow_global_search=False)
+        string_search_settings=SearchSettings(allow_global_search=False)
     )
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)

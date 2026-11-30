@@ -57,7 +57,7 @@ class Inbox(BasePreference):
                 [
                     InboxFolder(
                         inbox=inbox,
-                        type=folder_type.key,
+                        type=folder_type.id,
                     )
                     for folder_type in INBOX_FOLDER_REGISTRY.values()
                     if folder_type.is_default

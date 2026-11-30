@@ -102,7 +102,7 @@ class ModuleArtifactRenderer(AIArtifactRenderer[ModuleArtifactPayload]):
 
 
 MODULE_ARTIFACT = AIArtifactTypeDefinition[ModuleArtifactPayload](
-    key="module",
+    id="module",
     label="Modules",
     model=ModuleArtifactPayload,
     describe=describe_module,

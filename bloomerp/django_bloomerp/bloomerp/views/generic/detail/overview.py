@@ -6,7 +6,6 @@ from django.urls import reverse
 from django_htmx.http import trigger_client_event
 
 from bloomerp.forms.model_form import BloomerpModelForm
-from bloomerp.models.definition import ObjectActionDefinition
 from bloomerp.permissions.manager import create_permission_str
 from bloomerp.router import router
 from bloomerp.utils.models import get_detail_view_url
@@ -37,14 +36,6 @@ class BloomerpDetailOverviewView(LayoutModelFormMixin, BaseBloomerpDetailView):
 
     def get_change_permission_str(self):
         return create_permission_str(self.model, "change")
-
-    def get_object_actions(self) -> list[ObjectActionDefinition]:
-        """Limit the visible actions to the token's configured allowlist when supplied."""
-        actions = super().get_object_actions()
-        token = self.detail_view_token
-        if token is None or token.object_actions is None:
-            return actions
-        return [action for action in actions if action.id in token.object_actions]
 
     def get_success_response(self, form: BloomerpModelForm) -> HttpResponse:
         """Render the saved details and notify DataViews after an embedded edit."""

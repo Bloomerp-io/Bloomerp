@@ -110,7 +110,7 @@ class EmailSyncSourceTests(TestCase):
         )
         self.folder = InboxFolder.objects.create(
             inbox=inbox,
-            type=INBOX_FOLDER_REGISTRY.EMAIL.key,
+            type=INBOX_FOLDER_REGISTRY.EMAIL.id,
             related_object_id=str(self.email_account.pk),
         )
 
@@ -254,7 +254,7 @@ class EmailSyncSourceTests(TestCase):
         """Do not acknowledge a provider page unless every linked inbox stores its messages."""
         InboxFolder.objects.create(
             inbox=self.folder.inbox,
-            type=INBOX_FOLDER_REGISTRY.EMAIL.key,
+            type=INBOX_FOLDER_REGISTRY.EMAIL.id,
             related_object_id=str(self.email_account.pk),
         )
         completed_upserts = 0

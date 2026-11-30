@@ -1,20 +1,16 @@
 from bs4 import BeautifulSoup
+from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.http import HttpResponse, StreamingHttpResponse
+from django.http import HttpResponse
 from django.test import RequestFactory
 from django.urls import reverse
 
-from bloomerp.components.files.items.preview import preview_file
 from bloomerp.models import FileNode
-from bloomerp.models.definition import (
-    ObjectAction,
-    ObjectActionContext,
-    ObjectActionGrouping,
-    ObjectDrawerAction,
-    ObjectModalAction,
-    get_object_actions,
-)
+from bloomerp.actions import OBJECT_ACTION_REGISTRY, ObjectActionDefinition
+from bloomerp.actions.builtins import modal_action_attrs
+from bloomerp.actions.definition import ObjectActionContext, ObjectActionGroup
+from bloomerp.models.definition import DetailViewSettings
 from bloomerp.templatetags.bloomerp import render_object_action
 from bloomerp.tests.base import (
     BloomerpComponentTestCase,
@@ -102,25 +98,27 @@ class TestActionsExecuteComponent(
                     self.header_equals("Allow", "GET"),
                 ]),
             ),
+            RequestScenario(
+                name="An explicitly configured action cannot execute outside its model scope",
+                user=self.admin_user,
+                view_kwargs=kwargs,
+                prepare=[self.prepare_get_action, self.scope_preview_to_user_model],
+                expected=ExpectedResult(status_code=404),
+            ),
         ]
+
+    def scope_preview_to_user_model(self, _scenario: RequestScenario) -> None:
+        """Place a FileNode action in the layout while declaring a different allowed model."""
+        preview = OBJECT_ACTION_REGISTRY.get("view_file")
+        scoped_preview = preview.model_copy(update={"models": get_user_model()})
+        self.enterContext(patch.dict(OBJECT_ACTION_REGISTRY._registry, {"view_file": scoped_preview}))
 
     def prepare_get_action(self, scenario: RequestScenario) -> None:
         """Install an executable GET action under a nested dropdown."""
-        actions = [
-            ObjectActionGrouping(id="more", actions=[
-                ObjectActionGrouping(id="previews", actions=[
-                    ObjectDrawerAction(
-                        id="view_file", label="View", execution_func=self.preview_action,
-                    ),
-                ]),
-            ]),
-        ]
-        self.enterContext(patch.object(FileNode.bloomerp_config, "object_actions", actions))
-
-    @staticmethod
-    def preview_action(context: ObjectActionContext) -> HttpResponse | StreamingHttpResponse:
-        """Use the preview view as a contextual callback for the dispatch scenario."""
-        return preview_file(context.request, context.object)
+        settings = DetailViewSettings(actions=[
+            ObjectActionGroup(id="more", actions=[ObjectActionGroup(id="previews", actions=["view_file"])]),
+        ])
+        self.enterContext(patch.object(FileNode.bloomerp_config, "detail_view_settings", settings))
 
     @staticmethod
     def empty_action(context: ObjectActionContext) -> HttpResponse | None:
@@ -136,8 +134,8 @@ class TestActionsExecuteComponent(
         request = RequestFactory().get("/")
         request.user = self.admin_user
         object = self.create_customer("Action", "Target", 30)
-        action = ObjectAction(
-            id="example", label="Example", execution_func=self.empty_action
+        action = ObjectActionDefinition(
+            id="example", label="Example", method="POST", execute=self.empty_action
         )
         self.assertEqual(action.method, "POST")
         self.assertIn('hx-post="', render_object_action(action, object, request))
@@ -146,7 +144,7 @@ class TestActionsExecuteComponent(
             render_object_action(action, object, request),
         )
         # 2. Custom attributes are escaped and the explicit target is rendered.
-        action.button_attrs = {
+        action.get_button_attrs = lambda context: {
             "hx-target": "#drawer-body",
             "bloomerp-open-drawer": "drawer",
             "title": 'A "quoted" title',
@@ -161,16 +159,15 @@ class TestActionsExecuteComponent(
         self.assertNotIn('hx-post="', markup)
         self.assertNotIn("csrfmiddlewaretoken", markup)
         # 3. The file action uses the preview component directly.
-        preview = next(
-            action for action in get_object_actions(FileNode, surface="detail")
-            if action.id == "view_file"
-        )
-        self.assertIsInstance(preview, ObjectDrawerAction)
+        preview = OBJECT_ACTION_REGISTRY.get("view_file")
         file = FileNode.objects.create(
             content=SimpleUploadedFile("preview.png", b"image"), kind="FILE",
         )
         markup = render_object_action(preview, file, request)
-        url = reverse("components_preview_file", kwargs={"file_id": file.pk})
+        url = reverse("components_objects_actions", kwargs={
+            "content_type_id": ContentType.objects.get_for_model(FileNode).pk,
+            "object_id": file.pk, "action_id": "view_file",
+        })
         self.assertIn(f'hx-get="{url}"', markup)
         self.assertIn('hx-target="#bloomerp-general-use-drawer-body"', markup)
         self.assertIn('hx-push-url="false"', markup)
@@ -183,15 +180,15 @@ class TestActionsExecuteComponent(
         request = RequestFactory().get("/")
         request.user = self.admin_user
         obj = self.create_customer("Grouped", "Action", 30)
-        action = ObjectModalAction(
-            id="review", icon="fa fa-eye", endpoint="/review/",
-            title="Review", size="xl",
-            button_attrs={"aria-label": "Review record", "hx-target": "#custom-modal-body"},
+        action = ObjectActionDefinition(
+            id="review", icon="fa fa-eye",
+            get_button_attrs=lambda context: {
+                **modal_action_attrs("/review/", "Review", size="xl"),
+                "aria-label": "Review record", "hx-target": "#custom-modal-body",
+            },
         )
-        html = render_object_action(
-            ObjectActionGrouping(id="more", actions=[action]), obj, request,
-        )
-        self.assertIsInstance(action, ObjectAction)
+        self.enterContext(patch.dict(OBJECT_ACTION_REGISTRY._registry, {action.id: action}))
+        html = render_object_action(ObjectActionGroup(id="more", actions=[action.id]), obj, request)
         trigger = BeautifulSoup(html, "html.parser").select_one('button[aria-label="More actions"]')
         self.assertIsNotNone(trigger)
         self.assertIn("btn-secondary", trigger.get("class", []))

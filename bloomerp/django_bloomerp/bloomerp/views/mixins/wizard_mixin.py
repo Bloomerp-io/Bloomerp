@@ -1,13 +1,7 @@
 from dataclasses import dataclass
-
-
-
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect
-
-
 from typing import Any, Callable, Type
-
 from django.views import View
 
 
@@ -83,6 +77,13 @@ class WizardError:
 
 
 class WizardMixin:
+    """Build a session-backed workflow made of multiple form steps.
+
+    Set a distinct `session_key` and provide `steps` or implement
+    `get_step()`. Each `WizardStep` supplies its template and optional
+    context and processing callbacks. Implement `done()` for completion.
+    """
+
     state_orchestrator_cls : Type[BaseStateOrchestrator] = BaseStateOrchestrator
     steps : list[WizardStep] = None
     template_name:str = "views/base_wizard.html"

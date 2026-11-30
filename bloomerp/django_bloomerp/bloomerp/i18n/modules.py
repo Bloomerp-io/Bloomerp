@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from django.apps import AppConfig
 
-from bloomerp.modules.definition import module_registry
+from bloomerp.modules.definition import MODULE_REGISTRY
 
 
 def module_messages(app: AppConfig) -> list[dict]:
@@ -10,7 +10,7 @@ def module_messages(app: AppConfig) -> list[dict]:
 
     messages: list[dict] = []
     seen: set[tuple[str, str]] = set()
-    for module in module_registry.get_all().values():
+    for module in MODULE_REGISTRY.get_all().values():
         if module.owner_app_label != app.label:
             continue
 

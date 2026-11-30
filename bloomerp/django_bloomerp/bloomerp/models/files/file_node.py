@@ -5,32 +5,32 @@ from __future__ import annotations
 import json
 import mimetypes
 from pathlib import PurePath
-from typing import Any, ClassVar
-from urllib.parse import urlencode
+from typing import Any, ClassVar, Literal
 
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
 from django.db import connections, models, router, transaction
 from django.db.models import Model, QuerySet
-from django.urls import reverse
+from django.http import HttpResponse, HttpResponseNotAllowed, QueryDict
+from django.urls import get_script_prefix, resolve, reverse
+from django.utils.translation import gettext
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import gettext_noop
 from pydantic import ValidationError as PydanticValidationError
 
+from bloomerp.actions import OBJECT_ACTION_REGISTRY, ObjectActionDefinition
+from bloomerp.actions.builtins import request_for_form_view
+from bloomerp.actions.definition import ObjectActionContext
+from bloomerp.actions.registry import DEFAULT_DATAVIEW_ACTION_LAYOUT
 from bloomerp.dataviews.file_browser.config import FileBrowserDataview
 from bloomerp.files.definition import FileNodeMetaData
 from bloomerp.files.querysets import FileIntegrityQuerySet
 from bloomerp.models import BloomerpModel
 from bloomerp.models.application_field import ApplicationField
 from bloomerp.models.definition import (
-    get_default_object_actions,
     BloomerpModelConfig,
     ModelViewSettings,
-    ObjectActionContext,
-    ObjectDrawerAction,
-    ObjectModalAction,
-    StringSearchSettings,
-    get_default_dataview_actions,
+    SearchSettings,
 )
 from bloomerp.models.files.file_reference import FileReference
 from bloomerp.modules.file_management import FileManagement
@@ -40,12 +40,9 @@ def _can_view_file_node(context: ObjectActionContext) -> bool:
     """Show the preview action only for readable file nodes with content."""
     from bloomerp.files.access import FileAccessManager
 
-    return FileAccessManager(context.request.user).can_read_file_node(context.object)
-
-
-def _preview_url(context: ObjectActionContext) -> str:
-    """Resolve the preview endpoint for this file node."""
-    return reverse("components_preview_file", kwargs={"file_id": context.object.pk})
+    return isinstance(context.object, FileNode) and FileAccessManager(
+        context.request.user,
+    ).can_read_file_node(context.object)
 
 
 def _can_change_file_node(context: ObjectActionContext) -> bool:
@@ -53,8 +50,10 @@ def _can_change_file_node(context: ObjectActionContext) -> bool:
     from bloomerp.files.access import FileAccessManager
 
     file = context.object
-    return file.kind == "FILE" and FileAccessManager(context.request.user).can_mutate_file_node(
-        file
+    return (
+        isinstance(file, FileNode)
+        and file.kind == "FILE"
+        and FileAccessManager(context.request.user).can_mutate_file_node(file)
     )
 
 
@@ -65,39 +64,14 @@ def _can_delete_file_node(context: ObjectActionContext) -> bool:
 
     file = context.object
     return (
-        file.kind == "FILE"
+        isinstance(file, FileNode)
+        and file.kind == "FILE"
         and not file.references.exists()
         and not file.ai_artifacts.exists()
         and FileAccessManager(context.request.user).can_mutate_file_node(
             file, BloomerpPermission.DELETE
         )
     )
-
-
-def _rename_url(context: ObjectActionContext) -> str:
-    """Resolve the node rename modal."""
-    return reverse("components_files_rename", kwargs={"file_id": context.object.pk})
-
-
-def _move_url(context: ObjectActionContext) -> str:
-    """Resolve the node physical-placement modal."""
-    return reverse("components_files_move", kwargs={"file_id": context.object.pk})
-
-
-def _delete_url(context: ObjectActionContext) -> str:
-    """Resolve the unused node deletion modal."""
-    return reverse("components_files_delete", kwargs={"file_id": context.object.pk})
-
-
-def _email_url(context: ObjectActionContext) -> str:
-    """Open the shared email composer with this file preselected as an attachment."""
-    selection = {"manual": [{"kind": "file", "target_id": str(context.object.pk)}], "fields": {}}
-    return f"{reverse('components_new_email')}?{urlencode({'object_references': json.dumps(selection)})}"
-
-
-def _prepare_sign_url(context: ObjectActionContext) -> str:
-    """Open the reusable signing wizard for this immutable PDF."""
-    return reverse("components_document_signing_wizard", kwargs={"file_id": context.object.pk})
 
 
 def _can_prepare_sign(context: ObjectActionContext) -> bool:
@@ -107,68 +81,73 @@ def _can_prepare_sign(context: ObjectActionContext) -> bool:
 
     file = context.object
     return (
-        file.kind == "FILE"
+        isinstance(file, FileNode)
+        and file.kind == "FILE"
         and file.metadata.extension == "pdf"
         and _can_view_file_node(context)
         and can_create_request(UserPolicyManager(context.request.user))
     )
 
 
+def _render_file_action_component(
+    context: ObjectActionContext,
+    url_name: str,
+    *,
+    query: QueryDict,
+    route_kwargs: dict[str, str] | None = None,
+) -> HttpResponse:
+    """Open an existing component with its own route and the supplied action parameters."""
+    if context.request.method != "GET":
+        return HttpResponseNotAllowed(["GET"])
+
+    urlconf = getattr(context.request, "urlconf", None)
+    url = reverse(url_name, urlconf=urlconf, kwargs=route_kwargs)
+    request = request_for_form_view(context.request, url, query)
+    request.path_info = "/" + url.removeprefix(get_script_prefix()).lstrip("/")
+    match = resolve(request.path_info, urlconf=urlconf)
+    request.resolver_match = match
+    return match.func(request, *match.args, **match.kwargs)
+
+
+def _open_file_component(context: ObjectActionContext, url_name: str) -> HttpResponse:
+    """Pass the selected file ID to a component that addresses the file in its route."""
+    return _render_file_action_component(
+        context, url_name, query=QueryDict(), route_kwargs={"file_id": str(context.object.pk)},
+    )
+
+
+def _open_file_email(context: ObjectActionContext) -> HttpResponse:
+    """Open the existing email composer with this file selected as an attachment."""
+    query = QueryDict(mutable=True)
+    query["object_references"] = json.dumps({
+        "manual": [{"kind": "file", "target_id": str(context.object.pk)}],
+        "fields": {},
+    })
+    return _render_file_action_component(context, "components_new_email", query=query)
+
+
+def _file_modal_attrs(title: str, size: Literal["md", "full"] = "md") -> dict[str, str]:
+    """Load the component into the shared modal with its configured title and size."""
+    return {
+        "hx-target": "#bloomerp-general-use-modal-body",
+        "hx-push-url": "false",
+        "bloomerp-open-modal": "bloomerp-general-use-modal",
+        "bloomerp-set-modal-title-for": "bloomerp-general-use-modal",
+        "bloomerp-set-modal-title-to": title,
+        "bloomerp-set-modal-size-to": size,
+    }
+
+
 FILE_NODE_CONFIG = BloomerpModelConfig(
     module=FileManagement,
+    description="Stored files and folders managed by Bloomerp.",
     model_view_settings=ModelViewSettings(
         default_dataviews=[FileBrowserDataview()],
-        dataview_actions=lambda model: get_default_dataview_actions(model, skip=["add"]),
+        dataview_actions=[
+            action_id for action_id in DEFAULT_DATAVIEW_ACTION_LAYOUT if action_id != "add"
+        ],
     ),
-    string_search_settings=StringSearchSettings(string_search_fields=["name"]),
-    object_actions=lambda model: [
-        *get_default_object_actions(model),
-        ObjectDrawerAction(
-            id="view_file",
-            label=gettext_noop("View"),
-            should_render_func=_can_view_file_node,
-            endpoint=_preview_url,
-            title=gettext_noop("File preview"),
-            size="xl",
-        ),
-        ObjectModalAction(
-            id="email",
-            label=gettext_noop("Email"),
-            endpoint=_email_url,
-            should_render_func=_can_view_file_node,
-            size="full",
-            title=gettext_noop("New email"),
-        ),
-        ObjectModalAction(
-            id="rename_file",
-            label=gettext_noop("Rename"),
-            endpoint=_rename_url,
-            should_render_func=_can_change_file_node,
-            title=gettext_noop("Rename file"),
-        ),
-        ObjectModalAction(
-            id="move_file",
-            label=gettext_noop("Move"),
-            endpoint=_move_url,
-            should_render_func=_can_change_file_node,
-            title=gettext_noop("Move file"),
-        ),
-        ObjectModalAction(
-            id="delete_file",
-            label=gettext_noop("Delete"),
-            endpoint=_delete_url,
-            should_render_func=_can_delete_file_node,
-            title=gettext_noop("Delete file"),
-        ),
-        ObjectModalAction(
-            id="sign",
-            label=gettext_noop("Sign"),
-            endpoint=_prepare_sign_url,
-            should_render_func=_can_prepare_sign,
-            size="full",
-            title=gettext_noop("Sign document"),
-        ),
-    ],
+    string_search_settings=SearchSettings(string_search_fields=["name"]),
 )
 
 
@@ -178,7 +157,58 @@ def file_node_upload_to(instance: FileNode, filename: str) -> str:
 
 
 class FileNode(BloomerpModel):
-    """Represent one physical folder or one immutable stored file."""
+    """Represent one folder or one immutable stored file.
+
+    A file node owns the stored bytes. A folder node organizes other nodes.
+    Use a FileReference when an application record needs to link to a file.
+
+    <!--START_BLOOMERP_EXAMPLE title="Store a file" kind="usage"-->
+    Use Django's `ContentFile` when the content is already in memory.
+
+    ```python
+    from django.core.files.base import ContentFile
+
+    from bloomerp.models.files.file_node import FileNode
+
+    file = FileNode.objects.create(
+        name="launch-checklist.txt",
+        kind=FileNode.FileNodeKind.FILE,
+        content=ContentFile(b"Reserve the venue", name="launch-checklist.txt"),
+    )
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+
+    <!--START_BLOOMERP_EXAMPLE title="Move a file into a nested folder" kind="usage"-->
+    Use the saved `file` from the previous example. Create the parent folders
+    first, then update the file's parent. The file keeps its storage key and
+    existing record attachments when it moves.
+
+    ```python
+    from bloomerp.models.files.file_node import FileNode
+
+    projects = FileNode.objects.create(name="Projects", kind=FileNode.FileNodeKind.FOLDER)
+    launch = FileNode.objects.create(
+        name="Launch",
+        kind=FileNode.FileNodeKind.FOLDER,
+        parent=projects,
+    )
+
+    file.parent = launch
+    file.save(update_fields=["parent"])
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+
+    <!--START_BLOOMERP_EXAMPLE title="Read a file's cached metadata" kind="usage"-->
+    Use `file.metadata` to display file details without opening the stored
+    content. The original upload name remains available if the display name
+    changes. The size is in bytes and can be unknown for older files.
+
+    ```python
+    metadata = file.metadata
+    print(metadata.original_filename, metadata.mime_type, metadata.size)
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+    """
 
     class Meta(BloomerpModel.Meta):
         db_table = "bloomerp_file_node"
@@ -362,3 +392,69 @@ class FileNode(BloomerpModel):
             occurrence_id=None,
         )
         return reference
+
+
+for file_action in (
+    ObjectActionDefinition(
+        models=FileNode,
+        id="view_file",
+        label=gettext_noop("View"),
+        description="Preview the file in the shared drawer.",
+        is_visible=_can_view_file_node,
+        execute=lambda context: _open_file_component(context, "components_preview_file"),
+        get_button_attrs=lambda context: {
+            "hx-target": "#bloomerp-general-use-drawer-body",
+            "hx-push-url": "false",
+            "bloomerp-open-drawer": "bloomerp-general-use-drawer",
+            "bloomerp-set-drawer-title-for": "bloomerp-general-use-drawer",
+            "bloomerp-set-drawer-title-to": gettext("File preview"),
+            "bloomerp-set-drawer-size-to": "xl",
+        },
+    ),
+    ObjectActionDefinition(
+        models=FileNode,
+        id="email",
+        label=gettext_noop("Email"),
+        description="Open the email composer with the file attached.",
+        is_visible=_can_view_file_node,
+        execute=_open_file_email,
+        get_button_attrs=lambda context: _file_modal_attrs(gettext("New email"), size="full"),
+    ),
+    ObjectActionDefinition(
+        models=FileNode,
+        id="rename_file",
+        label=gettext_noop("Rename"),
+        description="Open the form for changing the file's display name.",
+        is_visible=_can_change_file_node,
+        execute=lambda context: _open_file_component(context, "components_files_rename"),
+        get_button_attrs=lambda context: _file_modal_attrs(gettext("Rename file")),
+    ),
+    ObjectActionDefinition(
+        models=FileNode,
+        id="move_file",
+        label=gettext_noop("Move"),
+        description="Open the form for moving the file to another folder.",
+        is_visible=_can_change_file_node,
+        execute=lambda context: _open_file_component(context, "components_files_move"),
+        get_button_attrs=lambda context: _file_modal_attrs(gettext("Move file")),
+    ),
+    ObjectActionDefinition(
+        models=FileNode,
+        id="delete_file",
+        label=gettext_noop("Delete"),
+        description="Open the confirmation for deleting an unused file.",
+        is_visible=_can_delete_file_node,
+        execute=lambda context: _open_file_component(context, "components_files_delete"),
+        get_button_attrs=lambda context: _file_modal_attrs(gettext("Delete file")),
+    ),
+    ObjectActionDefinition(
+        models=FileNode,
+        id="sign_file",
+        label=gettext_noop("Sign"),
+        description="Open the signing wizard for this PDF.",
+        is_visible=_can_prepare_sign,
+        execute=lambda context: _open_file_component(context, "components_document_signing_wizard"),
+        get_button_attrs=lambda context: _file_modal_attrs(gettext("Sign document"), size="full"),
+    ),
+):
+    OBJECT_ACTION_REGISTRY.register(file_action.id, file_action)

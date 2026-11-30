@@ -70,7 +70,7 @@ class SqlQueryToolResultAdapter(AIArtifactToolResultAdapter):
 
 
 SQL_QUERY_ARTIFACT = AIArtifactTypeDefinition[SqlQueryArtifactPayload](
-    key="sql_query",
+    id="sql_query",
     label="SQL Query",
     model=SqlQueryArtifactPayload,
     describe=describe_sql_query,

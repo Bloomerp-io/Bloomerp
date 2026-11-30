@@ -47,4 +47,19 @@ SET_USER_FIELD_TO_CURRENT_USER = BehaviorActionDefinition(
     requires_target_field=True,
     execute=set_user_field_to_current_user,
     group=_("Field values"),
+    documentation="""
+    <!--START_BLOOMERP_EXAMPLE title="Assign a new record to its creator" kind="usage"-->
+    Use this action in an `initial` rule on a create form that requires login.
+    Target a user field such as `assigned_to`.
+
+    ```python
+    from bloomerp.form_behaviors.definition import BehaviorAction
+
+    action = BehaviorAction(
+        action="set_user_field_to_current_user",
+        target_field="assigned_to",
+    )
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+    """,
 )

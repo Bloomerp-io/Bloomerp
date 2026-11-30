@@ -8,6 +8,7 @@ from typing import Any, Literal
 
 from django import forms
 from django.utils.functional import Promise
+from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy as _
 
 from bloomerp.models.application_field import ApplicationField
@@ -20,6 +21,19 @@ WRITE_POLICY_LABELS: Mapping[WritePolicyId, Promise] = {
     "if_empty_or_zero": _("When empty or zero"),
     "replace": _("Replace"),
 }
+
+WRITE_POLICY_DESCRIPTIONS: Mapping[WritePolicyId, Promise] = {
+    "always": _("Use always to write the result even when the destination already has a value."),
+    "if_empty": _("Use if_empty to write only when the destination is empty."),
+    "if_empty_or_zero": _("Use if_empty_or_zero to write only when the destination is empty or numerically zero."),
+    "replace": _("Use replace to overwrite existing values."),
+}
+
+
+def write_policy_help(policies: Iterable[WritePolicyId]) -> Promise:
+    """Describe the supported policies in the order offered by the form."""
+    descriptions = [WRITE_POLICY_DESCRIPTIONS[policy] for policy in policies]
+    return format_lazy(" ".join(["{}"] * len(descriptions)), *descriptions)
 
 
 class WritePolicyField(forms.TypedChoiceField):
@@ -50,6 +64,7 @@ class WritePolicyField(forms.TypedChoiceField):
         kwargs.setdefault("initial", default)
         kwargs.setdefault("empty_value", default)
         kwargs.setdefault("coerce", str)
+        kwargs.setdefault("help_text", write_policy_help(allowed_ids))
         super().__init__(**kwargs)
 
 

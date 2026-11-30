@@ -4,11 +4,13 @@ from uuid import uuid4
 
 from bs4 import BeautifulSoup
 from django.contrib.auth.models import Group, Permission
+from django.contrib.contenttypes.models import ContentType
 from django.http import HttpResponse
 from django.test import RequestFactory
+from django.urls import reverse
 
 from bloomerp.filters.definition import FilterCondition
-from bloomerp.models.definition import get_object_actions
+from bloomerp.actions import OBJECT_ACTION_REGISTRY
 from bloomerp.models.workspaces.sql_query import SqlQuery
 from bloomerp.permissions.definition import BloomerpPermission, RowPolicyRuleContent
 from bloomerp.permissions.manager import PolicyManager
@@ -30,10 +32,7 @@ class TestExecuteSqlQueryComponent(BloomerpComponentTestCase):
         """Create a saved read-only query and select its configured Apply action."""
         super().setUp()
         self.saved_query = SqlQuery.objects.create(name="Answer", query="SELECT 42 AS answer;")
-        self.action = next(
-            action for action in get_object_actions(SqlQuery, surface="detail")
-            if action.id == "apply_query"
-        )
+        self.action = OBJECT_ACTION_REGISTRY.get("execute_sql_query")
 
     def get_test_scenarios(self) -> list[RequestScenario]:
         """Exercise modal loading, input validation, and row/field execution permissions."""
@@ -139,8 +138,12 @@ class TestExecuteSqlQueryComponent(BloomerpComponentTestCase):
         button = BeautifulSoup(html, "html.parser").select_one("button")
         self.assertIsNotNone(button)
         endpoint = urlsplit(button["hx-get"])
-        self.assertEqual(endpoint.path, self.get_endpoint(self.view_name, None))
-        self.assertEqual(parse_qs(endpoint.query), {"query_id": [str(self.saved_query.pk)]})
+        self.assertEqual(endpoint.path, reverse("components_objects_actions", kwargs={
+            "content_type_id": ContentType.objects.get_for_model(SqlQuery).pk,
+            "object_id": self.saved_query.pk,
+            "action_id": self.action.id,
+        }))
+        self.assertEqual(parse_qs(endpoint.query), {})
         self.assertEqual(button["hx-target"], "#bloomerp-general-use-modal-body")
         self.assertEqual(button["bloomerp-open-modal"], "bloomerp-general-use-modal")
         self.assertEqual(button["bloomerp-set-modal-size-to"], "xl")

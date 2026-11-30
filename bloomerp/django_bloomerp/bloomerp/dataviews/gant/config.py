@@ -20,18 +20,35 @@ if TYPE_CHECKING:
 
 
 class GanttDataView(BaseDataview):
-    """A declarative Gantt dataview."""
+    """Plan work on a timeline, with each record spanning a start and end date.
 
-    view_type: Literal["gantt"] = "gantt"
-    dataview_component_id: str | None = "gant-chart"
-    start_field: str
-    end_field: str
-    dependency_from_field: str | None = None
-    dependency_for_field: str | None = None
-    page_size: Literal[10, 25, 50, 100] = 25
-    ordering: str | None = None
-    ordering_direction: Literal["asc", "desc"] = "asc"
-    display_fields: list = Field(default_factory=list)
+    Compare overlapping work and draw dependency links using relations to
+    other records of the same model. Readers can zoom the timeline and, where
+    the scheduling fields are editable, move or resize bars.
+    """
+
+    view_type: Literal["gantt"] = Field(default="gantt", description="Select the Gantt chart.")
+    dataview_component_id: str | None = Field(
+        default="gant-chart", description="Registered component that renders the Gantt timeline."
+    )
+    start_field: str = Field(description="Field that sets the beginning of a timeline bar.")
+    end_field: str = Field(description="Field that sets the end of a timeline bar.")
+    dependency_from_field: str | None = Field(
+        default=None, description="Self-referencing relation for the record that precedes this one."
+    )
+    dependency_for_field: str | None = Field(
+        default=None, description="Self-referencing relation for the record that follows this one."
+    )
+    page_size: Literal[10, 25, 50, 100] = Field(
+        default=25, description="The number of timeline rows loaded at a time."
+    )
+    ordering: str | None = Field(default=None, description="Field used to order timeline rows.")
+    ordering_direction: Literal["asc", "desc"] = Field(
+        default="asc", description="Choose ascending or descending order for timeline rows."
+    )
+    display_fields: list = Field(
+        default_factory=list, description="Field names to display beside each record on the timeline."
+    )
     application_field_options = {
         "start_field": "single",
         "end_field": "single",

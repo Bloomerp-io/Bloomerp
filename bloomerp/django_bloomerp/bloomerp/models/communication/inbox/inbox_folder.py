@@ -140,7 +140,7 @@ class InboxFolder(BloomerpModel):
             | Q(inbox__shared_with_groups__user__id__in=user_ids),
             inbox__source_object__isnull=True,
             type=(
-                folder_type.key
+                folder_type.id
                 if isinstance(folder_type, InboxFolderTypeDefinition)
                 else folder_type
             ),

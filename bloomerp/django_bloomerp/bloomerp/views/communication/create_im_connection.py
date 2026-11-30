@@ -52,7 +52,7 @@ def process_provider(
     provider = IM_PROVIDER_REGISTRY.get(request.POST.get("provider", ""))
     if provider is None or provider.internal:
         return WizardError(message="Select an external messaging provider.", step=0)
-    orchestrator.set_session_data("provider", provider.key)
+    orchestrator.set_session_data("provider", provider.id)
     return None
 
 
@@ -151,7 +151,7 @@ class CreateIMConnectionView(WizardMixin, BaseBloomerpView, TemplateView):
             with transaction.atomic():
                 connection = IMConnection.objects.create(
                     name=form.configuration.name,
-                    provider=form.provider.key,
+                    provider=form.provider.id,
                     external_account_id=form.configuration.external_account_id(),
                     settings=settings,
                     status="draft",

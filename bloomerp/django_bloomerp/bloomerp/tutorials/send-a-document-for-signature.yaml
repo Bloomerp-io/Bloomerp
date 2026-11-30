@@ -1,0 +1,193 @@
+schema_version: 1
+tutorial:
+  source_key: send-a-document-for-signature
+  name: Send a document for signature
+  description: >-
+    <p>Prepare a sample PDF, place a signature field, send the request to
+    a test recipient, and check its status. Before starting, put a
+    non-sensitive sample PDF in Files and choose a consenting teammate
+    or a test email address you control. Email delivery requires a
+    connected sending account.</p>
+  available_to_all: true
+  required_access:
+    bloomerp.signaturerequest:
+      global_permissions: [add, view]
+      field_permissions:
+        datetime_created: [view]
+    bloomerp.signaturerecipient:
+      global_permissions: [add, view]
+      field_permissions:
+        signing_order: [view]
+        status: [view]
+    bloomerp.signaturerequestfield:
+      global_permissions: [add]
+    bloomerp.signaturepreparation:
+      global_permissions: [add, view, change]
+    bloomerp.signaturepreparationrole:
+      global_permissions: [add, view, change]
+    bloomerp.signaturepreparationfield:
+      global_permissions: [add, view, change]
+  topics: [getting-started]
+  revisions:
+    - number: 1
+      published_at: "2026-11-27T00:00:00+01:00"
+      trigger_route: signature_requests_model
+      auto_start: false
+      steps:
+        - sequence: 1
+          key: open-create
+          name: Open the signature request wizard
+          destination_route: signature_requests_model
+          advance_mode: click
+          advance_delay_ms: 250
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p><strong>Signature Requests</strong> lists the requests you
+            can access. Select <strong>Add</strong> to start a practice
+            request with your sample PDF.</p>
+          interaction:
+            highlights:
+              - {id: add, label: Add signature request, selector: '#main-content [data-dataview-create-button]', allow_interaction: true}
+            advance_highlight_id: add
+            tooltip_highlight_id: add
+            before: []
+            after: []
+
+        - sequence: 2
+          key: select-source
+          name: Use an existing PDF
+          show_as_tooltip: true
+          include_backdrop: false
+          advance_mode: click
+          advance_delay_ms: 250
+          hide_next_button: true
+          text: >-
+            <p>Select <strong>From file</strong> and then
+            <strong>Continue</strong>. This lets you choose a PDF you
+            can access in BloomERP Files.</p>
+          interaction:
+            highlights:
+              - {id: file, label: From file, selector: '#wizard-root [data-value="file"]', allow_interaction: true}
+              - {id: continue, label: Continue, selector: '#wizard-root button[name="_wizard_action"][value="next"]', allow_interaction: true}
+            advance_highlight_id: continue
+            tooltip_highlight_id: file
+            before: []
+            after: []
+
+        - sequence: 3
+          key: select-pdf
+          name: Pick the sample PDF
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Use the <strong>File</strong> picker to find and select your
+            sample PDF by name. Select <strong>Continue</strong> in the
+            wizard. When you see the PDF preview, continue the tutorial.</p>
+          interaction:
+            highlights:
+              - {id: pdf, label: File, selector: '#wizard-root [data-field-name="document"] input[type="text"]', allow_interaction: true}
+              - {id: continue, label: Continue, selector: '#wizard-root[data-wizard-step-index="1"] button[name="_wizard_action"][value="next"]', allow_interaction: true}
+            tooltip_highlight_id: pdf
+            before: []
+            after: []
+
+        - sequence: 4
+          key: position-signature
+          name: Place the signature field
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Keep the default signer role. Select <strong>Signature</strong>
+            under <strong>Fields</strong>, then click an empty spot on the
+            page to place it. Drag the placed field to adjust its position.</p>
+            <p>Select the field to see its <strong>Assigned role</strong>
+            and confirm it is <strong>Required</strong>. Select
+            <strong>Continue</strong> in the wizard when the field is in
+            place, then continue the tutorial.</p>
+          interaction:
+            highlights:
+              - {id: signature, label: Signature field, selector: '[data-prepare-step] [data-field-tool="signature"]', allow_interaction: true}
+            tooltip_highlight_id: signature
+            before: []
+            after: []
+
+        - sequence: 5
+          key: select-send
+          name: Choose Send for signing
+          show_as_tooltip: true
+          include_backdrop: false
+          advance_mode: click
+          advance_delay_ms: 250
+          hide_next_button: true
+          text: >-
+            <p>Choose <strong>Send for signing</strong> and select
+            <strong>Continue</strong> to open the recipient form. The
+            signer role says who should fill in the field. The next
+            screen assigns a person to that role.</p>
+          interaction:
+            highlights:
+              - {id: send, label: Send for signing, selector: '#wizard-root [data-value="send"]', allow_interaction: true}
+              - {id: continue, label: Continue, selector: '#wizard-root button[name="_wizard_action"][value="next"]', allow_interaction: true}
+            advance_highlight_id: continue
+            tooltip_highlight_id: send
+            before: []
+            after: []
+
+        - sequence: 6
+          key: send-test-request
+          name: Send the practice request
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Under <strong>Recipients</strong>, select your test teammate
+            or enter a test email address you control. An internal recipient
+            can receive the request in BloomERP. For email delivery, enable
+            <strong>Send email</strong> and choose a sending account.
+            External recipients require email delivery.</p>
+            <p>Confirm the test recipient and sample PDF, then select
+            <strong>Send signature request</strong>. Continue once the
+            submission succeeds.</p>
+          interaction:
+            highlights:
+              - {id: recipient, label: Test recipient, selector: '[bloomerp-component="bloomerp:send-signature-request"] [data-signature-recipient] input[role="combobox"]', allow_interaction: true}
+              - {id: send, label: Send signature request, selector: '[bloomerp-component="bloomerp:send-signature-request"] [data-send-request]', allow_interaction: true}
+            tooltip_highlight_id: recipient
+            before: []
+            after: []
+
+        - sequence: 7
+          key: find-request
+          name: Find the sent request
+          destination_route: signature_requests_model
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>In <strong>Signature Requests</strong>, find the new
+            request by the PDF name. Double-click the row to open
+            <strong>Status</strong> and see the signing timeline, then
+            continue the tutorial.</p>
+          interaction:
+            highlights:
+              - {id: search, label: Search requests, selector: '#main-content input[id^="data-view-search-input-"]', allow_interaction: true}
+            tooltip_highlight_id: search
+            before: []
+            after: []
+
+        - sequence: 8
+          key: review-status
+          name: Read the signing timeline
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Find the test recipient in the timeline and check their
+            status. A pending recipient still needs to sign. After they
+            sign, the timeline records when it happened. A completed
+            request can show the signed PDF if you have access to it.</p>
+          interaction:
+            highlights:
+              - {id: timeline, label: Signing timeline, selector: '[aria-label="Signing timeline"]', allow_interaction: true}
+            tooltip_highlight_id: timeline
+            before: []
+            after: []

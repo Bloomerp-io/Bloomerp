@@ -106,6 +106,7 @@ def render_labels(application_field: ApplicationField, instance: Model) -> str:
 
 LABELS_FIELD = FieldTypeDefinition(
     id="BloomerpLabelsField",
+    description="Assign multiple labels to a record and filter records by label membership.",
     label="Labels",
     icon="fa-solid fa-tags",
     model_field_cls=BloomerpLabelsField,

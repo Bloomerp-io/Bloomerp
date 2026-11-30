@@ -1006,20 +1006,20 @@ class UserPolicyManager:
         match: PermissionMatch = PermissionMatch.ANY,
     ) -> list[ModuleConfig]:
         """Return enabled, visible modules with access to a direct or descendant model."""
-        from bloomerp.modules.definition import module_registry
+        from bloomerp.modules.definition import MODULE_REGISTRY
 
         if self.is_anonymous:
             return []
         accessible = set(self.get_accessible_models(permissions, match))
         return [
             module
-            for module in module_registry.get_enabled().values()
+            for module in MODULE_REGISTRY.get_enabled().values()
             if module.visible
             and (
                 getattr(self.user, "is_superuser", False)
                 or any(
                     model in accessible
-                    for model in module_registry.get_models_for_module(
+                    for model in MODULE_REGISTRY.get_models_for_module(
                         module.full_id or module.id, include_descendants=True
                     )
                 )

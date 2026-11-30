@@ -1,0 +1,251 @@
+schema_version: 1
+tutorial:
+  source_key: build-your-first-workspace
+  name: Build your first workspace
+  description: >-
+    <p>Make a starting page for your daily work. Add a dataview for to-dos
+    in progress and a shortcut to the full Todos page. You can use the
+    same approach with other models and pages you have access to.</p>
+  available_to_all: true
+  required_access:
+    bloomerp.todo:
+      global_permissions: [view]
+      field_permissions:
+        title: [view]
+        status: [view]
+  topics: [getting-started]
+  revisions:
+    - number: 2
+      published_at: "2026-11-27T00:00:00+01:00"
+      trigger_route: my_workspaces
+      auto_start: false
+      steps:
+        - sequence: 1
+          key: open-create
+          name: Open the workspace form
+          destination_route: my_workspaces
+          advance_mode: navigation
+          advance_url_pattern: '/misc/workspaces/create/'
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p><strong>Workspaces</strong> lists the pages you can open and
+            customize for your work. Select <strong>Create</strong> to make
+            one of your own.</p>
+          interaction:
+            highlights:
+              - {id: create, label: Create, selector: '#main-content [data-data-view-button="add"] button', allow_interaction: true}
+            tooltip_highlight_id: create
+            before: []
+            after: []
+
+        - sequence: 2
+          key: name-workspace
+          name: Name your workspace
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Enter <strong>Daily work</strong> in <strong>Name</strong>.
+            This is the name you’ll look for when you open the workspace again.</p>
+          interaction:
+            highlights:
+              - {id: name, label: Name, selector: '[data-workspace-create-form] input[name="name"]', allow_interaction: true}
+            tooltip_highlight_id: name
+            before: []
+            after: []
+
+        - sequence: 3
+          key: select-module
+          name: Select a module
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Use <strong>Module</strong> to choose where the workspace
+            belongs. Keep <strong>General workspace</strong> for a daily
+            work page you can use across modules, or select a module
+            to group it with that area of BloomERP.</p>
+          interaction:
+            highlights:
+              - {id: module, label: Module, selector: '[data-workspace-create-form] [data-workspace-module-select]', allow_interaction: true}
+            tooltip_highlight_id: module
+            before: []
+            after: []
+
+        - sequence: 4
+          key: create-workspace
+          name: Create the workspace
+          advance_mode: navigation
+          advance_url_pattern: '/workspaces/*/'
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Select <strong>Create</strong> to save and open your workspace.</p>
+          interaction:
+            highlights:
+              - {id: create, label: Create, selector: '[data-workspace-create-form] button[type="submit"]', allow_interaction: true}
+            tooltip_highlight_id: create
+            before: []
+            after: []
+
+        - sequence: 5
+          key: edit-workspace
+          name: Open the workspace editor
+          show_as_tooltip: true
+          include_backdrop: false
+          advance_mode: click
+          hide_next_button: true
+          text: >-
+            <p>A tile is a block of content you can place on the workspace.
+            Select <strong>Edit</strong> to reveal the tile controls.</p>
+          interaction:
+            highlights:
+              - {id: edit, label: Edit, selector: '[bloomerp-component="workspace-container"] [data-layout-edit-toggle]', allow_interaction: true}
+            advance_highlight_id: edit
+            tooltip_highlight_id: edit
+            before: []
+            after: []
+
+        - sequence: 6
+          key: open-tile-builder
+          name: Start a Data View tile
+          show_as_tooltip: true
+          include_backdrop: false
+          advance_mode: click
+          advance_delay_ms: 250
+          hide_next_button: true
+          text: >-
+            <p>Select <strong>Create tile</strong> to open the tile builder.</p>
+          interaction:
+            highlights:
+              - {id: create-tile, label: Create tile, selector: '[bloomerp-component="workspace-container"] [data-create-tile-btn]', allow_interaction: true}
+            advance_highlight_id: create-tile
+            tooltip_highlight_id: create-tile
+            before: []
+            after: []
+
+        - sequence: 7
+          key: choose-dataview
+          name: Choose the Data View tile type
+          show_as_tooltip: true
+          include_backdrop: false
+          advance_mode: click
+          advance_delay_ms: 250
+          hide_next_button: true
+          text: >-
+            <p>Select <strong>Data View</strong> and then
+            <strong>Continue</strong>. A dataview lets you work with live
+            records from a model. The tile shows the records and fields you
+            have permission to see.</p>
+          interaction:
+            highlights:
+              - {id: dataview, label: Data View, selector: '#wizard-root [data-value="DATAVIEW_TILE"]', allow_interaction: true}
+              - {id: continue, label: Continue, selector: '#wizard-root button[name="_wizard_action"][value="next"]', allow_interaction: true}
+            advance_highlight_id: continue
+            tooltip_highlight_id: dataview
+            before: []
+            after: []
+
+        - sequence: 8
+          key: configure-dataview
+          name: Configure and place the to-do tile
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Set the tile's <strong>Name</strong> to <strong>To-dos in
+            progress</strong>. Search for <strong>Todo</strong> in
+            <strong>Model</strong> and select it from the results. Leave
+            <strong>List view preference</strong> on <strong>Use current
+            preference</strong> to reuse your current Todos layout.</p>
+            <p>Finish the wizard with <strong>Continue</strong>. In
+            <strong>Available Items</strong>, drag your new tile onto the
+            workspace row. A tile becomes part of the workspace when you
+            place it.</p>
+          interaction:
+            highlights:
+              - {id: model, label: Model, selector: '#tile-builder-section [data-field-name="content_type_id"] input[type="text"]', allow_interaction: true}
+              - {id: continue, label: Continue, selector: '#wizard-root button[name="_wizard_action"][value="next"]', allow_interaction: true}
+            tooltip_highlight_id: continue
+            before: []
+            after: []
+
+        - sequence: 9
+          key: create-shortcut
+          name: Build and place a Links tile
+          include_backdrop: false
+          text: >-
+            <p>Still in edit mode, select <strong>Create tile</strong>,
+            choose <strong>Links</strong>, and select <strong>Continue</strong>.
+            Name the tile <strong>Shortcuts</strong>.</p>
+            <p>Under <strong>Add link</strong>, search for the full
+            <strong>Todos</strong> page in the route picker, name the link
+            <strong>Open Todos</strong>, and select <strong>Add link</strong>.
+            Check the link appears in the preview. Select <strong>Continue</strong>,
+            then drag <strong>Shortcuts</strong> from <strong>Available Items</strong>
+            into the workspace beside your dataview.</p>
+            <p>Close the drawer and select <strong>Edit</strong> again when
+            both tiles are in place.</p>
+          interaction:
+            highlights:
+              - {id: create-tile, label: Create tile, selector: '[bloomerp-component="workspace-container"] [data-create-tile-btn]', allow_interaction: true}
+            before: []
+            after: []
+
+        - sequence: 10
+          key: open-filters
+          name: Open the workspace filter
+          show_as_tooltip: true
+          include_backdrop: false
+          advance_mode: click
+          advance_delay_ms: 200
+          hide_next_button: true
+          text: >-
+            <p>Select <strong>Filter</strong> in the workspace toolbar.
+            Dataview tiles expose fields here that you can use to narrow
+            the records shown on the workspace.</p>
+          interaction:
+            highlights:
+              - {id: filter, label: Filter, selector: '[bloomerp-component="workspace-container"] [data-filter-host-editor] button[aria-haspopup]', allow_interaction: true}
+            advance_highlight_id: filter
+            tooltip_highlight_id: filter
+            before: []
+            after: []
+
+        - sequence: 11
+          key: filter-by-status
+          name: Show to-dos in progress
+          show_as_tooltip: true
+          include_backdrop: false
+          advance_mode: click
+          advance_delay_ms: 200
+          hide_next_button: true
+          text: >-
+            <p>Under the to-do tile's fields, choose <strong>Status</strong>,
+            set the comparison to <strong>Equals</strong>, and select
+            <strong>In Progress</strong>. Select <strong>Apply</strong>.
+            The dataview now shows matching records. An empty tile means
+            none of your visible to-dos match.</p>
+          interaction:
+            highlights:
+              - {id: apply, label: Apply, selector: '[bloomerp-component="workspace-container"] [data-filter-host-editor] [data-filter-controls] button.btn-primary', allow_interaction: true}
+            advance_highlight_id: apply
+            tooltip_highlight_id: apply
+            before: []
+            after: []
+
+        - sequence: 12
+          key: keep-filter
+          name: Keep the filter for your next visit
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Open the applied Status filter above the tiles and choose
+            <strong>Set default</strong>. Return to <strong>Daily work</strong>
+            from Workspaces to check that the filter still applies. Try
+            <strong>Open Todos</strong> to open the full list.</p>
+          interaction:
+            highlights:
+              - {id: active-filter, label: Applied filter, selector: '[bloomerp-component="workspace-container"] [data-rendered-filter-label]', allow_interaction: true}
+            tooltip_highlight_id: active-filter
+            before: []
+            after: []

@@ -16,7 +16,7 @@ from bloomerp.models.definition import (
     BloomerpModelConfig,
     DetailViewSettings,
     ModelViewSettings,
-    StringSearchSettings,
+    SearchSettings,
 )
 from bloomerp.workspaces.analytics_tile.model import (
     AnalyticsTileConfig,
@@ -104,7 +104,7 @@ class Initiative(BloomerpModel):
                 ]
             )],
         ),
-        string_search_settings=StringSearchSettings(
+        string_search_settings=SearchSettings(
             string_search_fields=["name", "description"],      
         ),
         tiles=[

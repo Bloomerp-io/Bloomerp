@@ -40,7 +40,7 @@ class InboxSourceRegistryTests(TestCase):
         account_event = InboxSourceRegistry.get_by_key("email.sync.account")
 
         # 2. Verify their contracts and source types.
-        self.assertEqual(job.folder_type, INBOX_FOLDER_REGISTRY.EMAIL.key)
+        self.assertEqual(job.folder_type, INBOX_FOLDER_REGISTRY.EMAIL.id)
         self.assertIsInstance(job.source, InboxJobSource)
         self.assertTrue(callable(job.source.resolve_folder_qs_resolver()))
         self.assertTrue(callable(job.source.resolve_handler()))
@@ -73,7 +73,7 @@ class InboxSourceRegistryTests(TestCase):
         creator = get_user_model().objects.create_user(username="workflow-creator")
         inbox = Inbox.objects.create(user=creator, name="Workflow inbox")
         folder = InboxFolder.objects.create(
-            inbox=inbox, type=INBOX_FOLDER_REGISTRY.IN_APP_NOTIFICATIONS.key,
+            inbox=inbox, type=INBOX_FOLDER_REGISTRY.IN_APP_NOTIFICATIONS.id,
         )
         workflow = Workflow.objects.create(name="Inbox results", created_by=creator)
         self.assertFalse(workflow.notify_on_completion)
@@ -116,12 +116,12 @@ class EmailInboxSourceTests(TestCase):
         )
         self.folder = InboxFolder.objects.create(
             inbox=self.inbox,
-            type=INBOX_FOLDER_REGISTRY.EMAIL.key,
+            type=INBOX_FOLDER_REGISTRY.EMAIL.id,
             related_object_id=str(self.email_account.id),
         )
         self.notification_folder = InboxFolder.objects.create(
             inbox=self.inbox,
-            type=INBOX_FOLDER_REGISTRY.IN_APP_NOTIFICATIONS.key,
+            type=INBOX_FOLDER_REGISTRY.IN_APP_NOTIFICATIONS.id,
         )
 
     def _provider_email(

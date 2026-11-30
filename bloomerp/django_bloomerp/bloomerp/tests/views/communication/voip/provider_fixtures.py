@@ -59,7 +59,7 @@ class ExampleAdapter(BaseVoIPAdapter):
 
 
 EXAMPLE_PROVIDER = VoIPProviderDefinition(
-    key="example",
+    id="example",
     display_name="Example carrier",
     icon="fa-phone",
     description="Test carrier",

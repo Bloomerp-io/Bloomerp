@@ -1,4 +1,3 @@
-from dataclasses import replace
 from unittest.mock import patch
 
 from django.http import HttpRequest, HttpResponse
@@ -90,22 +89,21 @@ class TestCallStatusView(WebhookFixtures, BloomerpViewTestCase):
                 callback_url(self.connection, "call_status"), scenario.data
             )
         }
-        provider = replace(
-            VOIP_PROVIDER_REGISTRY.get(self.connection.provider),
-            webhook_handlers={"call_status": f"{__name__}.alternate_status"},
+        original = VOIP_PROVIDER_REGISTRY.get(self.connection.provider)
+        provider = original.model_copy(
+            update={"webhook_handlers": {"call_status": f"{__name__}.alternate_status"}}
         )
         self.enterContext(
-            patch.dict(VOIP_PROVIDER_REGISTRY._registry, {provider.key: provider})
+            patch.dict(VOIP_PROVIDER_REGISTRY._registry, {provider.id: provider})
         )
 
     def prepare_no_handler(self, scenario: RequestScenario) -> None:
         """Remove protocol support even though a valid Twilio signature is submitted."""
         self.prepare_signed(scenario)
-        provider = replace(
-            VOIP_PROVIDER_REGISTRY.get(self.connection.provider), webhook_handlers={}
-        )
+        original = VOIP_PROVIDER_REGISTRY.get(self.connection.provider)
+        provider = original.model_copy(update={"webhook_handlers": {}})
         self.enterContext(
-            patch.dict(VOIP_PROVIDER_REGISTRY._registry, {provider.key: provider})
+            patch.dict(VOIP_PROVIDER_REGISTRY._registry, {provider.id: provider})
         )
 
     def prepare_unsigned_alternate_handler(self, scenario: RequestScenario) -> None:

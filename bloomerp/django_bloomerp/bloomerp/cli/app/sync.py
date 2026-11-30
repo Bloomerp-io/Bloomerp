@@ -54,17 +54,17 @@ def discover_app_manifest(
             f"Django app {expected_name!r} is not installed in this project."
         )
 
-    from bloomerp.modules.definition import module_registry
+    from bloomerp.modules.definition import MODULE_REGISTRY
     from bloomerp.router import router
 
-    module_registry.refresh()
+    MODULE_REGISTRY.refresh()
     modules = [
         BloomerpAppModule(
             id=module.full_id or module.id,
             name=module.name,
             description=module.description or "",
         )
-        for module in module_registry.get_all().values()
+        for module in MODULE_REGISTRY.get_all().values()
         if module.owner_app_label == app_config.label
     ]
     models = [

@@ -47,7 +47,7 @@ class EmailReplyFixtureMixin:
         )
         self.folder = InboxFolder.objects.create(
             inbox=self.inbox,
-            type=INBOX_FOLDER_REGISTRY.EMAIL.key,
+            type=INBOX_FOLDER_REGISTRY.EMAIL.id,
             related_object_id=str(self.email_account.pk),
         )
         self.item = InboxItem.objects.create(

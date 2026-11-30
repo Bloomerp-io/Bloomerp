@@ -1,6 +1,7 @@
 """Clear a target using its registered public empty-value contract."""
 
 from copy import deepcopy
+from functools import partial
 from typing import Any
 
 from django import forms
@@ -14,6 +15,7 @@ from bloomerp.form_behaviors.definition import (
     BehaviorUser,
     CleanedConfigData,
     FieldValueUpdate,
+    empty_config_form_factory,
 )
 from bloomerp.form_fields.structured_value import serialize_form_value
 from bloomerp.models.application_field import ApplicationField
@@ -74,4 +76,20 @@ CLEAR_VALUE = BehaviorActionDefinition(
     requires_target_field=True,
     execute=clear_value,
     config_form_factory=clear_value_config_form_factory,
+    config_forms_for_docs={"": partial(empty_config_form_factory, None, None)},
+    documentation="""
+    <!--START_BLOOMERP_EXAMPLE title="Clear a stale delivery note" kind="usage"-->
+    Listen to `shipping_method` and run this action when the method changes.
+    Use an optional text field for `delivery_note`.
+
+    ```python
+    from bloomerp.form_behaviors.definition import BehaviorAction
+
+    action = BehaviorAction(
+        action="clear_value",
+        target_field="delivery_note",
+    )
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+    """,
 )

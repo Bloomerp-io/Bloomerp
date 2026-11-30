@@ -19,7 +19,10 @@ from django.utils.html import format_html, format_html_join, linebreaks, strip_t
 from django.utils.safestring import mark_safe
 from django.utils.translation import gettext, gettext_noop
 from django.utils.translation import gettext_lazy as _
+from django_htmx.http import trigger_client_event
 
+from bloomerp.actions import OBJECT_ACTION_REGISTRY, ObjectActionDefinition
+from bloomerp.actions.definition import ObjectActionContext
 from bloomerp.dataviews.table.config import TableDataView
 from bloomerp.models.definition import (
     BloomerpModelConfig,
@@ -28,10 +31,6 @@ from bloomerp.models.definition import (
     LayoutItem,
     LayoutRow,
     ModelViewSettings,
-    ObjectAction,
-    ObjectActionContext,
-    ObjectActionDefinition,
-    get_default_object_actions,
 )
 from bloomerp.permissions.definition import BloomerpPermission, PermissionMatch
 from bloomerp.utils.requests import render_message
@@ -64,14 +63,15 @@ def can_show_booking_approval(context: ObjectActionContext) -> bool:
     """Offer approval to authorized organizers reviewing a pending submission."""
     submission = cast(BookingLinkSubmission, context.object)
     return bool(
-        submission.requested_start
+        isinstance(submission, BookingLinkSubmission)
+        and submission.requested_start
         and submission.requested_end
         and submission.may_approve(context.request.user)
         and not hasattr(submission, "calendar_event")
     )
 
 
-def approve_booking_action(context: ObjectActionContext) -> HttpResponse | None:
+def approve_booking_action(context: ObjectActionContext) -> HttpResponse:
     """Confirm the request using the instance origin for generated join URLs."""
     submission = cast(BookingLinkSubmission, context.object)
     try:
@@ -81,24 +81,13 @@ def approve_booking_action(context: ObjectActionContext) -> HttpResponse | None:
         )
     except ValidationError as error:
         return render_message(context.request, " ".join(error.messages), "error")
-    return None
-
-
-def booking_submission_actions(model: type[models.Model]) -> list[ObjectActionDefinition]:
-    """Add the POST approval action to the standard submission actions."""
-    return [
-        ObjectAction(
-            id="approve_booking",
-            label=gettext_noop("Approve booking"),
-            icon="fa-solid fa-check",
-            method="POST",
-            execution_func=approve_booking_action,
-            should_render_func=can_show_booking_approval,
-            refresh_on_success="item",
-            success_message=gettext_noop("Booking approved."),
-        ),
-        *get_default_object_actions(model),
-    ]
+    response = render_message(context.request, gettext("Booking approved."), "success")
+    return trigger_client_event(
+        response,
+        "bloomerp:dataview-record-refresh",
+        {"contentTypeId": context.content_type.pk, "objectId": str(submission.pk), "originOnly": True},
+        after="swap",
+    )
 
 
 class BookingLinkSubmission(CalendarModel):
@@ -106,7 +95,6 @@ class BookingLinkSubmission(CalendarModel):
 
     bloomerp_config = BloomerpModelConfig(
         module="communication",
-        object_actions=booking_submission_actions,
         model_view_settings=ModelViewSettings(
             embedded_queryset_scope=scope_booking_link_submissions,
             default_dataviews=[
@@ -350,3 +338,18 @@ class BookingLinkSubmission(CalendarModel):
             close = getattr(adapter, "close", None)
             if callable(close):
                 close()
+
+
+OBJECT_ACTION_REGISTRY.register(
+    "approve_booking",
+    ObjectActionDefinition(
+        models=BookingLinkSubmission,
+        id="approve_booking",
+        label=gettext_noop("Approve booking"),
+        icon="fa-solid fa-check",
+        description="Approve a pending booking and refresh its row.",
+        method="POST",
+        is_visible=can_show_booking_approval,
+        execute=approve_booking_action,
+    ),
+)

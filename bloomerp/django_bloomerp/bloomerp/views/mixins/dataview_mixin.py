@@ -13,7 +13,12 @@ from bloomerp.tokens import (
 
 
 class DataviewMixin(ContextMixin):
-    """Provide a shared loader with typed filters and a request context."""
+    """Embed a dataview with typed filters and an optional request context.
+
+    Set `dataview_content_type_id` or override `get_dataview_content_type_id()`
+    to choose the collection. Override `get_dataview_filters()` to filter its
+    records. Use `get_dataview_request_token()` for an independent view context.
+    """
 
     dataview_template_name = "mixins/dataview_mixin.html"
     template_name = dataview_template_name

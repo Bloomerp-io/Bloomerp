@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 from copy import deepcopy
+from functools import partial
 from typing import Any
 
 from django import forms
@@ -73,26 +74,42 @@ def config_form_factory(
     target: ApplicationField | None,
     listener: ApplicationField | None,
     request: HttpRequest | None = None,
+    *,
+    describe: bool = False,
 ) -> type[forms.Form]:
     """Return a form class whose choices depend on its current initial configuration."""
-    if target is None or target.get_related_model() is None:
+    if describe:
+        columns = ApplicationField.objects.none()
+    elif target is None or target.get_related_model() is None:
         raise forms.ValidationError(_("Select a collection target first."))
-    columns = value_columns(target.get_related_model()).exclude(
-        field=target._get_model_field().field.name,
-    )
+    else:
+        columns = value_columns(target.get_related_model()).exclude(
+            field=target._get_model_field().field.name,
+        )
 
     class SetO2MValueForm(forms.Form):
         """Select a destination, source column, and optional related-record accessor."""
 
         refresh_fields = ("from_column", "to_column")
 
-        from_column = forms.ModelChoiceField(queryset=columns, label=_("From column"))
-        to_column = forms.ModelChoiceField(queryset=columns, label=_("To column"))
+        from_column = forms.ModelChoiceField(
+            queryset=columns,
+            label=_("From column"),
+            help_text=_("The column to read from each active row. Choose a relation column to read a field from its related record."),
+        )
+        to_column = forms.ModelChoiceField(
+            queryset=columns,
+            label=_("To column"),
+            help_text=_("The compatible destination column to update in each active row."),
+        )
         accessor = forms.ModelChoiceField(
             label=_('Accessor'),
             queryset=ApplicationField.objects.none(),
             required=False,
-            help_text=_("Optional field on the selected related record, for example sales_price."),
+            help_text=_(
+                "When from_column is a relation, name the field to read on the related record, for example sales_price. "
+                "Omit to copy the source column's value directly."
+            ),
         )
         write_policy = WritePolicyField(
             label=_('Write policy'),
@@ -272,5 +289,27 @@ SET_O2M_VALUE = BehaviorActionDefinition(
     requires_target_field=True,
     execute=set_o2m_value,
     config_form_factory=config_form_factory,
+    config_forms_for_docs={"": partial(config_form_factory, None, None, describe=True)},
     get_target_fields=collection_targets,
+    documentation="""
+    <!--START_BLOOMERP_EXAMPLE title="Copy product prices into invoice lines" kind="usage"-->
+    Use `lines` as the listener and target. Each row has a `product` relation
+    and a compatible numeric `unit_price` column. `sales_price` is a field on
+    the related product.
+
+    ```python
+    from bloomerp.form_behaviors.definition import BehaviorAction
+
+    action = BehaviorAction(
+        action="set_o2m_value",
+        target_field="lines",
+        config={
+            "from_column": "product",
+            "accessor": "sales_price",
+            "to_column": "unit_price",
+        },
+    )
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+    """,
 )

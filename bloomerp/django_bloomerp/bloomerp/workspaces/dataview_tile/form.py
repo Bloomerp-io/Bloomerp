@@ -4,7 +4,7 @@ from django import forms
 from django.contrib.contenttypes.models import ContentType
 from django.utils.translation import gettext_lazy as _
 
-from bloomerp.models.definition import get_dataview_actions
+from bloomerp.services.action_services import get_dataview_actions
 from bloomerp.models.users.user_list_view_preference import UserListViewPreference
 from bloomerp.models.users.user import AbstractBloomerpUser
 from bloomerp.permissions.definition import BloomerpPermission

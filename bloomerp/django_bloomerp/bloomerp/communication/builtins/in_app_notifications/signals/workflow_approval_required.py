@@ -27,7 +27,7 @@ def resolve(*, instance: WorkflowRunStep, **kwargs: Any) -> QuerySet[InboxFolder
     ).distinct()
     return InboxFolder.get_folders_by_users_and_type(
         users=list(users),
-        folder_type=INBOX_FOLDER_REGISTRY.IN_APP_NOTIFICATIONS.key,
+        folder_type=INBOX_FOLDER_REGISTRY.IN_APP_NOTIFICATIONS.id,
     )
 
 

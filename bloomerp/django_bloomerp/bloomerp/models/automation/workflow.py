@@ -3,11 +3,12 @@ from typing import TYPE_CHECKING
 from django.db import models
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
-from django.utils.translation import gettext_noop
+from django.utils.translation import gettext, gettext_noop
 
+from bloomerp.actions import OBJECT_ACTION_REGISTRY, ObjectActionDefinition
+from bloomerp.actions.builtins import modal_action_attrs
 from bloomerp.dataviews.table.config import TableDataView
 from bloomerp.models.definition import (
-    get_default_object_actions,
     BloomerpModelConfig,
     DetailTab,
     DetailTabsConfiguration,
@@ -16,7 +17,6 @@ from bloomerp.models.definition import (
     LayoutItem,
     LayoutRow,
     ModelViewSettings,
-    ObjectModalAction,
 )
 from bloomerp.models.mixins import TimestampModelMixin
 from bloomerp.models.mixins.absolute_url_model_mixin import AbsoluteUrlModelMixin
@@ -99,22 +99,8 @@ class Workflow(
                 )
             ]
         ),
-        object_actions=lambda model: [
-            *get_default_object_actions(model),
-            ObjectModalAction(
-                id="run_workflow",
-                label=gettext_noop("Run workflow"),
-                endpoint=lambda context: reverse(
-                    "components_automation_run_workflow", kwargs={"workflow_id": context.object.pk}
-                ),
-            ),
-            
-        ],
-        create_redirect_url_func=lambda x: reverse(
-            "workflows_detail_builder",
-            kwargs={"pk":x.pk}
-        ),
         model_view_settings=ModelViewSettings(
+            create_redirect_url_name="workflows_detail_builder",
             default_dataviews=[
                 TableDataView(
                     name=gettext_noop("Workflows"),
@@ -293,3 +279,19 @@ class Workflow(
             to_node=to_node,
             output_port=output_port,
         )
+
+
+OBJECT_ACTION_REGISTRY.register(
+    "run_workflow",
+    ObjectActionDefinition(
+        models=Workflow,
+        id="run_workflow",
+        label=gettext_noop("Run workflow"),
+        description="Open the form to run the selected workflow.",
+        is_visible=lambda context: isinstance(context.object, Workflow),
+        get_button_attrs=lambda context: modal_action_attrs(
+            reverse("components_automation_run_workflow", kwargs={"workflow_id": context.object.pk}),
+            gettext("Run workflow"),
+        ),
+    ),
+)

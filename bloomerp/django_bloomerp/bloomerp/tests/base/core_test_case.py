@@ -127,11 +127,11 @@ class BaseBloomerpTestCaseWithModels(TransactionTestCase):
            resolve those URLs.
         """
         import bloomerp.urls as bloomerp_urls
-        from bloomerp.modules.definition import module_registry
+        from bloomerp.modules.definition import MODULE_REGISTRY
         from bloomerp.router import router
 
         # Re-scan so model→module mappings include the new test models
-        module_registry._register_models_from_apps()
+        MODULE_REGISTRY._register_models_from_apps()
 
         # Register router routes for each test model
         for model in test_models:

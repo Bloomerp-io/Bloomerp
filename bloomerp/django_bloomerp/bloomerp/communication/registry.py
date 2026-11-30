@@ -11,22 +11,30 @@ from bloomerp.utils.registry import BaseRegistry
 
 
 class InboxFolderRegistry(BaseRegistry[InboxFolderTypeDefinition]):
-    def register(self, key: str, obj: InboxFolderTypeDefinition) -> None:
-        if any(folder_type.key == obj.key for folder_type in self.values()):
-            raise ValueError(f"Inbox folder key {obj.key!r} is already registered")
-        super().register(key, obj)
+    """Register inbox folder types and expose their item definitions.
+
+    Folder types can be resolved by symbolic alias or persisted folder ID. The associated item definitions supply the item-type choices.
+    """
+
+    def _register(self, key: str, obj: InboxFolderTypeDefinition) -> None:
+        """Store a folder type while keeping its persisted ID unique."""
+        if any(folder_type.id == obj.id for folder_type in self.values()):
+            raise ValueError(f"Inbox folder ID {obj.id!r} is already registered")
+        super()._register(key, obj)
 
     def get(self, key: str) -> InboxFolderTypeDefinition | None:
+        """Resolve the folder by its lookup alias or persisted ID."""
         registered = super().get(key)
         if registered is not None:
             return registered
         return next(
-            (folder_type for folder_type in self.values() if folder_type.key == key),
+            (folder_type for folder_type in self.values() if folder_type.id == key),
             None,
         )
 
     def choices(self) -> list[tuple[str, str]]:
-        return [(folder_type.key, folder_type.name) for folder_type in self.values()]
+        """Return stored folder IDs and their labels for model choices."""
+        return [(folder_type.id, folder_type.name) for folder_type in self.values()]
 
     def item_type_choices(self) -> list[tuple[str, str]]:
         return [

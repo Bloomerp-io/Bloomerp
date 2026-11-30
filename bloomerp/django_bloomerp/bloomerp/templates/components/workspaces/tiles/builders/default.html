@@ -3,10 +3,10 @@
 <form 
     class="p-4" 
     hx-post="{% url 'preview_workspace_tile' %}"
-    hx-vals='{"csrfmiddlewaretoken": "{{ csrf_token }}"}'
-    hx-vars='js:{operation: "set_form"}'
-    hx-trigger="change delay:200ms"
+    hx-vals='{"csrfmiddlewaretoken": "{{ csrf_token }}", "operation": "set_form"}'
+    hx-trigger="change delay:200ms, bloomerp:widget-change"
     hx-target="#tile-preview-section"
+    hx-swap="outerHTML"
     >
     
     {% csrf_token %}

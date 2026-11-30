@@ -111,7 +111,7 @@ class TestTutorialSync(TestCase):
     ) -> None:
         """Install packaged tutorials and preserve their IDs and timestamps on repeat."""
         self.write_yaml("account.yaml", self.tutorial_document())
-        self.assertIn("3 default tutorial(s)", self.sync())
+        self.assertIn("10 default tutorial(s)", self.sync())
         welcome = Tutorial.objects.get(source_key=WELCOME)
         self.assertEqual(welcome.revisions.get().steps.count(), 9)
         workflow = Tutorial.objects.get(source_key=WORKFLOW)
@@ -262,6 +262,32 @@ class TestTutorialSync(TestCase):
         self.assertEqual(tutorial.assigned_users.get(), self.learner)
         self.assertEqual(tutorial.assigned_groups.get(), group)
         self.assertTrue(Tutorial.objects.filter(pk=local.pk, source_key=None).exists())
+
+    def test_required_access_syncs_and_exports(self) -> None:
+        """Apply an explicit prerequisite to an existing default and export it."""
+        document = self.tutorial_document()
+        self.write_yaml("account.yaml", document)
+        self.sync()
+        tutorial = Tutorial.objects.get(source_key=HELP)
+        required = {"bloomerp.todo": {"global_permissions": ["view"], "field_permissions": {"status": ["view"]}}}
+        document["tutorial"]["required_access"] = required
+        self.write_yaml("account.yaml", document)
+        self.sync()
+        tutorial.refresh_from_db()
+        self.assertEqual(tutorial.required_access, required)
+        self.assertEqual(tutorial.get_export_data(UserPolicyManager(self.admin))["tutorial"]["required_access"], required)
+
+        document["tutorial"].pop("required_access")
+        self.write_yaml("account.yaml", document)
+        self.sync()
+        tutorial.refresh_from_db()
+        self.assertEqual(tutorial.required_access, required)
+
+        document["tutorial"]["required_access"] = {}
+        self.write_yaml("account.yaml", document)
+        self.sync()
+        tutorial.refresh_from_db()
+        self.assertEqual(tutorial.required_access, {})
 
     def test_invalid_definitions_are_rejected_before_any_default_writes(self) -> None:
         """Reject missing or malformed identities, duplicate keys, and missing topics."""

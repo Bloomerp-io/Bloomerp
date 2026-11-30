@@ -10,26 +10,26 @@ from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.http import Http404, HttpResponse
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext, gettext_noop
 from django.utils.translation import gettext_lazy as _
 from django_htmx.http import HttpResponseLocation
 
+from bloomerp.actions import (
+    DATAVIEW_ACTION_REGISTRY,
+    OBJECT_ACTION_REGISTRY,
+    DataviewActionDefinition,
+    ObjectActionDefinition,
+)
+from bloomerp.actions.builtins import can_add_model, dataview_action_url, modal_action_attrs
+from bloomerp.actions.definition import DataviewActionContext, ObjectActionContext
+from bloomerp.actions.registry import DATAVIEW_ACTION_GROUPS, DEFAULT_DATAVIEW_ACTION_LAYOUT, DEFAULT_DATAVIEW_ACTIONS
 from bloomerp.dataviews.calendar.config import CalendarDataView
 from bloomerp.filters.definition import FilterCondition
-from bloomerp.models.actions.dataview.builtins import get_default_dataview_actions
-from bloomerp.models.actions.dataview.call_dataview import (
-    call_dataview_action,
-)
-from bloomerp.models.actions.object.builtins import get_default_object_actions
-from bloomerp.models.actions.permissions import can_add_model
 from bloomerp.models.definition import (
     BloomerpModelConfig,
-    DataviewAction,
-    DataviewActionContext,
-    DataviewActionDefinition,
-    DataviewHTMLAction,
     DetailTab,
     DetailTabsConfiguration,
     DetailViewSettings,
@@ -37,8 +37,6 @@ from bloomerp.models.definition import (
     LayoutItem,
     LayoutRow,
     ModelViewSettings,
-    ObjectActionContext,
-    ObjectModalAction,
 )
 from bloomerp.modules.communication import CommunicationModule
 from bloomerp.permissions.definition import (
@@ -50,6 +48,7 @@ from bloomerp.tokens import (
     DataviewToken,
     DetailViewToken,
     RequestToken,
+    request_context_attributes,
 )
 
 from .base import CalendarModel
@@ -76,7 +75,7 @@ def back_to_inbox(context: DataviewActionContext) -> HttpResponse:
 
 def back_to_inbox_visible(context: DataviewActionContext) -> bool:
     """Show Inbox navigation only when the event dataview is scoped to an Inbox."""
-    return bool(
+    return context.model is CalendarEvent and bool(
         context.request.GET.get("inboxes")
         or context.request.GET.get("inboxes__in")
         or (
@@ -92,7 +91,8 @@ def calendar_overlay_visible(context: DataviewActionContext) -> bool:
 
     manager = UserPolicyManager(context.request.user)
     return (
-        context.preference.view_type == "calendar"
+        context.model is CalendarEvent
+        and getattr(context.preference, "view_type", None) == "calendar"
         and manager.has_global_permission(context.model, "view")
         and manager.get_accessible_fields(context.model, "view")
         .filter(field="inboxes")
@@ -104,14 +104,14 @@ def calendar_management_action_visible(
     context: DataviewActionContext, *, original: Callable[[DataviewActionContext], bool]
 ) -> bool:
     """Keep management controls outside Inbox calendars while retaining their original permission gates."""
-    return not back_to_inbox_visible(context) and original(context)
+    return context.model is CalendarEvent and not back_to_inbox_visible(context) and original(context)
 
 
 def calendar_booking_inbox(context: DataviewActionContext) -> "Inbox | None":
     """Resolve the current inbox independently from the visible calendar overlays."""
     from bloomerp.communication.calendar.access import resolve_calendar_inbox
 
-    if not context.request.user.is_authenticated:
+    if context.model is not CalendarEvent or not context.request.user.is_authenticated:
         return None
     try:
         inbox_id = int(context.request.GET.get("_arg_calendar_inbox", ""))
@@ -263,50 +263,30 @@ def calendar_booking_links_token(context: DataviewActionContext) -> RequestToken
     )
 
 
-def calendar_event_dataview_actions(model: type[models.Model]) -> list[DataviewActionDefinition]:
-    """Add Inbox overlays, bookings, and navigation to the CalendarEvent toolbar."""
-    actions: list[DataviewActionDefinition] = [
-        DataviewHTMLAction(
-            id="add_calendars",
-            template_name="models/calendar_event/align_calendars.html",
-            should_render_func=calendar_overlay_visible,
-        ),
-        call_dataview_action(
-            id="bookings",
-            model=BookingLink,
-            label=gettext_noop("Booking links"),
-            icon="fa-regular fa-calendar-check",
-            target="drawer",
-            request_token=calendar_booking_links_token,
-            should_render_func=calendar_booking_links_visible,
-            size="4xl",
-            body_class="p-4",
-        ),
-    ]
+def calendar_booking_links_attrs(context: DataviewActionContext) -> dict[str, str]:
+    """Open the BookingLink dataview in a drawer using its signed inbox scope."""
+    token = calendar_booking_links_token(context)
+    if token is None:
+        return {}
+    return {
+        "hx-get": dataview_action_url(BookingLink),
+        "hx-target": "#bloomerp-general-use-drawer-body",
+        "hx-push-url": "false",
+        "bloomerp-open-drawer": "bloomerp-general-use-drawer",
+        "bloomerp-set-drawer-title-for": "bloomerp-general-use-drawer",
+        "bloomerp-set-drawer-title-to": gettext("Booking links"),
+        "bloomerp-set-drawer-size-to": "4xl",
+        "bloomerp-set-drawer-body-class-to": "p-4",
+        **request_context_attributes(context.request, token),
+    }
 
-    for default_action in get_default_dataview_actions(model):
-        if default_action.id not in [
-            "add",
-        ]:
-            default_action.should_render_func = partial(
-                calendar_management_action_visible,
-                original=default_action.should_render_func,
-            )
 
-        actions.append(default_action)
-
-    actions.append(
-        DataviewAction(
-            id="back_to_inbox",
-            label="Back to inbox",
-            execution_func=lambda context: HttpResponseLocation(reverse("inbox"), target="#main-content"),
-            method="GET",
-            should_render_func=back_to_inbox_visible,
-            icon="fa fa-inbox",
-            button_attrs={"hx-target": "#main-content"},
-        ),
-    )
-    return actions
+CALENDAR_DATAVIEW_ACTIONS = [
+    "add_calendars",
+    "bookings",
+    *(key if key == "add" else f"calendar-{key}" for key in DEFAULT_DATAVIEW_ACTION_LAYOUT),
+    "back_to_inbox",
+]
 
 
 def calendar_invitation_reply_url(context: ObjectActionContext) -> str:
@@ -353,18 +333,8 @@ class CalendarEvent(CalendarModel):
                     color_grouping_field="inboxes",
                 )
             ],
-            dataview_actions=calendar_event_dataview_actions,
+            dataview_actions=CALENDAR_DATAVIEW_ACTIONS,
         ),
-        object_actions=lambda model: [
-            *get_default_object_actions(model),
-            ObjectModalAction(
-                id="reply_invitation",
-                label="Reply to invitation",
-                endpoint=calendar_invitation_reply_url,
-                should_render_func=calendar_invitation_reply_visible,
-                title="Reply to invitation",
-            ),
-        ],
     )
 
     calendar_uid = models.CharField(
@@ -599,3 +569,65 @@ class CalendarEvent(CalendarModel):
         Returns the absolute URL of the model instance.
         """
         return reverse("calendar_events_detail_update", kwargs={'pk': self.pk})
+
+
+OBJECT_ACTION_REGISTRY.register(
+    "reply_invitation",
+    ObjectActionDefinition(
+        models=CalendarEvent,
+        id="reply_invitation",
+        label=gettext_noop("Reply to invitation"),
+        description="Open the attendance form for the invited participant.",
+        is_visible=calendar_invitation_reply_visible,
+        get_button_attrs=lambda context: modal_action_attrs(
+            calendar_invitation_reply_url(context), gettext("Reply to invitation"),
+        ),
+    ),
+)
+for calendar_action in (
+    DataviewActionDefinition(
+        id="add_calendars",
+        models=CalendarEvent,
+        description="Choose additional inbox calendars to display.",
+        is_visible=calendar_overlay_visible,
+        render=lambda context, page_context: render_to_string(
+            "models/calendar_event/align_calendars.html", dict(page_context), request=context.request,
+        ),
+    ),
+    DataviewActionDefinition(
+        id="bookings",
+        models=CalendarEvent,
+        label=gettext_noop("Booking links"),
+        icon="fa-regular fa-calendar-check",
+        description="Manage booking links for the current inbox.",
+        is_visible=calendar_booking_links_visible,
+        get_button_attrs=calendar_booking_links_attrs,
+    ),
+    DataviewActionDefinition(
+        id="back_to_inbox",
+        models=CalendarEvent,
+        label=gettext_noop("Back to inbox"),
+        icon="fa fa-inbox",
+        description="Return from an inbox calendar to the inbox page.",
+        is_visible=back_to_inbox_visible,
+        execute=back_to_inbox,
+        get_button_attrs=lambda context: {"hx-target": "#main-content"},
+    ),
+):
+    DATAVIEW_ACTION_REGISTRY.register(calendar_action.id, calendar_action)
+
+for default_action in DEFAULT_DATAVIEW_ACTIONS:
+    if default_action.id != "add":
+        calendar_action = default_action.model_copy(update={
+            "id": f"calendar-{default_action.id}",
+            "models": CalendarEvent,
+            "is_visible": partial(calendar_management_action_visible, original=default_action.is_visible),
+        })
+        DATAVIEW_ACTION_REGISTRY.register(calendar_action.id, calendar_action)
+
+for group_id in ("bulk-actions", "import-export"):
+    group = DATAVIEW_ACTION_GROUPS[group_id]
+    DATAVIEW_ACTION_GROUPS[f"calendar-{group_id}"] = group.model_copy(update={
+        "id": f"calendar-{group_id}",
+        "actions": [f"calendar-{key}" for key in group.actions],
+    })

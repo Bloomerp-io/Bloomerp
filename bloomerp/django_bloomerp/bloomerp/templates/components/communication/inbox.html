@@ -12,6 +12,7 @@
     data-inbox-mailbox-filters='{{ mailbox_filters_json|default:"{}" }}'
     data-inbox-id="{{ inbox.pk }}"
     data-inbox-folder-id="{{ inbox_preference.selected_inbox_folder.pk }}"
+    data-inbox-folder-type="{{ inbox_preference.selected_inbox_folder.type }}"
 
     class="flex h-[calc(100vh-4rem)] min-h-[44rem] overflow-hidden"
     data-detail-view-grid
@@ -31,7 +32,12 @@
                             text="{{ folder_option.folder.name }}"
                             icon="{{ folder_option.folder.icon }}"
                             id="folder-menu-{{ folder_option.folder.id }}">
-                            <c-ui.dropdown.item text="{{ folder_option.folder.name }}" icon="{{ folder_option.folder.icon }}" id="select-folder-{{ folder_option.folder.id }}" />
+                            <c-ui.dropdown.item
+                                text="{{ folder_option.folder.name }}"
+                                icon="{{ folder_option.folder.icon }}"
+                                id="select-folder-{{ folder_option.folder.id }}"
+                                class="inbox-folder-type-{{ folder_option.folder.type }}"
+                            />
                             <c-ui.dropdown.item type="divider" />
                             {% for subfolder in folder_option.subfolders %}
                                 <button
@@ -50,7 +56,12 @@
                             {% endfor %}
                         </c-ui.dropdown.submenu>
                     {% else %}
-                        <c-ui.dropdown.item text="{{ folder_option.folder.name }}" icon="{{ folder_option.folder.icon }}" id="select-folder-{{ folder_option.folder.id }}"/>
+                        <c-ui.dropdown.item
+                            text="{{ folder_option.folder.name }}"
+                            icon="{{ folder_option.folder.icon }}"
+                            id="select-folder-{{ folder_option.folder.id }}"
+                            class="inbox-folder-type-{{ folder_option.folder.type }}"
+                        />
                     {% endif %}
                 {% endfor %}
 

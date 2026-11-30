@@ -41,13 +41,13 @@ class TestSearchArtifacts(BloomerpComponentTestCase):
         }
         self.enterContext(
             patch(
-                "bloomerp.modules.definition.module_registry.get_enabled",
+                "bloomerp.modules.definition.MODULE_REGISTRY.get_enabled",
                 return_value=modules,
             )
         )
         self.enterContext(
             patch(
-                "bloomerp.modules.definition.module_registry.get_models_for_module",
+                "bloomerp.modules.definition.MODULE_REGISTRY.get_models_for_module",
                 return_value=[FileNode],
             )
         )

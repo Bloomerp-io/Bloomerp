@@ -21,7 +21,7 @@ from .config import KanbanDataView
 
 if TYPE_CHECKING:
     from bloomerp.models import ApplicationField
-    from bloomerp.models.definition import DataviewActionContext
+    from bloomerp.actions.definition import DataviewActionContext
     from bloomerp.models.users.user import AbstractBloomerpUser
     from bloomerp.models.users.user_list_view_preference import UserListViewPreference
 

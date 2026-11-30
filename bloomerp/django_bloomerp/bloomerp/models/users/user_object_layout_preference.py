@@ -2,7 +2,7 @@ from django.utils.translation import gettext_lazy as _
 from django.contrib.contenttypes.models import ContentType
 from django.db import transaction
 
-from bloomerp.models.definition import BloomerpModelConfig, FieldLayout, ModelViewSettings, StringSearchSettings
+from bloomerp.models.definition import BloomerpModelConfig, FieldLayout, ModelViewSettings, SearchSettings
 from bloomerp.models.definition import get_model_config
 from bloomerp.models.mixins.content_layout_model_mixin import ContentLayoutModelMixin
 from bloomerp.models.users.base_view_preference import BaseViewPreference
@@ -19,7 +19,7 @@ class UserObjectLayoutPreference(ContentLayoutModelMixin, BaseViewPreference):
     bloomerp_config = BloomerpModelConfig(
         module=UsersModule,
         api_settings=BaseViewPreference.bloomerp_config.api_settings.model_copy(deep=True),
-        string_search_settings=StringSearchSettings(
+        string_search_settings=SearchSettings(
             allow_global_search=False,
             string_search_fields=[
                 "content_type__model",

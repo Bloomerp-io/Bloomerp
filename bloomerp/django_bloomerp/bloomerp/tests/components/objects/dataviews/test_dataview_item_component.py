@@ -18,7 +18,8 @@ from bloomerp.dataviews.file_browser.config import FileBrowserDataview
 from bloomerp.dataviews.gant.config import GanttDataView
 from bloomerp.dataviews.table.config import TableDataView
 from bloomerp.models.communication.calendar import CalendarEvent
-from bloomerp.models.definition import ObjectAction, ObjectActionContext
+from bloomerp.actions import OBJECT_ACTION_REGISTRY, ObjectActionDefinition
+from bloomerp.actions.definition import ObjectActionContext
 from bloomerp.models.files.file_node import FileNode
 from bloomerp.models.files.file_reference import FileReference
 from bloomerp.models.project_management.todo import Todo, TodoStatus
@@ -201,14 +202,14 @@ class TestDataviewItemComponent(BloomerpComponentTestCase):
         """Render a filtered table and capture the record's action and refresh URLs."""
         self.prepare_signed_table(scenario)
         scenario.view_kwargs["action_id"] = "test-complete"
-        self.enterContext(patch.object(Todo.bloomerp_config, "object_actions", [
-            ObjectAction(
-                id="test-complete",
-                label="Complete",
-                execution_func=self.complete_todo,
-                refresh_on_success="item",
-            ),
-        ]))
+        action = ObjectActionDefinition(
+            id="test-complete", label="Complete", method="POST",
+            execute=self.complete_todo, refresh_on_success="item",
+        )
+        self.enterContext(patch.dict(OBJECT_ACTION_REGISTRY._registry, {action.id: action}))
+        self.enterContext(patch.object(Todo.bloomerp_config, "model_view_settings",
+            Todo.bloomerp_config.model_view_settings.model_copy(update={"actions": [action.id]}),
+        ))
         view = self.client.get(
             reverse("components_dataview", args=[scenario.view_kwargs["content_type_id"]]),
             {"q": self.todo.title},
@@ -221,15 +222,16 @@ class TestDataviewItemComponent(BloomerpComponentTestCase):
         self.assertIsNotNone(row)
         button = row.select_one('[data-object-action-id="test-complete"]')
         self.assertIsNotNone(button)
-        self.assertEqual(
-            button["hx-post"], reverse("components_objects_actions", kwargs=scenario.view_kwargs),
-        )
+        action_url = urlsplit(button["hx-post"])
+        self.assertEqual(action_url.path, reverse("components_objects_actions", kwargs=scenario.view_kwargs))
+        scenario.query_params = parse_qs(action_url.query)
+        scenario.headers = {**(scenario.headers or {}), **self.context_headers}
         self.item_refresh_url = row["data-dataview-item-url"]
 
     @staticmethod
     def complete_todo(context: ObjectActionContext) -> None:
         """Complete the fixture through an ordinary model-configured callback."""
-        assert context.dataview is None
+        assert context.dataview is not None
         todo = context.object
         assert isinstance(todo, Todo)
         todo.status = TodoStatus.COMPLETED

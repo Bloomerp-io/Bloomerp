@@ -24,7 +24,12 @@ from bloomerp.views.mixins.layout_mixin import ChangeContext, LayoutBinding
 
 
 class ApplicationFieldLayoutFormMixin(LayoutFormMixin, ABC):
-    """Render model fields without owning target-object persistence."""
+    """Render permission-aware ApplicationFields in a form with custom persistence.
+
+    Implement `get_layout_binding()` to identify the layout owner and target
+    model. Supply `get_view_permission_str()` and `get_change_permission_str()`
+    for field access. The concrete view handles successful submissions.
+    """
 
     ts_container_component = "object-crud-view-container"
     ts_item_component = "detail-view-value"

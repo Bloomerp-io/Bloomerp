@@ -72,6 +72,7 @@ class ExtensibleViewRegistryTests(SimpleTestCase):
         """
         key = "EXTERNAL_TILE"
         definition = TileTypeDefinition(
+            id=key,
             name="External Tile",
             description="A tile supplied by an extension.",
             model=ExternalTileConfig,
@@ -81,7 +82,7 @@ class ExtensibleViewRegistryTests(SimpleTestCase):
 
         try:
             # 1. Register the external definition after the Tile model is imported.
-            TILE_TYPE_REGISTRY.register(key, definition)
+            TILE_TYPE_REGISTRY.register(definition)
 
             # 2. Confirm Django and the creation wizard expose the live registry item.
             self.assertIn((key, "External Tile"), Tile._meta.get_field("type").flatchoices)
@@ -115,7 +116,7 @@ class ExtensibleViewRegistryTests(SimpleTestCase):
         """
         key = "external_view"
         definition = DataviewTypeDefinition(
-            key=key,
+            id=key,
             label="External view",
             description="A dataview supplied by an extension.",
             icon="fa-puzzle-piece",
@@ -142,7 +143,7 @@ class ExtensibleViewRegistryTests(SimpleTestCase):
         # 1. Create an isolated registry so the process-wide catalog is unchanged.
         registry = DataviewRegistry(registry_item_class=DataviewTypeDefinition)
         definition = DataviewTypeDefinition(
-            key="external_view",
+            id="external_view",
             label="External view",
             description="A dataview supplied by an extension.",
             icon="fa-puzzle-piece",
@@ -151,14 +152,14 @@ class ExtensibleViewRegistryTests(SimpleTestCase):
         )
 
         # 2. Verify the registration key must match the definition and config.
-        with self.assertRaisesRegex(ValueError, "match the dataview definition key"):
+        with self.assertRaisesRegex(ValueError, "match the dataview definition ID"):
             registry.register("other_key", definition)
 
     def test_record_based_dataview_requires_an_item_template(self) -> None:
         """Reject incomplete record renderers and allow explicitly aggregate views."""
         registry = DataviewRegistry(registry_item_class=DataviewTypeDefinition)
         definition = DataviewTypeDefinition(
-            key="external_view",
+            id="external_view",
             label="External view",
             description="A dataview supplied by an extension.",
             icon="fa-puzzle-piece",
@@ -166,11 +167,11 @@ class ExtensibleViewRegistryTests(SimpleTestCase):
             config_cls=ExternalDataview,
         )
         with self.assertRaisesRegex(ValueError, "must declare an item_template_name"):
-            registry.register(definition.key, definition)
+            registry.register(definition.id, definition)
 
         definition.record_based = False
-        registry.register(definition.key, definition)
-        self.assertIs(registry.get(definition.key), definition)
+        registry.register(definition.id, definition)
+        self.assertIs(registry.get(definition.id), definition)
 
     def test_external_dataview_resolves_declared_field_options(self):
         """

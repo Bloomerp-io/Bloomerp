@@ -16,7 +16,9 @@ from bloomerp.models import (
     RowPolicy,
     RowPolicyRule,
 )
-from bloomerp.models.definition import BloomerpModelConfig, ObjectAction, ObjectActionContext
+from bloomerp.actions import OBJECT_ACTION_REGISTRY, ObjectActionDefinition
+from bloomerp.actions.definition import ObjectActionContext
+from bloomerp.models.definition import BloomerpModelConfig, ModelViewSettings
 from bloomerp.models.users.user_list_view_preference import UserListViewPreference
 from bloomerp.tests.base import (
     BloomerpComponentTestCase,
@@ -147,21 +149,13 @@ class TestKanbanCardMoves(BloomerpComponentTestCase):
 
     def prepare_card_actions(self, scenario: RequestScenario) -> None:
         """Configure visible and unavailable actions before loading unseen cards."""
-        config = BloomerpModelConfig(
-            object_actions=[
-                ObjectAction(
-                    id="available_action",
-                    label="Available action",
-                    execution_func=self.empty_action,
-                ),
-                ObjectAction(
-                    id="hidden_action",
-                    label="Hidden action",
-                    execution_func=self.empty_action,
-                    should_render_func=self.hide_action,
-                ),
-            ]
-        )
+        actions = [
+            ObjectActionDefinition(id="available_action", label="Available action", method="POST", execute=self.empty_action),
+            ObjectActionDefinition(id="hidden_action", label="Hidden action", method="POST", execute=self.empty_action,
+                                   is_visible=self.hide_action),
+        ]
+        self.enterContext(patch.dict(OBJECT_ACTION_REGISTRY._registry, {action.id: action for action in actions}))
+        config = BloomerpModelConfig(model_view_settings=ModelViewSettings(actions=[action.id for action in actions]))
         self.enterContext(
             patch.object(self.CustomerModel, "bloomerp_config", config, create=True)
         )

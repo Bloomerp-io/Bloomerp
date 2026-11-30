@@ -2,7 +2,7 @@ from django.db import models
 from django.db.models import Model
 from django.urls import reverse
 
-from bloomerp.modules.definition import ModuleConfig, module_registry
+from bloomerp.modules.definition import ModuleConfig, MODULE_REGISTRY
 from bloomerp.router import BloomerpRoute, RouteType, router
 from bloomerp.tests.base.core_test_case import BaseBloomerpTestCaseWithModels
 from bloomerp.tests.base.request_test_case_mixin import (
@@ -25,7 +25,7 @@ class BloomerpViewTestCase(RequestTestCaseMixin, BaseBloomerpTestCaseWithModels)
         """Resolve a configured module object or registry ID."""
         selected_module = self.module if module is None else module
         if isinstance(selected_module, str):
-            resolved_module = module_registry.get(selected_module)
+            resolved_module = MODULE_REGISTRY.get(selected_module)
             if resolved_module is None:
                 raise AssertionError(
                     f"Module {selected_module!r} is not registered"

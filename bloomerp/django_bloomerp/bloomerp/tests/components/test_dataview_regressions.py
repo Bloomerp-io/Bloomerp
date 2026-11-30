@@ -3,12 +3,14 @@
 import json
 import re
 from datetime import date, datetime, timedelta
+from unittest.mock import patch
 
 from bs4 import BeautifulSoup
 from django.contrib.auth.models import Permission
 from django.contrib.contenttypes.models import ContentType
 from django.db import models
 from django.http import HttpResponse
+from django.template.loader import render_to_string
 from django.test import RequestFactory
 from django.urls import reverse
 from django.utils import timezone
@@ -25,17 +27,10 @@ from bloomerp.models import (
     RowPolicyRule,
     Todo,
 )
-from bloomerp.models.definition import (
-    BloomerpModelConfig,
-    DataviewAction,
-    DataviewActionContext,
-    DataviewHTMLAction,
-    DataviewModalAction,
-    ModelViewSettings,
-    ObjectActionContext,
-    ObjectModalAction,
-    get_model_config,
-)
+from bloomerp.actions import DATAVIEW_ACTION_REGISTRY, OBJECT_ACTION_REGISTRY, DataviewActionDefinition, ObjectActionDefinition
+from bloomerp.actions.builtins import modal_action_attrs
+from bloomerp.actions.definition import DataviewActionContext, ObjectActionContext
+from bloomerp.models.definition import BloomerpModelConfig, ModelViewSettings, get_model_config
 from bloomerp.models.users.user_list_view_preference import UserListViewPreference
 from bloomerp.permissions.definition import BloomerpPermission
 from bloomerp.permissions.manager import PolicyManager
@@ -68,16 +63,19 @@ def _deny_test_dataview_action(context: DataviewActionContext) -> bool:
 class TestDataView(BaseBloomerpTestCaseWithModels):
     create_foreign_models = True
 
-    def _set_dataview_actions(self, actions) -> None:
+    def _set_dataview_actions(self, actions: list[DataviewActionDefinition]) -> None:
+        """Install registered toolbar definitions and configure their ordered IDs."""
+        self.enterContext(patch.dict(DATAVIEW_ACTION_REGISTRY._registry, {action.id: action for action in actions}))
+        ids = [action.id for action in actions]
         config = get_model_config(self.CustomerModel)
         if config is not None:
             original_settings = config.model_view_settings
-            config.model_view_settings = ModelViewSettings(dataview_actions=actions)
+            config.model_view_settings = ModelViewSettings(dataview_actions=ids)
             self.addCleanup(setattr, config, "model_view_settings", original_settings)
             return
 
         self.CustomerModel.bloomerp_config = BloomerpModelConfig(
-            model_view_settings=ModelViewSettings(dataview_actions=actions)
+            model_view_settings=ModelViewSettings(dataview_actions=ids)
         )
         self.addCleanup(delattr, self.CustomerModel, "bloomerp_config")
 
@@ -162,24 +160,25 @@ class TestDataView(BaseBloomerpTestCaseWithModels):
         )
         self._set_dataview_actions(
             [
-                DataviewHTMLAction(
+                DataviewActionDefinition(
                     id="custom-filter",
-                    template_name="components/objects/dataview_actions/filter.html",
+                    render=lambda context, values: render_to_string(
+                        "components/objects/dataview_actions/filter.html", values, request=context.request,
+                    ),
                     shortcut="mod+7",
                 ),
-                DataviewAction(
+                DataviewActionDefinition(
                     id="run-test",
                     label="Run test",
-                    execution_func=_execute_test_dataview_action,
+                    method="POST", execute=_execute_test_dataview_action,
                     shortcut="mod+8",
                     icon="fa fa-play",
                 ),
-                DataviewModalAction(
+                DataviewActionDefinition(
                     id="open-test",
                     label="Open test",
-                    endpoint=_test_dataview_modal_endpoint,
                     shortcut="mod+9",
-                    title="Test modal",
+                    get_button_attrs=lambda context: modal_action_attrs(_test_dataview_modal_endpoint(context), "Test modal"),
                 ),
             ]
         )
@@ -224,11 +223,11 @@ class TestDataView(BaseBloomerpTestCaseWithModels):
         )
         self._set_dataview_actions(
             [
-                DataviewAction(
+                DataviewActionDefinition(
                     id="denied-test",
                     label="Denied test",
-                    execution_func=_execute_test_dataview_action,
-                    should_render_func=_deny_test_dataview_action,
+                    method="POST", execute=_execute_test_dataview_action,
+                    is_visible=_deny_test_dataview_action,
                     shortcut="mod+7",
                 )
             ]
@@ -1129,13 +1128,20 @@ class TestCalendarDataView(BaseBloomerpTestCaseWithModels):
         content_type, preference = self.configure_mixed_calendar()
         self.addCleanup(setattr, self.CalendarEventModel, "bloomerp_config",
                         getattr(self.CalendarEventModel, "bloomerp_config", None))
-        config = BloomerpModelConfig()
-        self.CalendarEventModel.bloomerp_config = config
-        config.object_actions = [
-            ObjectModalAction(id="calendar-action", label="Open calendar action", endpoint=_calendar_object_action_url),
-            ObjectModalAction(id="denied-action", label="Denied calendar action", endpoint=_calendar_object_action_url,
-                              should_render_func=_deny_calendar_object_action),
+        actions = [
+            ObjectActionDefinition(
+                id="calendar-action", label="Open calendar action",
+                get_button_attrs=lambda context: modal_action_attrs(_calendar_object_action_url(context), "Open calendar action"),
+            ),
+            ObjectActionDefinition(
+                id="denied-action", label="Denied calendar action", is_visible=_deny_calendar_object_action,
+                get_button_attrs=lambda context: modal_action_attrs(_calendar_object_action_url(context), "Denied calendar action"),
+            ),
         ]
+        self.enterContext(patch.dict(OBJECT_ACTION_REGISTRY._registry, {action.id: action for action in actions}))
+        self.CalendarEventModel.bloomerp_config = BloomerpModelConfig(
+            model_view_settings=ModelViewSettings(actions=[action.id for action in actions]),
+        )
         today = timezone.localdate()
         start = timezone.make_aware(datetime.combine(today, datetime.min.time()).replace(hour=10))
         timed = self.CalendarEventModel.objects.create(

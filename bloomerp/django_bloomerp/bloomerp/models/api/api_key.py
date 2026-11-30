@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import secrets
 
+from bloomerp.actions import OBJECT_ACTION_REGISTRY, ObjectActionDefinition
+from bloomerp.actions.definition import ObjectActionContext
 from bloomerp.dataviews.table.config import TableDataView
 from bloomerp.models import BloomerpModel
 from bloomerp.models.definition import (
-    get_default_object_actions,
     ApiSettings,
     BloomerpModelConfig,
     DetailViewSettings,
@@ -13,8 +14,6 @@ from bloomerp.models.definition import (
     LayoutItem,
     LayoutRow,
     ModelViewSettings,
-    ObjectAction,
-    ObjectActionContext,
 )
 from bloomerp.modules.users import UsersModule
 from bloomerp.permissions.definition import BloomerpPermission
@@ -32,18 +31,26 @@ def _can_revoke_api_key(context: ObjectActionContext) -> bool:
     """Allow revocation of an active key when the requester may change it."""
     from bloomerp.permissions.manager import UserPolicyManager
 
-    return context.object.is_usable and UserPolicyManager(
-        context.request.user,
-    ).has_access_to_object(context.object, BloomerpPermission.CHANGE)
+    return (
+        isinstance(context.object, ApiKey)
+        and context.object.is_usable
+        and UserPolicyManager(context.request.user).has_access_to_object(
+            context.object, BloomerpPermission.CHANGE,
+        )
+    )
 
 
 def revoke_api_key_action(context: ObjectActionContext) -> HttpResponse:
     """Revoke the current API key and refresh its page."""
     from django.contrib import messages
 
+    if not _can_revoke_api_key(context):
+        return HttpResponse(status=403)
+
     context.object.revoke()
     messages.success(context.request, "API key revoked successfully.")
     return HttpResponseClientRefresh()
+
 
 class ApiKey(BloomerpModel):
     class Meta(BloomerpModel.Meta):
@@ -62,16 +69,6 @@ class ApiKey(BloomerpModel):
         module=UsersModule,
         # is_internal=True,
         api_settings=ApiSettings(enable_auto_generation=False),
-        object_actions=lambda model: [
-            *get_default_object_actions(model),
-            ObjectAction(
-                id="revoke_api_key",
-                label=gettext_noop("Revoke API Key"),
-                icon="fa fa-solid fa-xmark",
-                execution_func=revoke_api_key_action,
-                should_render_func=_can_revoke_api_key,
-            )
-        ],
         detail_view_settings=DetailViewSettings(
             layouts=[
                 FieldLayout(
@@ -238,3 +235,18 @@ class ApiKey(BloomerpModel):
         if len(parts) >= 4 and parts[:2] == token_prefix_parts:
             return parts[2]
         return ""
+
+
+OBJECT_ACTION_REGISTRY.register(
+    "revoke_api_key",
+    ObjectActionDefinition(
+        models=ApiKey,
+        id="revoke_api_key",
+        label=gettext_noop("Revoke API Key"),
+        icon="fa fa-solid fa-xmark",
+        description="Revoke an active API key and refresh the current page.",
+        method="POST",
+        is_visible=_can_revoke_api_key,
+        execute=revoke_api_key_action,
+    ),
+)

@@ -43,7 +43,7 @@ class InboxPreferenceTests(TestCase):
         )
         self.folder = InboxFolder.objects.create(
             inbox=self.inbox,
-            type=INBOX_FOLDER_REGISTRY.IN_APP_NOTIFICATIONS.key,
+            type=INBOX_FOLDER_REGISTRY.IN_APP_NOTIFICATIONS.id,
         )
 
     def test_default_factory_creates_selected_inbox_and_default_folders(self) -> None:
@@ -57,7 +57,7 @@ class InboxPreferenceTests(TestCase):
         self.assertSetEqual(
             set(inbox.folders.values_list("type", flat=True)),
             {
-                folder_type.key
+                folder_type.id
                 for folder_type in INBOX_FOLDER_REGISTRY.values()
                 if folder_type.is_default
             },

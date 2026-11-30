@@ -34,7 +34,7 @@ def alternate_creation(
     request: HttpRequest, provider: IMProviderDefinition, action: IMCreationAction
 ) -> HttpResponse:
     """Demonstrate shared dispatch to an independently registered provider action."""
-    return HttpResponse(f"{provider.key}:{action.key}")
+    return HttpResponse(f"{provider.id}:{action.key}")
 
 
 class TestCreateGroupComponent(VoIPFixtures, CallFixtures, BloomerpComponentTestCase):
@@ -335,13 +335,16 @@ class TestCreateGroupComponent(VoIPFixtures, CallFixtures, BloomerpComponentTest
 
     def prepare_alternate_action(self, scenario: RequestScenario) -> None:
         """Register an unrelated action without changing the shared endpoint."""
+        group_action = next(
+            action for action in INTERNAL_IM_PROVIDER.creation_actions if action.key == "create_group"
+        )
         action = replace(
-            INTERNAL_IM_PROVIDER.creation_actions[0],
+            group_action,
             key="example_action",
             handler=f"{__name__}.alternate_creation",
         )
-        provider = replace(
-            INTERNAL_IM_PROVIDER, key="example", creation_actions=(action,)
+        provider = INTERNAL_IM_PROVIDER.model_copy(
+            update={"id": "example", "creation_actions": (action,)}
         )
         self.enterContext(
             patch.dict(IM_PROVIDER_REGISTRY._registry, {"example": provider})
@@ -361,7 +364,7 @@ class TestCreateGroupComponent(VoIPFixtures, CallFixtures, BloomerpComponentTest
         self.enterContext(
             patch.dict(
                 IM_PROVIDER_REGISTRY._registry,
-                {"example": replace(provider, creation_actions=(action,))},
+                {"example": provider.model_copy(update={"creation_actions": (action,)})},
             )
         )
 

@@ -1,4 +1,4 @@
-from bloomerp.models.definition import BloomerpModelConfig, StringSearchSettings
+from bloomerp.models.definition import BloomerpModelConfig, SearchSettings
 from bloomerp.services.search_services import string_search_on_queryset
 from bloomerp.tests.base import BaseBloomerpTestCaseWithModels
 
@@ -10,7 +10,7 @@ class StringSearchOnQuerysetTests(BaseBloomerpTestCaseWithModels):
         had_config = "bloomerp_config" in self.CustomerModel.__dict__
         previous_config = getattr(self.CustomerModel, "bloomerp_config", None)
         self.CustomerModel.bloomerp_config = BloomerpModelConfig(
-            string_search_settings=StringSearchSettings(
+            string_search_settings=SearchSettings(
                 string_search_fields=["country__name"],
             )
         )

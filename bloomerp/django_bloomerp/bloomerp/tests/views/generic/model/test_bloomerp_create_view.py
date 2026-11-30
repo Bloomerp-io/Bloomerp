@@ -24,7 +24,7 @@ from bloomerp.models import (
 )
 from bloomerp.models.communication.calendar import BookingLink
 from bloomerp.models.communication.inbox.inbox import Inbox
-from bloomerp.models.actions.object.create_object import create_object_action
+from bloomerp.actions.builtins.object.create_object import create_object_action
 from bloomerp.models.project_management.initiative import Initiative
 from bloomerp.models.project_management.todo import Todo, TodoPriority, TodoStatus
 from bloomerp.models.users.user_object_layout_preference import (

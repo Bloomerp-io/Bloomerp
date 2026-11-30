@@ -165,7 +165,7 @@ class FileArtifactRenderer(AIArtifactRenderer[FileArtifactPayload]):
 
 
 FILE_ARTIFACT = AIArtifactTypeDefinition[FileArtifactPayload](
-    key="file",
+    id="file",
     label="Files",
     model=FileArtifactPayload,
     describe=describe_file,

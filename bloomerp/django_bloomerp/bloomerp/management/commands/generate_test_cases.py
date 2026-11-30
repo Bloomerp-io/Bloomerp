@@ -190,11 +190,7 @@ class Command(BaseCommand):
         grouped_routes: dict[tuple[str, int, str], list] = {}
         callables: dict[tuple[str, int, str], Callable] = {}
         for route in router.get_routes_by_app(app_config):
-            is_component = (
-                route.path.lstrip("/").startswith("components/")
-                or route.url_name.startswith("components_")
-            )
-            if is_component != components:
+            if route.is_component != components:
                 continue
             if e2e and route.route_type not in {
                 RouteType.APP,

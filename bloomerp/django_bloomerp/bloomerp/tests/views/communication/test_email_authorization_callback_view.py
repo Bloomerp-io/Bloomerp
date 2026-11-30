@@ -41,13 +41,12 @@ class TestEmailAuthorizationCallbackView(BloomerpViewTestCase):
         )
         self.settings_override.enable()
         self.addCleanup(self.settings_override.disable)
-        self.provider = replace(
-            EmailProvider.OUTLOOK.value,
-            authorization=replace(
-                EmailProvider.OUTLOOK.value.authorization,
-                complete=self.authorize_candidate,
-            ),
-            mailbox_defaults=None,
+        original = EmailProvider.OUTLOOK.value
+        self.provider = original.model_copy(
+            update={
+                "authorization": replace(original.authorization, complete=self.authorize_candidate),
+                "mailbox_defaults": None,
+            }
         )
         self.original_get = EMAIL_PROVIDER_REGISTRY.get
         self.registry_patch = patch.object(

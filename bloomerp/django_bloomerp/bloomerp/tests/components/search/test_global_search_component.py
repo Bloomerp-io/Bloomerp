@@ -428,18 +428,18 @@ class TestGlobalSearchComponent(BloomerpComponentTestCase):
             owner_app_label="bloomerp",
         )
         self._start_patch(
-            "bloomerp.services.search_services._ensure_module_registry_models"
+            "bloomerp.services.search_services._ensure_MODULE_REGISTRY_models"
         )
         self._start_patch(
-            "bloomerp.components.search.global_search.module_registry.get",
+            "bloomerp.components.search.global_search.MODULE_REGISTRY.get",
             return_value=None,
         )
         self._start_patch(
-            "bloomerp.components.search.global_search.module_registry.get_all",
+            "bloomerp.components.search.global_search.MODULE_REGISTRY.get_all",
             return_value={"users": module},
         )
         self._start_patch(
-            "bloomerp.components.search.global_search.module_registry.get_models_for_module",
+            "bloomerp.components.search.global_search.MODULE_REGISTRY.get_models_for_module",
             return_value=[],
         )
         self._start_patch(

@@ -1,6 +1,8 @@
 from django.test import SimpleTestCase
 
-from bloomerp.communication.builtins.emails.email_providers import EmailProviderDefinition
+from bloomerp.communication.builtins.emails.email_providers import (
+    EmailProviderDefinition,
+)
 from bloomerp.communication.builtins.emails.providers.imap_smtp import ImapSmtpAdapter
 from bloomerp.communication.builtins.emails.registry import EMAIL_PROVIDER_REGISTRY
 from bloomerp.communication.definition import (
@@ -8,7 +10,10 @@ from bloomerp.communication.definition import (
     InboxFolderTypeDefinition,
     InboxItemTypeDefinition,
 )
-from bloomerp.communication.inbox_sources import InboxSourceRegistry
+from bloomerp.communication.inbox_sources import (
+    INBOX_SOURCE_REGISTRY,
+    InboxSourceRegistry,
+)
 from bloomerp.communication.registry import INBOX_FOLDER_REGISTRY
 from bloomerp.models.communication.email_account import EmailAccount
 from bloomerp.models.communication.inbox.inbox_folder import InboxFolder
@@ -23,7 +28,7 @@ class TestCommunicationRegistries(SimpleTestCase):
         """
         # 1. Register a provider using a symbolic extension key.
         definition = EmailProviderDefinition(
-            key="external_mail",
+            id="external_mail",
             name="External Mail",
             description="A provider supplied by another app.",
             icon="fa-solid fa-envelope",
@@ -52,7 +57,7 @@ class TestCommunicationRegistries(SimpleTestCase):
             name_plural="External Items",
         )
         definition = InboxFolderTypeDefinition(
-            key="external_folder",
+            id="external_folder",
             name="External Folder",
             item_type=item_type,
         )
@@ -80,7 +85,7 @@ class TestCommunicationRegistries(SimpleTestCase):
         """
         # 1. Build a provider whose persisted key collides with the built-in provider.
         duplicate = EmailProviderDefinition(
-            key="imap",
+            id="imap",
             name="Duplicate IMAP",
             description="Invalid duplicate provider.",
             icon="fa-solid fa-envelope",
@@ -99,12 +104,12 @@ class TestCommunicationRegistries(SimpleTestCase):
         # 1. Ensure core defaults are loaded before registering the extension.
         InboxSourceRegistry.load_defaults()
         source = InboxEventSource(
-            key="external.folder.event",
+            id="external.folder.event",
             folder_qs_resolver=lambda **kwargs: None,
             handler=lambda folders, **kwargs: None,
         )
         definition = InboxFolderTypeDefinition(
-            key="external_source_folder",
+            id="external_source_folder",
             name="External Source Folder",
             default_sources=[source],
         )
@@ -117,11 +122,11 @@ class TestCommunicationRegistries(SimpleTestCase):
         )
         self.addCleanup(
             InboxSourceRegistry._loaded_default_sources.discard,
-            (definition.key, source.key),
+            (definition.id, source.id),
         )
-        self.addCleanup(InboxSourceRegistry._sources.pop, source.key, None)
 
         # 3. Confirm a later lookup incrementally loads the extension source.
-        registered_sources = InboxSourceRegistry.for_folder(definition.key)
+        registered_sources = InboxSourceRegistry.for_folder(definition.id)
+        self.addCleanup(INBOX_SOURCE_REGISTRY.unregister, source.id)
         self.assertEqual(len(registered_sources), 1)
         self.assertIs(registered_sources[0].source, source)

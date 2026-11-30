@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from typing import Any
+from functools import partial
+from typing import Any, Literal
 
 from django import forms
 from django.contrib.contenttypes.models import ContentType
@@ -33,7 +34,10 @@ from bloomerp.form_behaviors.definition import (
     FieldValueUpdate,
 )
 from bloomerp.form_behaviors.shared.permissions import permission_denied_result
-from bloomerp.form_behaviors.shared.write_policy import should_write_value
+from bloomerp.form_behaviors.shared.write_policy import (
+    should_write_value,
+    write_policy_help,
+)
 from bloomerp.form_fields.structured_value import serialize_form_value
 from bloomerp.models.application_field import ApplicationField
 from bloomerp.permissions.manager import UserPolicyManager
@@ -250,16 +254,18 @@ def fetch_config_form_factory(
     target: ApplicationField | None,
     listener: ApplicationField | None,
     request: HttpRequest | None = None,
+    *,
+    describe_collection: bool | None = None,
 ) -> type[forms.Form]:
     """Build one editor with fields appropriate to its target and collection mode."""
-    if target is None:
+    if describe_collection is not None:
+        is_collection = describe_collection
+        target_columns = ApplicationField.objects.none()
+    elif target is None:
         raise forms.ValidationError(_("Select a target field first."))
-    is_collection = target.field_type == FIELD_TYPE_REGISTRY.ONE_TO_MANY_FIELD.id
-    target_columns = (
-        rendered_value_columns(target)
-        if is_collection
-        else ApplicationField.objects.none()
-    )
+    else:
+        is_collection = target.field_type == FIELD_TYPE_REGISTRY.ONE_TO_MANY_FIELD.id
+        target_columns = rendered_value_columns(target) if is_collection else ApplicationField.objects.none()
 
     class FetchForm(forms.Form):
         """Configure scalar, bulk-populate, or existing-row fetch behavior."""
@@ -272,10 +278,16 @@ def fetch_config_form_factory(
                 ("per_row", _("Fetch for each existing row")),
             ),
             required=False,
+            help_text=_(
+                "Use populate to create a draft row for each matching record. "
+                "Use per_row to look up a match for each existing active row and update its target column. "
+                "The default is populate."
+            ),
         )
         model = ContentTypeChoiceField(
             queryset=ContentType.objects.all(),
             label=_("Source model"),
+            help_text=_("The model to search. Use an app_label.model_name string or the numeric content-type ID."),
             widget=ForeignFieldWidget(
                 model=ContentType, attrs={"class": "input w-full"}
             ),
@@ -288,12 +300,19 @@ def fetch_config_form_factory(
             ),
             required=False,
             initial="field",
+            help_text=_(
+                "Use field to copy the value of column from the matching record. "
+                "Use record to assign the matched record itself when the target is a relation to the source model."
+            ),
         )
         filters = forms.JSONField(
             label=_('Filters'),
             required=False,
             widget=forms.HiddenInput(),
-            help_text=_("Use {{ object.field }} or, in per-row mode, {{ row.column }}."),
+            help_text=_(
+                "Restrict matches with a list of filter groups. Omit to search all accessible records. "
+                "Use {{ object.field }} to read a draft field or {{ row.column }} in per_row mode to read the current row."
+            ),
         )
         fetch = forms.ChoiceField(
             label=_('Fetch'),
@@ -303,22 +322,27 @@ def fetch_config_form_factory(
             queryset=ApplicationField.objects.none(),
             required=False,
             label=_("Order by"),
-            help_text=_("Defaults to record ID; first/last use this field with ID as a tie-breaker."),
+            help_text=_(
+                "Order matches by this source field, with the primary key as a tie-breaker. "
+                "Omit to order by primary key alone."
+            ),
         )
         column = forms.ModelChoiceField(
             queryset=ApplicationField.objects.none(),
             required=False,
             label=_("Source column"),
+            help_text=_("The source field to read from the matching record. Required when copying a field value."),
         )
         target_column = forms.ModelChoiceField(
             queryset=target_columns,
             required=False,
             label=_("Target column"),
+            help_text=_("Required in per_row mode. Use the collection column to update."),
         )
         column_mappings = forms.JSONField(
             required=False,
             label=_("Column mappings"),
-            help_text=_('JSON object mapping target columns to source columns, for example {"quantity": "quantity"}.'),
+            help_text=_('Required in populate mode. Map target column names to source column names, for example {"quantity": "quantity"}.'),
             widget=CodeEditorWidget(
                 language="json"
             )
@@ -341,9 +365,15 @@ def fetch_config_form_factory(
                 self.initial["mode"] = mode
             if mode == "populate":
                 self.fields["fetch"].choices = (("all", _("All matching records")),)
+                self.fields["fetch"].help_text = _("Use all to create one draft row for every matching record.")
                 self.fields["write_policy"].choices = (
                     ("if_empty", _("Only when the collection has no active rows")),
                     ("replace_unsaved", _("Replace unsaved rows only")),
+                )
+                self.fields["write_policy"].help_text = _(
+                    "Use if_empty to populate only when there are no active rows, preserving rows marked for deletion. "
+                    "Use replace_unsaved to replace the draft collection with the matched records. "
+                    "This skips the entire update if any row has a saved ID, including rows marked for deletion."
                 )
                 self.fields["write_policy"].initial = "if_empty"
                 for field_name in ("column", "target_column"):
@@ -352,10 +382,15 @@ def fetch_config_form_factory(
                     self.fields[field_name].disabled = True
             else:
                 self.fields["fetch"].choices = (("first", _("First")), ("last", _("Last")))
+                self.fields["fetch"].help_text = _(
+                    "Use first for the first match in ascending order or last for the final match in that order. "
+                    "If nothing matches, the destination keeps its current value."
+                )
                 self.fields["write_policy"].choices = (
                     ("always", _("Always")),
                     ("if_empty", _("Only when empty")),
                 )
+                self.fields["write_policy"].help_text = write_policy_help(("always", "if_empty"))
                 self.fields["write_policy"].initial = "always"
                 self.fields["column_mappings"].widget = forms.HiddenInput()
                 self.initial["column_mappings"] = None
@@ -372,6 +407,8 @@ def fetch_config_form_factory(
                 self.initial["write_policy"] = (
                     "if_empty" if mode == "populate" else "always"
                 )
+            if describe_collection is not None:
+                return
             content_type = _content_type_from_initial(self.initial.get("model"))
             if content_type is None or content_type.model_class() is None:
                 return
@@ -524,6 +561,12 @@ def fetch_config_form_factory(
     return FetchForm
 
 
+def describe_fetch_form(mode: Literal["value", "populate", "per_row"]) -> forms.Form:
+    """Return the options exposed by the real fetch editor in the selected mode."""
+    form = fetch_config_form_factory(None, None, describe_collection=mode != "value")
+    return form(initial={"mode": mode})
+
+
 def fetch_targets(
     fields: QuerySet[ApplicationField],
     listener: ApplicationField | None,
@@ -651,7 +694,46 @@ FETCH = BehaviorActionDefinition(
     description=_("Find accessible records with filters and copy one value or populate collection rows."),
     requires_target_field=True,
     config_form_factory=fetch_config_form_factory,
+    config_forms_for_docs={
+        "Scalar target": partial(describe_fetch_form, "value"),
+        "Populate a collection": partial(describe_fetch_form, "populate"),
+        "Fetch for each existing row": partial(describe_fetch_form, "per_row"),
+    },
     get_target_fields=fetch_targets,
     execute=fetch,
     group=_("Data lookup"),
+    documentation="""
+    <!--START_BLOOMERP_EXAMPLE title="Find a work order by name" kind="usage"-->
+    Listen to `work_order_name`. The target `work_order` is a relation to
+    `orders.WorkOrder`. The filter uses the current draft name and finds
+    records the user can read.
+
+    ```python
+    from bloomerp.form_behaviors.definition import BehaviorAction
+
+    action = BehaviorAction(
+        action="fetch",
+        target_field="work_order",
+        config={
+            "model": "orders.workorder",
+            "value_source": "record",
+            "fetch": "first",
+            "order_by": "name",
+            "filters": [
+                {
+                    "connector": "AND",
+                    "conditions": [
+                        {
+                            "field_path": "name",
+                            "lookup_id": "equals",
+                            "value": "{{ object.work_order_name }}",
+                        }
+                    ],
+                }
+            ],
+        },
+    )
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+    """,
 )

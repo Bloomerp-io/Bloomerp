@@ -146,11 +146,30 @@ class PreservedRelatedFieldsField(forms.Field):
 
 
 class FileBrowserDataview(BaseDataview):
-    view_type: Literal["file_browser"] = "file_browser"
-    dataview_component_id: str | None = "file-browser"
-    view_mode: Literal["normal", "split", "drawer"] = "normal"
-    related_fields: dict[int, list[str]] = Field(default_factory=dict)
-    folder_type:Literal['virtual', 'physical'] = 'virtual'
+    """Browse files in stored folders or by the records they are attached to.
+
+    Use physical folders to navigate the stored file hierarchy. Use virtual
+    folders to find attachments by model and record. In a model-scoped view,
+    you can also include files attached to records reached through selected
+    relations, such as documents attached to a project's tasks.
+    """
+
+    view_type: Literal["file_browser"] = Field(
+        default="file_browser", description="Select the file browser."
+    )
+    dataview_component_id: str | None = Field(
+        default="file-browser", description="Registered component that renders the file browser."
+    )
+    view_mode: Literal["normal", "split", "drawer"] = Field(
+        default="normal", description="Choose how the browser opens record details on selection."
+    )
+    related_fields: dict[int, list[str]] = Field(
+        default_factory=dict,
+        description="Map host model content type IDs to relation names whose attached files should be included.",
+    )
+    folder_type: Literal["virtual", "physical"] = Field(
+        default="virtual", description="Browse files by their linked records or by stored folders."
+    )
 
     @classmethod
     def form_factory(cls, state: DataviewState) -> type[forms.Form]:

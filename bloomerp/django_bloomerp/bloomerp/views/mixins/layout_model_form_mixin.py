@@ -26,6 +26,7 @@ from bloomerp.models.users.user_object_layout_preference import (
 )
 from bloomerp.permissions.definition import BloomerpPermission
 from bloomerp.permissions.manager import UserPolicyManager
+from bloomerp.services.activity_log_services import ActivityLogManager
 from bloomerp.services.crud_reference_services import prepare_reference_submission
 from bloomerp.services.object_reference_services import Reference, reconcile_references
 from bloomerp.services.preference_services import PreferenceManager
@@ -42,7 +43,12 @@ from bloomerp.views.mixins.layout_mixin import ChangeContext, LayoutBinding
 
 
 class LayoutModelFormMixin(ApplicationFieldLayoutFormMixin, ABC):
-    """Render and process a model-backed layout form."""
+    """Render and save an object through its configured model layout.
+
+    Bloomerp's standard create and detail overview views already use this
+    mixin. A custom implementation supplies its model, layout mode, and view
+    and change permission names.
+    """
 
     template_name = "mixins/bloomerp_layout_form_mixin.html"
     ts_container_component = "object-crud-view-container"
@@ -408,14 +414,7 @@ class LayoutModelFormMixin(ApplicationFieldLayoutFormMixin, ABC):
         )
 
     def validate_form_permissions(self, form: BloomerpModelForm) -> bool:
-        """Validates the permissions on a form
-
-        Args:
-            form (BloomerpModelForm): the model form
-
-        Returns:
-            bool: _description_
-        """
+        """Check whether the user can submit the form's fields and record values."""
         if not self.apply_permissions:
             return True
 
@@ -435,6 +434,9 @@ class LayoutModelFormMixin(ApplicationFieldLayoutFormMixin, ABC):
 
         # Check row level access
         if manager.has_row_level_access(self.model, change_permission):
+            if self.is_create_layout() and instance._state.adding:
+                # Use the same server-owned values that pre-save will apply.
+                ActivityLogManager(instance, self.request).set_user_stamp()
             if not manager.candidate_matches_row_policies(
                 instance,
                 change_permission,

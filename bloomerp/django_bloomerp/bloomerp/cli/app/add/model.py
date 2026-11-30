@@ -9,4 +9,4 @@
 # icon: str = "fa fa-cube" - Icon for the generated BloomerpModelConfig.
 # description: str | None = None - Optional model description.
 # abstract: bool = False - Whether to generate an abstract Django model.
-# Registration: Django model discovery and module_registry through bloomerp_config.
+# Registration: Django model discovery and MODULE_REGISTRY through bloomerp_config.

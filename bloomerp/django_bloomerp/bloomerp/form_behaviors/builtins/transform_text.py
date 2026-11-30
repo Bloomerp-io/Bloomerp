@@ -52,7 +52,18 @@ TRANSFORMATION_CHOICES: tuple[tuple[Transformation, str | Promise], ...] = (
 class TransformTextForm(forms.Form):
     """Select one deterministic text normalization operation."""
 
-    transformation = forms.ChoiceField(label=_('Transformation'), choices=TRANSFORMATION_CHOICES)
+    transformation = forms.ChoiceField(
+        label=_("Transformation"),
+        choices=TRANSFORMATION_CHOICES,
+        help_text=_(
+            "Choose how to rewrite the listener's text before copying it to the target. "
+            "uppercase and lowercase change all letters. title_case capitalizes words, and sentence_case "
+            "capitalizes the first character and lowercases the rest. trim removes surrounding whitespace, "
+            "and collapse_whitespace also reduces internal whitespace to single spaces. "
+            "upper_snake_case and lower_snake_case produce underscore-separated words in the chosen case. "
+            "slug produces a lowercase, URL-friendly string."
+        ),
+    )
 
 
 def _is_editable_text_field(field: ApplicationField) -> bool:
@@ -149,4 +160,20 @@ TRANSFORM_TEXT = BehaviorActionDefinition(
     get_listener_fields=text_fields,
     get_target_fields=text_targets,
     execute=transform_text,
+    documentation="""
+    <!--START_BLOOMERP_EXAMPLE title="Make a slug from a title" kind="usage"-->
+    Listen to the text field `title` and write its slug to the text field
+    `slug`. Use a separate target to preserve the original title.
+
+    ```python
+    from bloomerp.form_behaviors.definition import BehaviorAction
+
+    action = BehaviorAction(
+        action="transform_text",
+        target_field="slug",
+        config={"transformation": "slug"},
+    )
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+    """,
 )

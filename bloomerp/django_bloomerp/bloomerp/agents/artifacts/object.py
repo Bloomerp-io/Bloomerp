@@ -246,7 +246,7 @@ def search_objects(
 
 
 OBJECT_ARTIFACT = AIArtifactTypeDefinition[ObjectArtifactPayload](
-    key="object",
+    id="object",
     label="Object",
     model=ObjectArtifactPayload,
     describe=describe_object,

@@ -6,6 +6,12 @@ from django.contrib import messages
 from django.contrib.messages import constants
 
 class MessageMixin:
+    """Render Django messages alongside the view response.
+
+    Call `add_message()` with the message text and one of `info`, `warning`,
+    `danger`, or `success` to queue a notice.
+    """
+
     def render_to_response(self, context, **response_kwargs):
         context["xyz_template_name"] = self.template_name
         self.template_name = "message_template.html"

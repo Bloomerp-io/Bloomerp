@@ -27,7 +27,7 @@ from ..gant.renderer import GanttDataviewRenderer
 from ..unscheduled import UnscheduledDataviewMixin
 
 if TYPE_CHECKING:
-    from bloomerp.models.definition import DataviewActionContext
+    from bloomerp.actions.definition import DataviewActionContext
     from bloomerp.models.users.user_list_view_preference import UserListViewPreference
 
 CALENDAR_PAGE_SIZE = 5

@@ -1,15 +1,16 @@
-from urllib.parse import urlencode
+from copy import copy
 
 from django.db import models
-from django.urls import reverse
+from django.http import HttpResponse
+from django.utils.translation import gettext, gettext_noop
 from django.utils.translation import gettext_lazy as _
-from django.utils.translation import gettext_noop
 
+from bloomerp.actions import OBJECT_ACTION_REGISTRY, ObjectActionDefinition
+from bloomerp.actions.definition import ObjectActionContext
 from bloomerp.dataviews.table.config import TableDataView
 from bloomerp.model_fields.code_field import CodeField
 from bloomerp.models import BloomerpModel
 from bloomerp.models.definition import (
-    get_default_object_actions,
     ApiSettings,
     BloomerpModelConfig,
     DetailViewSettings,
@@ -17,21 +18,8 @@ from bloomerp.models.definition import (
     LayoutItem,
     LayoutRow,
     ModelViewSettings,
-    ObjectActionContext,
-    ObjectModalAction,
 )
 from bloomerp.utils.sql import SqlQueryExecutor
-
-
-def _can_apply_query(context: ObjectActionContext) -> bool:
-    """Offer Apply to users allowed to execute SQL and read this query's SQL field."""
-    from bloomerp.permissions.definition import BloomerpPermission
-    from bloomerp.permissions.manager import UserPolicyManager
-
-    user = context.request.user
-    return user.has_perm("bloomerp.execute_sql_query") and UserPolicyManager(
-        user
-    ).has_access_to_object(context.object, BloomerpPermission.VIEW, fields=["query"])
 
 
 class SqlQuery(BloomerpModel):
@@ -74,17 +62,6 @@ class SqlQuery(BloomerpModel):
         api_settings=ApiSettings(
             enable_auto_generation=True,
         ),
-        object_actions=lambda model: [
-            *get_default_object_actions(model),
-            ObjectModalAction(
-                id="apply_query",
-                label=gettext_noop("Apply query"),
-                endpoint=lambda context: f"{reverse('components_execute_sql_query')}?{urlencode({'query_id': str(context.object.pk)})}",
-                should_render_func=_can_apply_query,
-                icon="fa-solid fa-play",
-                size="xl",
-            )
-        ]
     )
     
     
@@ -114,3 +91,51 @@ class SqlQuery(BloomerpModel):
     
     def __str__(self):
         return self.name
+
+
+def can_execute_saved_query(context: ObjectActionContext) -> bool:
+    """Show Execute to users who can run SQL and read this record's query field."""
+    from bloomerp.permissions.definition import BloomerpPermission
+    from bloomerp.permissions.manager import UserPolicyManager
+
+    user = context.request.user
+    return (
+        context.model is SqlQuery
+        and user.has_perm("bloomerp.execute_sql_query")
+        and UserPolicyManager(user).has_access_to_object(
+            context.object, BloomerpPermission.VIEW, fields=["query"],
+        )
+    )
+
+
+def execute_saved_query(context: ObjectActionContext) -> HttpResponse:
+    """Return the existing SQL results component for the selected saved query."""
+    from bloomerp.components.workspaces.tiles.execute_sql_query import execute_sql_query
+
+    request = copy(context.request)
+    request.GET = request.GET.copy()
+    request.GET["query_id"] = str(context.object.pk)
+    return execute_sql_query(request)
+
+
+OBJECT_ACTION_REGISTRY.register(
+    "execute_sql_query",
+    ObjectActionDefinition(
+        models=SqlQuery,
+        id="execute_sql_query",
+        label=gettext_noop("Execute"),
+        icon="fa-solid fa-play",
+        description="Execute the saved SQL query and show its results.",
+        method="GET",
+        is_visible=can_execute_saved_query,
+        execute=execute_saved_query,
+        get_button_attrs=lambda context: {
+            "hx-target": "#bloomerp-general-use-modal-body",
+            "hx-push-url": "false",
+            "bloomerp-open-modal": "bloomerp-general-use-modal",
+            "bloomerp-set-modal-title-for": "bloomerp-general-use-modal",
+            "bloomerp-set-modal-title-to": gettext("Query results"),
+            "bloomerp-set-modal-size-to": "xl",
+        },
+    ),
+)

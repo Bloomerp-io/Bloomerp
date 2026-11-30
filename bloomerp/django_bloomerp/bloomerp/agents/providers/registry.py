@@ -6,13 +6,17 @@ from bloomerp.utils.registry import BaseRegistry
 
 
 class AIProviderRegistry(BaseRegistry[AIProviderDefinition]):
-    """Hold built-in and project-specific provider definitions."""
+    """Register provider IDs used by saved agent configuration.
 
-    def register(self, key: str, obj: AIProviderDefinition) -> None:
-        """Register one stable key and reject mismatched definition identities."""
+    Registration checks that the registry key and definition ID match.
+    The runtime resolves provider settings through that registered ID.
+    """
+
+    def _register(self, key: str, obj: AIProviderDefinition) -> None:
+        """Require the lookup ID and the AI provider definition ID to match."""
         if key != obj.id:
-            raise ValueError("Provider registry key must match the definition id")
-        super().register(key, obj)
+            raise ValueError("Provider registry ID must match the definition ID")
+        super()._register(key, obj)
 
 
 AI_PROVIDER_REGISTRY = AIProviderRegistry(AIProviderDefinition)

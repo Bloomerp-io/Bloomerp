@@ -19,7 +19,7 @@ class EmailProvider(BaseTypeDefinition):
     """Register bundled transports through the same extension contract as custom providers."""
 
     OUTLOOK = EmailProviderDefinition(
-        key="outlook",
+        id="outlook",
         name="Microsoft 365 / Outlook",
         description=_(
             "Connect a mailbox with delegated Microsoft Graph authorization."
@@ -53,7 +53,7 @@ class EmailProvider(BaseTypeDefinition):
     )
 
     IMAP = EmailProviderDefinition(
-        key="imap",
+        id="imap",
         name="IMAP / SMTP",
         description="Connect a mailbox with incoming and outgoing server credentials.",
         icon="fa-solid fa-envelope-open-text",

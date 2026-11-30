@@ -8,32 +8,36 @@ from .definition import IMProviderDefinition
 
 
 class IMProviderRegistry(BaseRegistry[IMProviderDefinition]):
-    """Resolve symbolic extension keys and stable stored provider identifiers."""
+    """Index messaging providers by symbolic alias and stored provider ID.
 
-    def register(self, key: str, obj: IMProviderDefinition) -> None:
+    Registration rejects ambiguous keys and checks that the provider ID
+    matches the declared adapter. Setup choices reflect the current registry.
+    """
+
+    def _register(self, key: str, obj: IMProviderDefinition) -> None:
         """Reject ambiguous symbolic or persisted identifiers before registration."""
         if not isinstance(obj, IMProviderDefinition):
             raise TypeError("Expected an IMProviderDefinition.")
         for registered_key, provider in self.items():
-            if obj.key in (registered_key, provider.key) or key == provider.key:
-                raise ValueError(f"IM provider key {obj.key!r} is already registered")
-        if obj.adapter_class.provider_key != obj.key:
+            if obj.id in (registered_key, provider.id) or key == provider.id:
+                raise ValueError(f"IM provider ID {obj.id!r} is already registered")
+        if obj.adapter_class.provider_key != obj.id:
             raise ValueError("Provider and adapter keys must match.")
-        super().register(key, obj)
+        super()._register(key, obj)
 
     def get(self, key: str) -> IMProviderDefinition | None:
-        """Resolve either the registration name or provider's persisted key."""
+        """Resolve the provider by its lookup alias or persisted ID."""
         registered = super().get(key)
         if registered is not None:
             return registered
         for provider in self.values():
-            if provider.key == key:
+            if provider.id == key:
                 return provider
         return None
 
     def choices(self) -> list[tuple[str, str]]:
         """Build setup choices lazily so project-level extensions are included."""
-        return [(provider.key, provider.display_name) for provider in self.values()]
+        return [(provider.id, provider.display_name) for provider in self.values()]
 
 
 IM_PROVIDER_REGISTRY = IMProviderRegistry(IMProviderDefinition)

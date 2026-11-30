@@ -24,8 +24,8 @@ from bloomerp.models import (
     RowPolicy,
     RowPolicyRule,
 )
-from bloomerp.models.actions.object.activity import activity_action
-from bloomerp.models.actions.object.comments import comments_action
+from bloomerp.actions import OBJECT_ACTION_REGISTRY
+from bloomerp.actions.definition import ObjectActionContext, ObjectActionGroup
 from bloomerp.models.audit.activity_log import (
     ActivityLog,
     ActivityLogAction,
@@ -36,8 +36,7 @@ from bloomerp.models.definition import (
     DetailTab,
     DetailTabFolder,
     DetailTabsConfiguration,
-    ObjectActionContext,
-    ObjectActionGrouping,
+    DetailViewSettings,
 )
 from bloomerp.models.project_management import Initiative, Todo
 from bloomerp.models.users.user import DetailSidebarViewPreference, User
@@ -254,7 +253,7 @@ class TestBloomerpDetailOverviewView(BloomerpDetailViewTestCase):
                 model=self.CustomerModel,
                 user=self.admin_user,
                 view_kwargs=customer_kwargs,
-                expected=ExpectedResult(response_validators=self.contains_text("/components/todo/create-todo-for-object/")),
+                expected=ExpectedResult(response_validators=self.contains_text('data-object-action-id="create-todo"')),
             ),
             ModelRequestScenario(
                 name="Persisted comments sidebar is loaded first",
@@ -432,7 +431,7 @@ class TestBloomerpDetailOverviewView(BloomerpDetailViewTestCase):
             and soup.select_one('#resizable-div-detail-aside #object-sidesection')
             and soup.select_one('[data-detail-sidebar-view="activity"]')
             and soup.select_one('[data-detail-sidebar-view="comments"]')
-            and soup.select_one('button[bloomerp-open-modal="detail-todo-modal"]:not([role="menuitem"])')
+            and soup.select_one('button[bloomerp-open-modal="detail-todo-modal"]')
             and not soup.select_one('#htmx-addendum')
         )
 
@@ -788,17 +787,12 @@ class TestBloomerpDetailOverviewView(BloomerpDetailViewTestCase):
 
     def group_sidebar_actions(self, _scenario: ModelRequestScenario) -> None:
         """Put Comments below a hidden ancestor and Activity in a visible group."""
-        config = BloomerpModelConfig(object_actions=[
-            ObjectActionGrouping(
-                id="activity-group",
-                actions=[activity_action()],
-            ),
-            ObjectActionGrouping(
-                id="hidden-group",
-                should_render_func=self.hide_sidebar_group,
-                actions=[ObjectActionGrouping(id="comments-group", actions=[comments_action()])],
-            ),
-        ])
+        comments = OBJECT_ACTION_REGISTRY.get("comments")
+        self.enterContext(patch.object(comments, "is_visible", self.hide_sidebar_group))
+        config = BloomerpModelConfig(detail_view_settings=DetailViewSettings(actions=[
+            ObjectActionGroup(id="activity-group", actions=["activity"]),
+            ObjectActionGroup(id="nested", actions=[ObjectActionGroup(id="comments-group", actions=["comments"])]),
+        ]))
         self.enterContext(patch.object(
             self.CustomerModel, "bloomerp_config", config, create=True,
         ))
@@ -812,7 +806,7 @@ class TestBloomerpDetailOverviewView(BloomerpDetailViewTestCase):
         """Disable built-ins on the fixture model for this request."""
         self.enterContext(patch.object(
             self.CustomerModel, "bloomerp_config",
-            BloomerpModelConfig(object_actions=[]), create=True,
+            BloomerpModelConfig(detail_view_settings=DetailViewSettings(actions=[])), create=True,
         ))
 
     def prepare_email_contact(self, scenario: ModelRequestScenario) -> None:

@@ -22,6 +22,7 @@ class MessageConfigForm(forms.Form):
 
     type = forms.ChoiceField(
         label=_('Type'),
+        help_text=_("Choose how the form presents the message. Use info for guidance, warning for a caution, danger for an error, or success for confirmation."),
         choices=[
             ("info", _("Info")), ("warning", _("Warning")), ("danger", _("Danger")), ("success", _("Success"))
         ],
@@ -33,6 +34,7 @@ class MessageConfigForm(forms.Form):
     )
     message = forms.CharField(
         label=_('Message'),
+        help_text=_("The text to show to the user when the rule runs."),
         widget=forms.TextInput(
             attrs={
                 "class" : "input"
@@ -75,4 +77,22 @@ SHOW_MESSAGE = BehaviorActionDefinition(
     requires_target_field=False,
     config_form_factory=message_config_form,
     execute=show_message,
+    documentation="""
+    <!--START_BLOOMERP_EXAMPLE title="Remind the user about a pickup requirement" kind="usage"-->
+    Listen to `shipping_method` and match pickup in the rule conditions. The
+    message appears in the form without a target field.
+
+    ```python
+    from bloomerp.form_behaviors.definition import BehaviorAction
+
+    action = BehaviorAction(
+        action="show_message",
+        config={
+            "type": "info",
+            "message": "Bring your order confirmation when collecting.",
+        },
+    )
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+    """,
 )

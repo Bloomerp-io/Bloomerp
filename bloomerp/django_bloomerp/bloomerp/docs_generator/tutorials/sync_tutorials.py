@@ -30,6 +30,7 @@ from bloomerp.models.tutorial.tutorial import (
     REVISION_EXPORT_FIELDS,
     STEP_EXPORT_FIELDS,
     TUTORIAL_YAML_VERSION,
+    validate_tutorial_required_access,
     validate_tutorial_user_filter,
 )
 from bloomerp.models.tutorial.tutorial_step import empty_tutorial_step_interaction
@@ -123,6 +124,7 @@ class TutorialDefinition(TutorialSchema):
     is_active: bool = True
     available_to_all: bool = False
     user_filter: list[dict[str, JsonValue]] = Field(default_factory=list)
+    required_access: dict[str, JsonValue] | None = None
     topics: list[str] | None = None
     revisions: list[RevisionDefinition]
 
@@ -196,6 +198,8 @@ def qualified_key(app_name: str, key: str, *, reference: bool = False) -> str:
 def validate_tutorial_definition(definition: TutorialDefinition) -> None:
     """Validate audience filters and the same presentation rules used by the editor."""
     validate_tutorial_user_filter(definition.user_filter)
+    if definition.required_access is not None:
+        validate_tutorial_required_access(definition.required_access)
     definition.description = sanitize_html(definition.description, allow_images=True)
     seen_numbers = set()
     for revision in definition.revisions:
@@ -417,17 +421,21 @@ def apply_tutorial_defaults(defaults: TutorialDefaults) -> TutorialSyncResult:
                 tutorial = Tutorial.objects.create(
                     source_key=key,
                     **definition.model_dump(
-                        exclude={"source_key", "topics", "revisions"}
+                        exclude={"source_key", "topics", "revisions"},
+                        exclude_none=True,
                     ),
                 )
             else:
+                default_fields = {
+                    "name": definition.name,
+                    "description": definition.description,
+                    "source_retired": False,
+                }
+                if definition.required_access is not None:
+                    default_fields["required_access"] = definition.required_access
                 update_default_record(
                     tutorial,
-                    {
-                        "name": definition.name,
-                        "description": definition.description,
-                        "source_retired": False,
-                    },
+                    default_fields,
                 )
 
             if definition.topics is not None:

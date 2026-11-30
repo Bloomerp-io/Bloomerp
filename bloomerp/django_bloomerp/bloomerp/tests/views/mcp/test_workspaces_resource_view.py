@@ -85,12 +85,14 @@ class WorkspaceResourceMetadataTests(SimpleTestCase):
         """
         # 1. Read once, then register a new extension and a metadata-only type.
         before = self.read_resource()
-        TILE_TYPE_REGISTRY.register("REFERENCE_EXTENSION", TileTypeDefinition(
+        TILE_TYPE_REGISTRY.register(TileTypeDefinition(
+            id="REFERENCE_EXTENSION",
             name="Extension", description="Installed extension tile.",
             model=ExtensionConfig, render_cls=TextTileRenderer,
         ))
         self.addCleanup(TILE_TYPE_REGISTRY.unregister, "REFERENCE_EXTENSION")
-        TILE_TYPE_REGISTRY.register("REFERENCE_METADATA", TileTypeDefinition(
+        TILE_TYPE_REGISTRY.register(TileTypeDefinition(
+            id="REFERENCE_METADATA",
             name="Metadata", description="No configuration model.",
         ))
         self.addCleanup(TILE_TYPE_REGISTRY.unregister, "REFERENCE_METADATA")

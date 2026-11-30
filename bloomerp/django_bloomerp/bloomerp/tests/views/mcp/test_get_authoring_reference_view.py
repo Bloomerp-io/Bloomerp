@@ -279,7 +279,8 @@ class AuthoringReferenceExtensionTests(SimpleTestCase):
         """
         tile_before = self.read_reference({"kind": "tile"})
         node_before = self.read_reference({"kind": "workflow_node"})
-        TILE_TYPE_REGISTRY.register("TARGETED_EXTENSION", TileTypeDefinition(
+        TILE_TYPE_REGISTRY.register(TileTypeDefinition(
+            id="TARGETED_EXTENSION",
             name="Extension", description="Extension tile.", model=ReferenceExtensionTile,
         ))
         self.addCleanup(TILE_TYPE_REGISTRY.unregister, "TARGETED_EXTENSION")

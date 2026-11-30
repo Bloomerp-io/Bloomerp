@@ -13,7 +13,7 @@ class TestCreateTileViewE2E(BloomerpE2ETestCase):
     view_name = 'Create Tile'
 
     def get_test_scenarios(self) -> list[E2ERequestScenario]:
-        """Describe keyboard navigation across the create-tile wizard steps."""
+        """Describe keyboard navigation and model selection in the tile wizard."""
         return [
             E2ERequestScenario(
                 name="Keyboard shortcuts move through and reset the wizard",
@@ -26,7 +26,37 @@ class TestCreateTileViewE2E(BloomerpE2ETestCase):
                     ),
                 ],
             ),
+            E2ERequestScenario(
+                name="Selecting a model refreshes the Data View builder",
+                user=self.admin_user,
+                url="/create-tile/?reset_wizard=true",
+                actions=[
+                    E2EAction(
+                        name="Choose Todo and wait for its settings and preview",
+                        execute=self.select_dataview_model,
+                    ),
+                ],
+            ),
         ]
+
+    def select_dataview_model(self) -> None:
+        """Verify a real picker selection updates the settings and renders the Data View."""
+        root = self.page.locator("#wizard-root")
+        root.locator('[data-value="DATAVIEW_TILE"]').click()
+        root.get_by_role("button", name="Continue", exact=True).click()
+
+        builder = root.locator("#tile-builder-section")
+        picker = builder.locator('[data-field-name="content_type_id"]')
+        picker.locator('input[type="text"]').fill("Todo")
+        result = self.page.locator(".foreign-field-results").get_by_text(
+            "Bloomerp | Todo", exact=True
+        )
+        content_type_id = result.get_attribute("data-id")
+        assert content_type_id
+        result.click()
+
+        expect(builder.locator('input[name="actions"]').first).to_be_visible()
+        expect(root.locator(f"#tile-preview-section #data-view-{content_type_id}")).to_be_visible()
 
     def exercise_keyboard_shortcuts(self) -> None:
         """Verify shared shortcut tooltips activate next, back, and reset controls."""

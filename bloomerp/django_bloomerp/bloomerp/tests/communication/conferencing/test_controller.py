@@ -290,9 +290,8 @@ class TestConferenceController(CallFixtures, BaseBloomerpTestCaseWithModels):
         callback = self.enterContext(
             patch("bloomerp.communication.builtins.conferencing.im.project_session")
         )
-        provider = replace(
-            original,
-            calling=replace(original.calling, session_changed_handler=callback),
+        provider = original.model_copy(
+            update={"calling": replace(original.calling, session_changed_handler=callback)}
         )
         with patch.dict(IM_PROVIDER_REGISTRY._registry, {"INTERNAL": provider}):
             publish_session(self.session.pk)

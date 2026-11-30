@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any, Literal, Protocol, Required, TypedDict
 from uuid import UUID
 
 from django.http import HttpRequest, HttpResponse
+from django.utils.functional import Promise
 
 if TYPE_CHECKING:
     from bloomerp.models.base_bloomerp_model import BloomerpModel
@@ -27,14 +28,19 @@ if TYPE_CHECKING:
         IMMessage,
     )
     from bloomerp.models.users.user import AbstractBloomerpUser
+else:
+    # These names occur in callback annotations while Django loads the registry.
+    AbstractBloomerpUser = BloomerpModel = IMConversation = IMIdentity = Any
+    ConferenceSession = IMMessage = Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, SkipValidation
 
 from bloomerp.communication.definition import (
     InboxFolderTypeDefinition,
     InboxItemTypeDefinition,
 )
 from bloomerp.communication.inbox_sources import InboxEventSource
+from bloomerp.utils.registry import RegistryDefinition
 
 from .inbox_source import render_inbox_conversation
 
@@ -379,34 +385,167 @@ class IMCallingDefinition:
     registrations_resolver: Callable[[AbstractBloomerpUser], list[dict[str, str]]] | str = ""
 
 
-@dataclass(frozen=True)
-class IMProviderDefinition:
-    """Declare static provider branding, adapter type and setup requirements.
+class IMProviderDefinition(RegistryDefinition):
+    """Describe a messaging provider’s setup, identity, and adapter.
 
-    planned_capabilities describes design intent for draft adapters. A UI must
-    use validate_connection().capabilities for a real connected account.
-    Credentials and app signing secrets never belong in definition instances.
+    The definition ID matches the adapter’s provider_key. The definition describes
+    setup and intended capabilities. The adapter validates the connected
+    account and determines which features are available for that connection.
+
+    <!--START_BLOOMERP_EXAMPLE title="Register a draft messaging provider" kind="extension"-->
+    Reuse the existing draft Slack adapter as a scaffold. The definition stays
+    unavailable for transport while connection validation is being
+    implemented.
+
+    ```python
+    from bloomerp.communication.builtins.instant_messaging.builtins.slack import SlackAdapter, SlackConnectionConfiguration
+    from bloomerp.communication.builtins.instant_messaging.definition import IMProviderDefinition
+    from bloomerp.communication.builtins.instant_messaging.registry import IM_PROVIDER_REGISTRY
+
+
+    class ReviewChatAdapter(SlackAdapter):
+        '''Identify the draft adapter for the review chat integration.'''
+
+        provider_key = "example_review_chat"
+
+
+    review_chat = IMProviderDefinition(
+        id=ReviewChatAdapter.provider_key,
+        display_name="Review chat",
+        icon="fa-solid fa-comments",
+        address_field="id",
+        adapter_class=ReviewChatAdapter,
+        config_schema=SlackConnectionConfiguration,
+        transport_ready=False,
+    )
+    IM_PROVIDER_REGISTRY.register("EXAMPLE_REVIEW_CHAT", review_chat)
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+
+    <!--START_BLOOMERP_EXAMPLE title="Add a field to the messaging setup form" kind="extension"-->
+    Use a connection schema subclass to collect an extra setting. The adapter
+    can read it from the validated connection configuration.
+
+    ```python
+    from pydantic import Field
+
+    from bloomerp.communication.builtins.instant_messaging.builtins.slack import SlackAdapter, SlackConnectionConfiguration
+    from bloomerp.communication.builtins.instant_messaging.definition import IMProviderDefinition
+    from bloomerp.communication.builtins.instant_messaging.registry import IM_PROVIDER_REGISTRY
+
+
+    class SupportChatSettings(SlackConnectionConfiguration):
+        '''Collect the channel that belongs to the support team.'''
+
+        support_channel: str = Field(min_length=1, title="Support channel")
+
+
+    class SupportChatAdapter(SlackAdapter):
+        '''Identify the draft adapter for support chat connections.'''
+
+        provider_key = "example_support_chat"
+
+
+    support_chat = IMProviderDefinition(
+        id=SupportChatAdapter.provider_key,
+        display_name="Support chat",
+        icon="fa-solid fa-headset",
+        address_field="id",
+        adapter_class=SupportChatAdapter,
+        config_schema=SupportChatSettings,
+        transport_ready=False,
+    )
+    IM_PROVIDER_REGISTRY.register("EXAMPLE_SUPPORT_CHAT", support_chat)
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
     """
 
-    key: str
-    display_name: str
-    icon: str
-    address_field: str
-    adapter_class: type[BaseIMAdapter]
-    description: str = ""
-    auth_mode: Literal["internal", "embedded_signup", "oauth"] = "internal"
-    planned_capabilities: IMCapabilities = field(default_factory=IMCapabilities)
-    selection_steps: tuple[IMSelectionStep, ...] = ()
-    creation_actions: tuple[IMCreationAction, ...] = ()
-    start_handler: IMStartHandler | str = ""
-    send_handler: IMSendHandler | str = ""
-    actions_resolver: IMActionsResolver | str = ""
-    identity_label_resolver: IMIdentityLabelResolver | str = ""
-    timeline_sources: tuple[IMTimelineSource, ...] = ()
-    calling: IMCallingDefinition | None = None
-    internal: bool = False
-    transport_ready: bool = False
-    config_schema: type[IMConnectionConfiguration] = IMConnectionConfiguration
+    model_config = ConfigDict(frozen=True)
+    _positional_fields = (
+        "id",
+        "display_name",
+        "icon",
+        "address_field",
+        "adapter_class",
+        "description",
+        "auth_mode",
+        "planned_capabilities",
+        "selection_steps",
+        "creation_actions",
+        "start_handler",
+        "send_handler",
+        "actions_resolver",
+        "identity_label_resolver",
+        "timeline_sources",
+        "calling",
+        "internal",
+        "transport_ready",
+        "config_schema",
+    )
+
+    id: str = Field(description="Stable ID used in connection and conversation records.")
+    display_name: str | Promise = Field(description="Name shown in the connection editor.")
+    icon: str = Field(description="Icon shown for this provider.")
+    address_field: str = Field(description="Identity field holding the provider address.")
+    adapter_class: type[BaseIMAdapter] = Field(
+        description="Class that implements the provider's messaging transport.",
+    )
+    description: str | Promise = Field(
+        default="",
+        description="Summary of the provider's supported messaging integration.",
+    )
+    auth_mode: Literal["internal", "embedded_signup", "oauth"] = Field(
+        default="internal",
+        description="How users establish a provider connection.",
+    )
+    planned_capabilities: IMCapabilities = Field(
+        default_factory=IMCapabilities,
+        description="Capabilities declared by the integration design.",
+    )
+    selection_steps: tuple[IMSelectionStep, ...] = Field(
+        default=(),
+        description="Steps for selecting an existing provider identity or conversation.",
+    )
+    creation_actions: tuple[IMCreationAction, ...] = Field(
+        default=(),
+        description="Actions that create a provider conversation or contact.",
+    )
+    start_handler: IMStartHandler | str = Field(
+        default="",
+        description="Callback or import path for starting a conversation.",
+    )
+    send_handler: SkipValidation[IMSendHandler] | str = Field(
+        default="",
+        description="Callback or import path for sending a message.",
+    )
+    actions_resolver: IMActionsResolver | str = Field(
+        default="",
+        description="Callback or import path for resolving available actions.",
+    )
+    identity_label_resolver: IMIdentityLabelResolver | str = Field(
+        default="",
+        description="Callback or import path for formatting provider identities.",
+    )
+    timeline_sources: tuple[IMTimelineSource, ...] = Field(
+        default=(),
+        description="Configured sources of timeline events.",
+    )
+    calling: IMCallingDefinition | None = Field(
+        default=None,
+        description="Optional calling configuration for the provider.",
+    )
+    internal: bool = Field(
+        default=False,
+        description="Whether the provider is used for BloomERP's internal messaging.",
+    )
+    transport_ready: bool = Field(
+        default=False,
+        description="Whether the provider transport is ready to connect.",
+    )
+    config_schema: type[IMConnectionConfiguration] = Field(
+        default=IMConnectionConfiguration,
+        description="Pydantic model used to validate provider connection settings.",
+    )
 
     def resolve_identity(self, identity: Mapping[str, str]) -> dict[str, str]:
         """Resolve UI identity fields with provider-specific address fallback."""
@@ -423,12 +562,12 @@ class IMProviderDefinition:
 
 
 INSTANT_MESSAGING = InboxFolderTypeDefinition(
-    key="instant_messaging",
+    id="instant_messaging",
     name="Messages",
     description="Contains conversations",
     default_sources=[
         InboxEventSource(
-            key="im.conversation.activity",
+            id="im.conversation.activity",
             folder_qs_resolver="bloomerp.communication.builtins.instant_messaging.inbox_source.resolve_conversation_folders",
             handler="bloomerp.communication.builtins.instant_messaging.inbox_source.handle_conversation_activity",
             run_async=False,

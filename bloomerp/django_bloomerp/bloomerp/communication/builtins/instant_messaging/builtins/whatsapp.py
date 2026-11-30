@@ -130,7 +130,7 @@ WHATSAPP_IM_PROVIDER = IMProviderDefinition(
         ),
     ),
     start_handler="bloomerp.communication.builtins.instant_messaging.selection.start_external",
-    key="whatsapp",
+    id="whatsapp",
     config_schema=WhatsAppConnectionConfiguration,
     display_name="WhatsApp",
     icon="fa-brands fa-whatsapp",

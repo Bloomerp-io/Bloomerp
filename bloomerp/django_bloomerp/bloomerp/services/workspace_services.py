@@ -10,7 +10,7 @@ from django.template.loader import render_to_string
 
 from bloomerp.models import LayoutItem
 from bloomerp.models.workspaces.tile import Tile
-from bloomerp.modules.definition import ModuleRegistry, module_registry
+from bloomerp.modules.definition import ModuleRegistry, MODULE_REGISTRY
 from bloomerp.workspaces.base import BaseTileConfig
 from bloomerp.workspaces.links_tile.model import Link, LinkTileConfig
 from bloomerp.workspaces.registry import TILE_TYPE_REGISTRY
@@ -55,7 +55,7 @@ def create_or_update_default_tiles(
     Returns:
         dict[str, Tile]: dictionary of the native tile ID's together with their tile database objects.
     """
-    registry = registry or module_registry
+    registry = registry or MODULE_REGISTRY
 
     existing_tiles: dict[str, Tile] = {}
     for tile in Tile.get_default_tiles():
@@ -148,7 +148,7 @@ def _module_for_generated_tile(tile: Tile):
     return next(
         (
             module
-            for module in module_registry.get_all().values()
+            for module in MODULE_REGISTRY.get_all().values()
             if module.name == tile.name
         ),
         None,
@@ -158,7 +158,7 @@ def _module_for_generated_tile(tile: Tile):
 def _localize_generated_module_links(links: list[Link]) -> None:
     modules_by_path = {
         f"/{module.route_path}/": module
-        for module in module_registry.get_all().values()
+        for module in MODULE_REGISTRY.get_all().values()
         if module.route_path
     }
     for link in links:

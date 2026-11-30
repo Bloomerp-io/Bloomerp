@@ -11,13 +11,14 @@ from django.test import AsyncRequestFactory, RequestFactory
 from PIL import Image
 from pillow_heif import from_pillow
 
+from bloomerp.actions import OBJECT_ACTION_REGISTRY
+from bloomerp.actions.definition import ObjectActionContext
 from bloomerp.components.files.items.preview import (
     MAX_TEXT_BYTES,
     _media_response,
     preview_file,
 )
-from bloomerp.models.definition import ObjectActionContext
-from bloomerp.models.files.file_node import FileNode, _can_view_file_node
+from bloomerp.models.files.file_node import FileNode
 from bloomerp.models.files.file_reference import FileReference
 from bloomerp.permissions.definition import RowPolicyRuleContent
 from bloomerp.permissions.manager import PolicyManager
@@ -348,17 +349,19 @@ class TestPreviewFileComponent(BloomerpComponentTestCase):
         )
         request = RequestFactory().get("/?raw=1", HTTP_RANGE="bytes=2-5")
         context = ObjectActionContext(
-            request=request, object=file, model=FileNode, surface="detail",
+            request=request, object=file, model=FileNode,
             content_type=ContentType.objects.get_for_model(FileNode),
         )
+        action = OBJECT_ACTION_REGISTRY.get("view_file")
+        self.assertIsNotNone(action)
         request.user = self.admin_user
-        self.assertTrue(_can_view_file_node(context))
+        self.assertTrue(action.is_visible(context))
         with patch.object(file.content.storage, "size", side_effect=AssertionError("Unexpected stat")):
             response = preview_file(request, file)
             self.assertEqual(response["Content-Type"], "application/pdf")
             self.assertEqual(b"".join(response.streaming_content), b"2345")
         request.user = self.normal_user
-        self.assertFalse(_can_view_file_node(context))
+        self.assertFalse(action.is_visible(context))
 
     def test_pdf_preview_does_not_read_storage(self) -> None:
         """

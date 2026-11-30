@@ -9,7 +9,7 @@ from playwright.sync_api import expect
 from bloomerp.models.files.file_node import FileNode
 from bloomerp.models.files.file_reference import FileReference
 from bloomerp.models.project_management.todo import Todo
-from bloomerp.modules.definition import module_registry
+from bloomerp.modules.definition import MODULE_REGISTRY
 from bloomerp.tests.base import BloomerpE2ETestCase, E2EAction, E2ERequestScenario
 from bloomerp.utils.models import get_list_view_url
 
@@ -23,7 +23,7 @@ class TestBloomerpFileListViewE2E(BloomerpE2ETestCase):
     def prepare_files(self) -> None:
         """Create a referenced file in an existing physical folder."""
         self.todo = Todo.objects.create(title="Browser target")
-        self.module = module_registry.get_module_for_model(Todo)
+        self.module = MODULE_REGISTRY.get_module_for_model(Todo)
         self.folder = FileNode.objects.create(name="Stored documents", kind="FOLDER")
         self.file = FileNode.objects.create(
             name="Existing.pdf", kind="FILE", parent=self.folder,

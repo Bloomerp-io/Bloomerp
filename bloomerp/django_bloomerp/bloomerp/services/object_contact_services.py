@@ -1,7 +1,9 @@
 """Resolve readable contact fields for object actions."""
 
+from __future__ import annotations
+
 from functools import cached_property
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlencode
 
 from django.contrib.contenttypes.models import ContentType
@@ -19,9 +21,11 @@ from bloomerp.form_fields.phone_number_field import normalize_phone_number
 from bloomerp.forms.communication.calendar_event import can_create_calendar_event
 from bloomerp.model_fields.phone_number_field import PhoneNumberField
 from bloomerp.models.application_field import ApplicationField
-from bloomerp.models.definition import ObjectActionContext
 from bloomerp.models.users.user import AbstractBloomerpUser
 from bloomerp.permissions.manager import UserPolicyManager, field_access_annotation_name
+
+if TYPE_CHECKING:
+    from bloomerp.actions.definition import ObjectActionContext
 
 
 def contact_fields(model: type[models.Model]) -> list[models.Field]:
