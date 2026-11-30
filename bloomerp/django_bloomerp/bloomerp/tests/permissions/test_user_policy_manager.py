@@ -8,6 +8,7 @@ from bloomerp.agents.artifacts.object import (
     ObjectArtifactPayload,
     object_prompt_context,
 )
+from bloomerp.filters.definition import FilterCondition
 from bloomerp.lookups import builtins as lookups
 from bloomerp.models.application_field import ApplicationField
 from bloomerp.permissions.definition import (
@@ -72,6 +73,32 @@ class TestUserPermissionManager(BaseBloomerpTestCaseWithModels):
         policy.users.remove(self.normal_user)
         with self.assertRaises(PermissionDenied):
             object_prompt_context(payload, request)
+
+    def test_minimum_policy_access_checks_required_rows_and_fields(self) -> None:
+        """Require the declared row and field access in addition to global permission."""
+        matching = self.CustomerModel.objects.create(first_name="Review", last_name="Eligible", age=30)
+        other = self.CustomerModel.objects.create(first_name="Archive", last_name="Outside scope", age=30)
+        content_type = ContentType.objects.get_for_model(self.CustomerModel)
+        required = PolicyManager.build_content(content_type, [AccessRule(
+            row_permissions=[RowPolicyRuleContent(permissions=["change"], conditions=[
+                FilterCondition(field_path="first_name", lookup_id="equals", value="Review"),
+            ])],
+            field_permissions={"last_name": ["change"]},
+        )], global_permissions=["change"])
+
+        PolicyManager.create_policy(self.CustomerModel, AccessRule(
+            row_permissions=[RowPolicyRuleContent(permissions=["change"])],
+            field_permissions={"first_name": ["change"]},
+        )).assign_user(self.normal_user)
+        self.assertFalse(UserPolicyManager(self.normal_user).has_minimum_policy_access(matching, required))
+
+        PolicyManager.create_policy(self.CustomerModel, AccessRule(
+            row_permissions=[RowPolicyRuleContent(permissions=["change"])],
+            field_permissions={"last_name": ["change"]},
+        )).assign_user(self.normal_user)
+        manager = UserPolicyManager(self.normal_user)
+        self.assertTrue(manager.has_minimum_policy_access(matching, required))
+        self.assertFalse(manager.has_minimum_policy_access(other, required))
 
     def extendedSetup(self):
         """
@@ -204,7 +231,7 @@ class TestUserPermissionManager(BaseBloomerpTestCaseWithModels):
             self.CustomerModel.objects.none()
         )
 
-    def test_accessible_content_types_require_global_permission_with_row_grant(self):
+    def test_accessible_content_types_require_global_permission_with_row_grant(self) -> None:
         """A row grant alone must not make a model available to data-view configuration."""
         policy = PolicyManager.create_policy(
             model_or_content_type=self.CustomerModel,
@@ -224,7 +251,8 @@ class TestUserPermissionManager(BaseBloomerpTestCaseWithModels):
             ],
             global_permissions=[BloomerpPermission.VIEW],
         )
-        policy.global_permissions.clear()
+        policy.content["global_permissions"] = []
+        policy.save(update_fields=["content"])
         PolicyManager.assign(policy, self.normal_user)
 
         content_type = ContentType.objects.get_for_model(self.CustomerModel)
@@ -236,9 +264,8 @@ class TestUserPermissionManager(BaseBloomerpTestCaseWithModels):
             .exists()
         )
 
-        policy.global_permissions.add(
-            *policy.row_policy.content_type.permission_set.filter(codename="view_customer")
-        )
+        policy.content["global_permissions"] = ["view_customer"]
+        policy.save(update_fields=["content"])
         manager = UserPolicyManager(self.normal_user)
 
         self.assertTrue(

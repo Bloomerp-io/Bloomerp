@@ -21,6 +21,7 @@ the originating dataview. Register the definition using its ID as the key.
 | `icon` | `str \| None` | `None` | Optional Font Awesome icon for the action. |
 | `shortcut` | `str \| None` | `None` | Optional keyboard shortcut, such as 'alt+arrowright' (Alt + Right Arrow), or a sequence like 'k then p'. |
 | `get_button_attrs` | `Callable[[ObjectActionContext], dict[str, Any]]` | `BaseActionDefinition.<lambda>` | Return additional HTML attributes for the default action button. |
+| `get_query_params` | `Callable[[ObjectActionContext], ActionQueryParams] \| None` | `None` | Return query parameters for the default action button's URL. A sequence gives repeated values. Object actions add no extra parameters by default. Dataview HTMX actions use live filters and selection by default. For a custom HTMX URL, supply a callback to use its own query parameters, or return an empty mapping to leave the URL as supplied. Registered action handlers still receive their source dataview context. |
 | `is_visible` | `Callable[[ObjectActionContext], bool]` | `BaseActionDefinition.<lambda>` | Determine whether to show the action in the current context. |
 | `execute` | `Callable[[ObjectActionContext], HttpResponse \| StreamingHttpResponse \| None] \| None` | `None` | Handler for an action request. HTML-only controls can omit it. |
 | `success_message` | `str \| None` | `None` | Message shown when the handler returns no response. |

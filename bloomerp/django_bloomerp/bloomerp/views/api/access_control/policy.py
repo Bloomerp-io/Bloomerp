@@ -1,86 +1,76 @@
-from rest_framework import status
-from bloomerp.models.access_control.policy import Policy
-from bloomerp.serializers.access_control import (
-    PolicySerializer,
-)
-from rest_framework.response import Response
-from rest_framework.permissions import IsAdminUser, IsAuthenticated
-from django.db import transaction
+"""Manage access control policies through the generated model serializer."""
 
+from typing import Any
+
+from django.core.exceptions import ValidationError
+from django.db.models import QuerySet
+from rest_framework.exceptions import ValidationError as ApiValidationError
+from rest_framework.permissions import IsAdminUser, IsAuthenticated
+from rest_framework.serializers import BaseSerializer
+
+from bloomerp.models.access_control.policy import Policy
 from bloomerp.router import router
 from bloomerp.views.api.generic.base import BaseModelApiView
 
 
 class PolicyViewSet(BaseModelApiView):
-    """
-    API endpoint for managing access control policies.
+    """Keep the staff-only policy routes and use the normal model serialization."""
 
-    Supports:
-    - list
-    - retrieve
-    - create (nested row_policy + field_policy)
-    """
-
-    queryset = (
-        Policy.objects
-        .select_related("row_policy", "field_policy")
-        .prefetch_related(
-            "row_policy__rules__permissions",
-        )
-    )
-
-    serializer_class = PolicySerializer
+    model = Policy
     permission_classes = [IsAuthenticated, IsAdminUser]
 
-    def get_queryset(self):
-        """
-        Optionally restrict policies based on the user.
-        For now: return all policies.
-        """
-        return self.queryset
+    def get_queryset(self) -> QuerySet[Policy]:
+        """Return the policy definitions for this staff-only endpoint."""
+        return Policy.objects.select_related("content_type")
 
-    @transaction.atomic
-    def create(self, request, *args, **kwargs):
-        """
-        Create a Policy with nested RowPolicy, RowPolicyRules and FieldPolicy.
-        """
-        serializer = self.get_serializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
+    def perform_create(self, serializer: BaseSerializer) -> None:
+        """Validate and store a new policy with server-managed audit fields."""
+        self._save_definition(serializer)
 
-        policy = serializer.save(
-            created_by=request.user,
-            updated_by=request.user,
+    def perform_update(self, serializer: BaseSerializer) -> None:
+        """Validate the revised document and store its update audit stamp."""
+        self._save_definition(serializer)
+
+    def _save_definition(self, serializer: BaseSerializer) -> None:
+        """Apply shared definition validation before saving through the generated serializer."""
+        instance: Policy | None = serializer.instance
+        data = serializer.validated_data
+        for item in data if isinstance(data, list) else [data]:
+            self._normalize_definition(item, instance)
+        stamps = {"updated_by": self.request.user}
+        if instance is None:
+            stamps["created_by"] = self.request.user
+        serializer.save(**stamps)
+
+    def _normalize_definition(self, data: dict[str, Any], instance: Policy | None) -> None:
+        """Validate one definition and keep assignments and audit fields server-managed."""
+        policy = Policy(
+            pk=instance.pk if instance else None,
+            content_type=data.get("content_type", instance.content_type if instance else None),
+            content=data.get("content", instance.content if instance else {}),
         )
+        policy._state.adding = instance is None
+        try:
+            if policy.content_type_id is None:
+                raise ValidationError({"content_type": "This field is required."})
+            policy.validate_definition(self.request.user)
+        except ValidationError as exc:
+            raise ApiValidationError(exc.message_dict) from exc
 
-        headers = self.get_success_headers(serializer.data)
-        return Response(
-            self.get_serializer(policy).data,
-            status=status.HTTP_201_CREATED,
-            headers=headers,
-        )
+        for field in ("users", "groups", "created_by", "updated_by"):
+            data.pop(field, None)
+        data["content"] = policy.content
 
 
-@router.register(
-    path="",
-    route_type="api_model",
-    models=Policy,
-)
+@router.register(path="", route_type="api_model", models=Policy, override=True)
 class PolicyListApiView(PolicyViewSet):
-    actions = {
-        "get": "list",
-        "post": "create",
-    }
+    """Expose listing and creation of assigned policy definitions."""
+
+    actions = {"get": "list", "post": "create"}
 
 
-@router.register(
-    path="",
-    route_type="api_detail",
-    models=Policy,
-)
+@router.register(path="", route_type="api_detail", models=Policy, override=True)
 class PolicyDetailApiView(PolicyViewSet):
-    actions = {
-        "get": "retrieve",
-        "put": "update",
-        "patch": "partial_update",
-        "delete": "destroy",
-    }
+    """Expose retrieval and modification of an assigned policy definition."""
+
+    actions = {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}

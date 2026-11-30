@@ -14,6 +14,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.core import signing
 from django.db.models import Model, QuerySet
 from django.http import HttpResponse
+from django.urls import reverse
 from django.utils import timezone
 from pydantic import TypeAdapter
 
@@ -22,6 +23,8 @@ from bloomerp.dataviews.registry import DATAVIEW_REGISTRY
 from bloomerp.dataviews.table.config import TableDataView
 from bloomerp.filters.definition import Filter, FilterCondition, Filters
 from bloomerp.actions.builtins.object.call_dataview import call_dataview_action
+from bloomerp.actions.definition import DataviewActionContext
+from bloomerp.actions.shortcuts import dataview_action_factory
 from bloomerp.models.application_field import ApplicationField
 from bloomerp.models.definition import (
     FieldLayout,
@@ -40,6 +43,7 @@ from bloomerp.permissions.definition import (
     RowPolicyRuleContent,
 )
 from bloomerp.permissions.manager import PolicyManager
+from bloomerp.services.action_services import render_action
 from bloomerp.services.preference_services import PreferenceManager
 from bloomerp.templatetags.bloomerp import render_object_action
 from bloomerp.tests.base import (
@@ -251,6 +255,7 @@ class TestDataviewComponent(BloomerpComponentTestCase):
     def prepare_dataview_action(
         self, scenario: RequestScenario, *, target: Literal["main", "modal", "drawer"],
         detail_view_token: DetailViewToken | None = None,
+        from_toolbar: bool = False,
     ) -> None:
         """Render an action and extract its filtered URL and context header."""
         layout = DataviewToken(
@@ -260,20 +265,39 @@ class TestDataviewComponent(BloomerpComponentTestCase):
             dataviews={self.CustomerModel: layout},
             detail_views={self.CustomerModel: detail_view_token} if detail_view_token is not None else {},
         )
-        action = call_dataview_action(
-            "open-customers",
-            self.CustomerModel,
-            "Open customers",
-            target=target,
-            request_token=token,
-            filters=[Filter(connector="AND", conditions=[
-                FilterCondition(field_path="first_name", lookup_id="equals", value="First Name 3"),
-            ])],
-        )
+        filters = [Filter(connector="AND", conditions=[
+            FilterCondition(field_path="first_name", lookup_id="equals", value="First Name 3"),
+        ])]
         request = self.authenticated_context_request(self.admin_user)
-        markup = render_object_action(action, self.CustomerModel.objects.first(), request)
+        if from_toolbar:
+            action = dataview_action_factory(
+                id="open-customers",
+                action_type="dataview",
+                label="Open customers",
+                model=self.CustomerModel,
+                target=target,
+                request_token=lambda _: token,
+                filters=lambda _: filters,
+            )
+            context = DataviewActionContext(
+                request=request,
+                model=Todo,
+                content_type=ContentType.objects.get_for_model(Todo),
+                preference=None,
+                queryset=Todo.objects.all(),
+                selected_ids=["12"],
+            )
+            markup = render_action(action, context, {}, lambda _: "")
+        else:
+            action = call_dataview_action(
+                "open-customers", self.CustomerModel, "Open customers",
+                target=target, request_token=token, filters=filters,
+            )
+            markup = render_object_action(action, self.CustomerModel.objects.first(), request)
         button = BeautifulSoup(markup, "html.parser").select_one("button[hx-get]")
         self.assertIsNotNone(button)
+        if from_toolbar:
+            self.assertNotIn("data-dataview-action", button.attrs)
         if target == "main":
             self.assertEqual(button["hx-target"], "#main-content")
             self.assertEqual(button["hx-push-url"], "true")
@@ -281,6 +305,8 @@ class TestDataviewComponent(BloomerpComponentTestCase):
             self.assertEqual(button[f"bloomerp-open-{target}"], f"bloomerp-general-use-{target}")
             self.assertEqual(button["hx-target"], f"#bloomerp-general-use-{target}-body")
             self.assertEqual(button["hx-push-url"], "false")
+            self.assertEqual(button["hx-animation"], "skeleton")
+        self.assertEqual(urlsplit(button["hx-get"]).path, reverse(self.view_name, kwargs=scenario.view_kwargs))
         scenario.query_params = dict(parse_qsl(urlsplit(button["hx-get"]).query))
         self.assertFalse(REQUEST_TOKEN_QUERY_KEYS.intersection(scenario.query_params))
         scenario.headers = {**(scenario.headers or {}), **json.loads(button["hx-headers"])}
@@ -362,6 +388,18 @@ class TestDataviewComponent(BloomerpComponentTestCase):
             headers={"HX-Request": "true", "HX-Target": "bloomerp-general-use-drawer-body"},
             prepare=partial(self.prepare_dataview_action, target="drawer", detail_view_token=detail_view_token),
             expected=ExpectedResult(response_validators=[action_rows, self.renders_action_context]),
+        ))
+        target_scenarios.append(RequestScenario(
+            name="A toolbar action opens an independently filtered dataview with its own request context",
+            user=self.admin_user,
+            view_kwargs=kwargs,
+            headers={"HX-Request": "true", "HX-Target": "bloomerp-general-use-drawer-body"},
+            prepare=partial(self.prepare_dataview_action, target="drawer", from_toolbar=True),
+            expected=ExpectedResult(response_validators=[
+                action_rows,
+                self.does_not_contain_text("First Name 4"),
+                self.renders_action_context,
+            ]),
         ))
         target_scenarios.append(RequestScenario(
             name="A cached request context uses its own expiry for all of its layouts",

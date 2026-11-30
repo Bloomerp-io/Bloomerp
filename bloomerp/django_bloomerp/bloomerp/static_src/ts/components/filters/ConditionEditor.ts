@@ -24,7 +24,7 @@ export class ConditionEditor {
         const removeLabel = t('Remove condition');
         const removeButton = button('×', remove, 'filter-condition-remove');
         removeButton.setAttribute('aria-label', removeLabel);
-        addTooltip(removeButton, { text: removeLabel, position: 'top' });
+        addTooltip(removeButton, { text: removeLabel, position: 'left' });
         header.append(this.navigation, removeButton);
         this.error.setAttribute('role', 'alert');
         this.element.append(header, this.error);

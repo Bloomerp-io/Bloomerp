@@ -106,12 +106,7 @@ def configure_test_agent(
     from bloomerp.agents.providers.definition import AIProviderDefinition
     from bloomerp.agents.providers.registry import AI_PROVIDER_REGISTRY
     from bloomerp.agents.runtimes.pydantic_ai import PydanticAIProvider
-    from bloomerp.models.access_control import (
-        FieldPolicy,
-        Policy,
-        RowPolicy,
-        RowPolicyRule,
-    )
+    from bloomerp.models.access_control import Policy
     from bloomerp.models.agents import AIAgent
 
     key = "test_" + factory.__name__
@@ -135,19 +130,18 @@ def configure_test_agent(
     permission = Permission.objects.get(
         content_type=content_type, codename="view_aiagent"
     )
-    row_policy = RowPolicy.objects.create(content_type=content_type)
-    rule = RowPolicyRule.objects.create(
-        row_policy=row_policy, rule={"connector": "AND", "conditions": []}
-    )
-    rule.permissions.add(permission)
-    field_policy = FieldPolicy.objects.create(
-        name="AI picker", content_type=content_type, rule={"__all__": ["view_aiagent"]}
-    )
+    row_permissions = []
+    rule = {'connector': 'AND', 'conditions': []}
+    row_permissions.append({**rule, "permissions": [(permission).codename]})
+    field_grants = {'__all__': ['view_aiagent']}
     policy = Policy.objects.create(
-        name="Use AI agent", row_policy=row_policy, field_policy=field_policy
+        name='Use AI agent',
+        content_type=content_type,
+        content={"access_rules": [{"row_permissions": row_permissions, "field_permissions": field_grants}]},
     )
     policy.users.add(user)
-    policy.global_permissions.add(permission)
+    policy.content["global_permissions"] = [(permission).codename]
+    policy.save(update_fields=["content"])
     return model
 
 

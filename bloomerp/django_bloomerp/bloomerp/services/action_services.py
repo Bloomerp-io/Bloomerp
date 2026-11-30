@@ -4,7 +4,7 @@ import json
 import logging
 from collections.abc import Callable, Iterator, Sequence
 from typing import Any, Literal
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import urlencode, urlsplit, urlunsplit
 
 from django.core.exceptions import PermissionDenied
 from django.db.models import Model
@@ -236,24 +236,44 @@ def _button_attrs(
     if not action.label:
         attrs.setdefault("aria-label", action.id.replace("_", " ").replace("-", " "))
 
-    if "href" in attrs:
-        href = attrs["href"]
-        if not isinstance(href, str) or not href:
-            return None
-        attrs.pop("type", None)
-        return attrs
-
-    request_attr = next((key for key in HTMX_REQUEST_ATTRIBUTES if key in attrs), None)
+    request_attr = "href" if "href" in attrs else next(
+        (key for key in HTMX_REQUEST_ATTRIBUTES if key in attrs), None,
+    )
+    registered_handler = request_attr is None
     if request_attr is None:
         if action.execute is None:
             return attrs
         url = execution_url(action.id)
-        request_attr = f"hx-{action.method.lower()}"
+        request_attr = f"hx-{action.get_allowed_methods()[0].lower()}"
         attrs[request_attr] = url
 
     url = attrs[request_attr]
     if not isinstance(url, str) or not url:
+        return None if request_attr == "href" else attrs
+    explicit_params = {}
+    if action.get_query_params is not None:
+        params = action.get_query_params(context)
+        explicit_params = dict(params.lists() if isinstance(params, QueryDict) else params)
+        if registered_handler:
+            for key in (ACTION_DATAVIEW_PREFERENCE_PARAM, ACTION_DATAVIEW_RENDER_PARAM, ACTION_DATAVIEW_SOURCE_PARAM):
+                explicit_params.pop(key, None)
+        if explicit_params:
+            parts = urlsplit(url)
+            query = QueryDict(parts.query, mutable=True)
+            for key in explicit_params:
+                query.pop(key, None)
+            query.update(QueryDict(urlencode(explicit_params, doseq=True)))
+            url = attrs[request_attr] = parts._replace(query=query.urlencode()).geturl()
+    if request_attr == "href":
+        attrs.pop("type", None)
         return attrs
+    if isinstance(action, DataviewActionDefinition):
+        if registered_handler or action.get_query_params is None:
+            attrs["data-dataview-action"] = "true"
+            if explicit_params:
+                attrs["data-dataview-action-query-params"] = json.dumps(list(explicit_params))
+        elif action.requires_selection:
+            attrs["data-dataview-action"] = "selection"
     request = context.request
     default_target = (
         "#data-view-data-section"

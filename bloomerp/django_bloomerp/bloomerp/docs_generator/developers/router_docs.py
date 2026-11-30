@@ -9,7 +9,26 @@ from bloomerp.docs_generator.developers.markdown import (
     table,
     type_label,
 )
+from bloomerp.docs_generator.docstring_examples import (
+    parse_docstring_examples,
+    render_docstring_examples,
+)
 from bloomerp.router import BloomerpRouteRegistry, RouteType
+
+
+def render_route_type_documentation(
+    route_type: RouteType, *, example_level: int = 3
+) -> str:
+    """Render a route type's guidance and tagged examples, with a short-description fallback."""
+    definition = route_type.definition
+    prose, examples = parse_docstring_examples(
+        definition.documentation,
+        source=f"RouteType.{route_type.name}.documentation",
+    )
+    sections = [prose or definition.description]
+    if examples:
+        sections.append(render_docstring_examples(examples, level=example_level))
+    return "\n\n".join(sections)
 
 
 def generate_router_docs() -> dict[Path, str]:
@@ -58,6 +77,12 @@ def generate_router_docs() -> dict[Path, str]:
                     "Description",
                 ),
                 routes,
+            ),
+            "## Route type details",
+            *(
+                f"### {code(route_type.value)}\n\n"
+                + render_route_type_documentation(route_type, example_level=4)
+                for route_type in RouteType
             ),
             "## Registration options",
             table(("Option", "Type", "Default"), options),

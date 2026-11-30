@@ -4,7 +4,7 @@
 <!-- END MANUAL -->
 
 <!-- BEGIN GENERATED: topic-index -->
-A page for a model's collection. The router resolves the model's module.
+Use `model` for a page that works with a model's collection, such as a list, creation form, or import wizard. Select the models through `models`. The router uses each model's registered module and plural name to build the collection URL, then appends your `path`. For example, `path="import/"` can resolve to `/sales/customers/import/`.
 
 ## Browse this section
 

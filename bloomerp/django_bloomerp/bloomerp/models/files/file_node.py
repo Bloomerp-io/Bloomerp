@@ -398,6 +398,7 @@ for file_action in (
     ObjectActionDefinition(
         models=FileNode,
         id="view_file",
+        methods=("GET",),
         label=gettext_noop("View"),
         description="Preview the file in the shared drawer.",
         is_visible=_can_view_file_node,
@@ -414,6 +415,7 @@ for file_action in (
     ObjectActionDefinition(
         models=FileNode,
         id="email",
+        methods=("GET",),
         label=gettext_noop("Email"),
         description="Open the email composer with the file attached.",
         is_visible=_can_view_file_node,
@@ -423,6 +425,7 @@ for file_action in (
     ObjectActionDefinition(
         models=FileNode,
         id="rename_file",
+        methods=("GET",),
         label=gettext_noop("Rename"),
         description="Open the form for changing the file's display name.",
         is_visible=_can_change_file_node,
@@ -432,6 +435,7 @@ for file_action in (
     ObjectActionDefinition(
         models=FileNode,
         id="move_file",
+        methods=("GET",),
         label=gettext_noop("Move"),
         description="Open the form for moving the file to another folder.",
         is_visible=_can_change_file_node,
@@ -441,6 +445,7 @@ for file_action in (
     ObjectActionDefinition(
         models=FileNode,
         id="delete_file",
+        methods=("GET",),
         label=gettext_noop("Delete"),
         description="Open the confirmation for deleting an unused file.",
         is_visible=_can_delete_file_node,
@@ -450,6 +455,7 @@ for file_action in (
     ObjectActionDefinition(
         models=FileNode,
         id="sign_file",
+        methods=("GET",),
         label=gettext_noop("Sign"),
         description="Open the signing wizard for this PDF.",
         is_visible=_can_prepare_sign,

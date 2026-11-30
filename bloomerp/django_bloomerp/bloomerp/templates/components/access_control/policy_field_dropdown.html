@@ -1,0 +1,28 @@
+{% load i18n %}
+{% translate "Add" as add_label %}
+<div data-policy-field-picker="{{ scope }}" role="group" aria-label="{{ picker_label }}">
+    <c-ui.dropdown.body :trigger_text="add_label" :trigger_aria_label="picker_label"
+                        trigger_icon_class="fa-solid fa-plus" trigger_button_class="btn-ghost"
+                        trigger_size="sm" width="w-64" fixed=True>
+        <div class="px-2 pb-1" role="none">
+            <input type="search" class="input input-sm w-full" data-policy-field-search
+                   x-effect="if (open) $nextTick(() => $el.focus({ preventScroll: true }))"
+                   aria-label="{% translate 'Search fields' %}" placeholder="{% translate 'Search fields' %}">
+        </div>
+        <div class="max-h-52 overflow-y-auto" role="none">
+            <div data-policy-field data-field-id="__all__" role="none">
+                <c-ui.dropdown.item :text="wildcard_label" icon="fa-solid fa-layer-group" close_menu=True />
+            </div>
+            {% for field in application_fields %}
+                {% if scope != "row" or field.is_row_policy_allowed %}
+                    <div data-policy-field data-field-id="{{ field.id }}" data-field-name="{{ field.field }}" role="none">
+                        <c-ui.dropdown.item :text="field.title" :icon="field.icon" close_menu=True />
+                    </div>
+                {% endif %}
+            {% endfor %}
+            <div data-policy-field-empty role="status" class="px-4 py-2 text-sm text-gray-600" hidden>
+                {% translate "No matching fields" %}
+            </div>
+        </div>
+    </c-ui.dropdown.body>
+</div>

@@ -17,7 +17,8 @@ from bloomerp.automation.ports import WorkflowNodeOutputPort
 from bloomerp.automation.registry import WORKFLOW_NODE_REGISTRY, WorkflowNodeDefinition
 from bloomerp.models.automation.workflow import Workflow
 from bloomerp.permissions.definition import BloomerpPermission, RowPolicyRuleContent
-from bloomerp.serializers.access_control import PolicySerializer
+from bloomerp.models.access_control.policy import Policy
+from bloomerp.permissions.definition import PolicyContent
 from bloomerp.serializers.workflow import WorkflowSerializer
 from bloomerp.tests.base import (
     BloomerpMcpViewTestCase,
@@ -187,14 +188,12 @@ class AuthoringReferenceMetadataTests(SimpleTestCase):
         """Verify current permission vocabulary, filter structure and nested API names."""
         guide = policy_resource(self.request)
         example = json.loads(guide.split("```json\n", 1)[1].split("```", 1)[0])
-        self.assertEqual(set(example) - set(PolicySerializer.Meta.fields), set())
-        rule = example["row_policy"]["rules"][0]
-        parsed = RowPolicyRuleContent.model_validate(rule["rule"])
-        self.assertEqual(parsed.connector, "AND")
-        self.assertEqual(rule["permissions"], example["global_permissions"])
-        self.assertEqual(
-            example["field_policy"]["rules"]["__all__"], example["global_permissions"]
-        )
+        self.assertEqual(set(example), {"name", "description", "content_type", "content"})
+        document = PolicyContent.model_validate(example["content"])
+        rule = document.access_rules[0]
+        self.assertEqual(rule.row_permissions[0].connector, "AND")
+        self.assertEqual(rule.row_permissions[0].permissions, document.global_permissions)
+        self.assertEqual(rule.field_permissions["__all__"], document.global_permissions)
         metadata = json.loads(guide.rsplit("```json\n", 1)[1].split("```", 1)[0])
         self.assertEqual(
             [item["action"] for item in metadata["model_permissions"]],
@@ -203,7 +202,7 @@ class AuthoringReferenceMetadataTests(SimpleTestCase):
         self.assertEqual(
             metadata["row_rule_schema"], RowPolicyRuleContent.model_json_schema()
         )
-        self.assertIn("PolicySerializer does not accept users or groups", guide)
+        self.assertIn("The policy API does not change user or group assignments", guide)
         self.assertIn("field_path", guide)
         self.assertIn("IsAdminUser", guide)
 
@@ -279,12 +278,13 @@ class TestPolicyResource(BloomerpMcpViewTestCase):
             codename="view_workflow",
             defaults={"name": "View workflow"},
         )
-        example["content_type_id"] = content_type.pk
-        example["global_permissions"] = ["view_workflow"]
-        example["row_policy"]["rules"][0]["permissions"] = ["view_workflow"]
-        example["field_policy"]["rules"] = {"__all__": ["view_workflow"]}
-        serializer = PolicySerializer(data=example)
-        self.assertTrue(serializer.is_valid(), serializer.errors)
+        document = example["content"]
+        document["global_permissions"] = ["view_workflow"]
+        document["access_rules"][0]["row_permissions"][0]["permissions"] = ["view_workflow"]
+        document["access_rules"][0]["field_permissions"] = {"__all__": ["view_workflow"]}
+        policy = Policy(name=example["name"], content_type=content_type, content=document)
+        policy.full_clean()
+        self.assertEqual(policy.get_content().global_permissions, ["view_workflow"])
 
     def get_test_scenarios(self) -> list[McpRequestScenario]:
         """Check that a signed-in user can read the policy guide."""

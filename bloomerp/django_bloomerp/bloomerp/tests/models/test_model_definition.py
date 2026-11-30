@@ -98,11 +98,11 @@ class DefaultObjectActionTests(SimpleTestCase):
     """Cover registered defaults and per-view action layouts."""
 
     def test_defaults_include_registered_actions_and_secondary_group(self) -> None:
-        """Include all registered actions, grouping Create Todo and Contact."""
+        """Include the registered workflow slot with the other secondary actions."""
         actions = get_object_actions(User, surface="detail")
         menu = next(action for action in actions if action.id == "more-actions")
         self.assertIsInstance(menu, ObjectActionGroup)
-        self.assertEqual(menu.actions, ["create-todo", "contact"])
+        self.assertEqual(menu.actions, ["create-todo", "contact", "workflow-actions"])
         self.assertIn("activity", [action.id for action in iter_actions(actions)])
 
     def test_each_view_has_its_own_action_allowlist(self) -> None:

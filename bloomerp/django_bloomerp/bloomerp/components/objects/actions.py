@@ -73,8 +73,9 @@ def actions_execute(
     action = find_executable_action(actions, action_id)
     if not isinstance(action, ObjectActionDefinition) or action.execute is None:
         raise Http404("Action not found")
-    if request.method != action.method:
-        return HttpResponseNotAllowed([action.method])
+    methods = action.get_allowed_methods()
+    if request.method not in methods:
+        return HttpResponseNotAllowed(methods)
 
     context = ObjectActionContext(
         request=request, model=model, content_type=content_type, object=obj, dataview=dataview,

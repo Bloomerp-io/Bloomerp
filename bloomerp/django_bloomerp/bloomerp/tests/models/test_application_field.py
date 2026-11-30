@@ -12,12 +12,10 @@ from django.utils.datastructures import MultiValueDict
 from django.utils.translation import override
 
 from bloomerp.models import FieldLayout, LayoutItem, LayoutRow
-from bloomerp.models.access_control.field_policy import FieldPolicy
 from bloomerp.models.access_control.policy import Policy
-from bloomerp.models.access_control.row_policy import RowPolicy
-from bloomerp.models.access_control.row_policy_rule import RowPolicyRule
 from bloomerp.models.application_field import ApplicationField
 from bloomerp.models.files.file_node import FileNode
+from bloomerp.models.project_management.initiative import Initiative
 from bloomerp.models.forms.form import Form as BloomerpForm
 from bloomerp.models.forms.form_submission import FormSubmission
 from bloomerp.services.sectioned_layout_services import (
@@ -184,11 +182,12 @@ class TestApplicationField(BaseBloomerpTestCaseWithModels):
 
         self.assertIsNone(form_field)
 
-    def test_reverse_relation_application_field_returns_widget(self):
-        content_type = ContentType.objects.get_for_model(FieldPolicy)
+    def test_reverse_relation_application_field_returns_widget(self) -> None:
+        """Build the inline widget for a reverse relation."""
+        content_type = ContentType.objects.get_for_model(self.CustomerModel)
         application_field = ApplicationField.objects.get(
             content_type=content_type,
-            field="policies",
+            field="lines",
         )
 
         widget = application_field.get_widget()
@@ -212,66 +211,71 @@ class TestApplicationField(BaseBloomerpTestCaseWithModels):
         self.assertIsInstance(application_field.get_widget(), ObjectFilesWidget)
         self.assertIsNotNone(application_field.get_form_field())
 
-    def test_one_to_many_widget_renders_inline_table_markup(self):
-        content_type = ContentType.objects.get_for_model(FieldPolicy)
+    def test_one_to_many_widget_renders_inline_table_markup(self) -> None:
+        """Render the disabled inline table with an add-row control and row template."""
+        content_type = ContentType.objects.get_for_model(self.CustomerModel)
         application_field = ApplicationField.objects.get(
             content_type=content_type,
-            field="policies",
+            field="lines",
         )
 
         html = application_field.get_widget().render(
-            name="policies",
+            name="lines",
             value=None,
             attrs={"disabled": "disabled"},
         )
 
         self.assertIn("one-to-many-field-widget", html)
-        self.assertIn("Add Row", html)
+        self.assertIn("Add row", html)
         self.assertIn("disabled", html)
-        self.assertNotIn("fa-gear", html)
+        self.assertIn('data-one-to-many-column="description"', html)
         self.assertIn("data-one-to-many-add-row", html)
-        self.assertIn("policies__ __prefix__ __id".replace(" ", ""), html)
+        self.assertIn("lines__ __prefix__ __id".replace(" ", ""), html)
 
-    def test_one_to_many_widget_uses_layout_config_inline_fields(self):
-        content_type = ContentType.objects.get_for_model(FieldPolicy)
+    def test_one_to_many_widget_uses_layout_config_inline_fields(self) -> None:
+        """Use the configured selection of inline columns."""
+        content_type = ContentType.objects.get_for_model(self.CustomerModel)
         application_field = ApplicationField.objects.get(
             content_type=content_type,
-            field="policies",
+            field="lines",
         )
 
-        widget = application_field.get_widget(layout_config={"inline_fields": ["name"]})
+        widget = application_field.get_widget(layout_config={"inline_fields": ["description"]})
 
-        self.assertEqual(widget.fields, ["name"])
+        self.assertEqual(widget.fields, ["description"])
 
-    def test_one_to_many_widget_excludes_parent_foreign_key_column(self):
-        content_type = ContentType.objects.get_for_model(FieldPolicy)
+    def test_one_to_many_widget_excludes_parent_foreign_key_column(self) -> None:
+        """Leave the parent foreign key out of the inline editor."""
+        content_type = ContentType.objects.get_for_model(self.CustomerModel)
         application_field = ApplicationField.objects.get(
             content_type=content_type,
-            field="policies",
+            field="lines",
         )
 
         widget = application_field.get_widget(
-            layout_config={"inline_fields": ["name", "field_policy"]}
+            layout_config={"inline_fields": ["description", "customer"]}
         )
 
-        self.assertEqual([column.field for column in widget._get_columns()], ["name"])
+        self.assertEqual([column.field for column in widget._get_columns()], ["description"])
 
-    def test_reverse_relation_application_field_returns_registered_form_field(self):
-        content_type = ContentType.objects.get_for_model(FieldPolicy)
+    def test_reverse_relation_application_field_returns_registered_form_field(self) -> None:
+        """Build the registered form field for a reverse relation."""
+        content_type = ContentType.objects.get_for_model(self.CustomerModel)
         application_field = ApplicationField.objects.get(
             content_type=content_type,
-            field="policies",
+            field="lines",
         )
 
         form_field = application_field.get_form_field()
 
         self.assertIsInstance(form_field, OneToManyField)
 
-    def test_property_backed_application_field_returns_widget(self):
-        content_type = ContentType.objects.get_for_model(RowPolicyRule)
+    def test_property_backed_application_field_returns_widget(self) -> None:
+        """Render a widget for a read-only model property."""
+        content_type = ContentType.objects.get_for_model(Policy)
         application_field = ApplicationField.objects.get(
             content_type=content_type,
-            field="content_type",
+            field="number_of_users",
         )
 
         widget = application_field.get_widget()
@@ -548,62 +552,35 @@ class TestApplicationField(BaseBloomerpTestCaseWithModels):
             models.JSONField().db_type(connection),
         )
 
-    def test_property_backed_application_field_returns_no_form_field(self):
-        content_type = ContentType.objects.get_for_model(RowPolicyRule)
+    def test_property_backed_application_field_returns_no_form_field(self) -> None:
+        """Check that a computed property has no direct model form field."""
+        content_type = ContentType.objects.get_for_model(Policy)
         application_field = ApplicationField.objects.get(
             content_type=content_type,
-            field="content_type",
+            field="number_of_users",
         )
 
         form_field = application_field.get_form_field()
 
         self.assertIsNone(form_field)
 
-    def test_model_form_factory_declares_property_as_read_only_form_field(self):
-        content_type = ContentType.objects.get_for_model(RowPolicyRule)
-        application_field = ApplicationField.objects.get(
-            content_type=content_type,
-            field="content_type",
-        )
-        target_content_type = ContentType.objects.get_for_model(Policy)
-        row_policy = RowPolicy.objects.create(
-            content_type=target_content_type,
-            name="Property form field",
-        )
-        row_policy_rule = RowPolicyRule.objects.create(
-            row_policy=row_policy,
-            rule={
-                "connector": "OR",
-                "conditions": [
-                    {
-                        "application_field_id": str(
-                            ApplicationField.objects.get(
-                                content_type=target_content_type,
-                                field="name",
-                            ).pk
-                        ),
-                        "operator": lookups.EQUALS.id,
-                        "value": "Policy",
-                    }
-                ],
-            },
-        )
+    def test_model_form_factory_declares_property_as_read_only_form_field(self) -> None:
+        """Expose the number of assigned users as a read-only property on forms."""
+        content_type = ContentType.objects.get_for_model(Policy)
+        policy = Policy.objects.create(content_type=content_type, name="Property form field")
+        form_class = bloomerp_modelform_factory(Policy, fields=["number_of_users"])
 
-        form_class = bloomerp_modelform_factory(
-            RowPolicyRule,
-            fields=[application_field.field],
-        )
-        form = form_class(instance=row_policy_rule)
+        form = form_class(instance=policy)
 
-        self.assertIn("content_type", form.fields)
-        self.assertTrue(form.fields["content_type"].disabled)
-        self.assertEqual(form.initial["content_type"], row_policy_rule.content_type)
+        self.assertTrue(form.fields["number_of_users"].disabled)
+        self.assertEqual(form.initial["number_of_users"], 0)
 
-    def test_create_form_fields_include_properties_but_exclude_managed_fields(self):
-        content_type = ContentType.objects.get_for_model(RowPolicyRule)
+    def test_create_form_fields_include_properties_but_exclude_managed_fields(self) -> None:
+        """Keep computed properties in the layout while excluding auto-managed values."""
+        content_type = ContentType.objects.get_for_model(Policy)
         property_field = ApplicationField.objects.get(
             content_type=content_type,
-            field="content_type",
+            field="number_of_users",
         )
         managed_field = ApplicationField.objects.get(
             content_type=content_type,
@@ -611,7 +588,7 @@ class TestApplicationField(BaseBloomerpTestCaseWithModels):
         )
 
         fields = get_model_form_application_fields(
-            RowPolicyRule,
+            Policy,
             [property_field, managed_field],
             exclude_auto_managed=True,
         )
@@ -702,32 +679,14 @@ class TestApplicationField(BaseBloomerpTestCaseWithModels):
             )
             self.assertIn(application_field.pk, available_ids, field_name)
 
-    def test_row_policy_rule_detail_view_renders_property_backed_field(self):
-        target_content_type = ContentType.objects.get_for_model(Policy)
-        target_field = ApplicationField.objects.get(
-            content_type=target_content_type,
-            field="name",
-        )
-        row_policy = RowPolicy.objects.create(
-            content_type=target_content_type,
+    def test_policy_detail_view_renders_property_backed_field(self) -> None:
+        """Render a policy detail page that includes its number of assigned users."""
+        policy = Policy.objects.create(
+            content_type=ContentType.objects.get_for_model(Policy),
             name="Policy visibility",
         )
-        row_policy_rule = RowPolicyRule.objects.create(
-            row_policy=row_policy,
-            rule={
-                "connector": "OR",
-                "conditions": [
-                    {
-                        "application_field_id": str(target_field.pk),
-                        "operator": lookups.EQUALS.id,
-                        "value": "Policy",
-                    }
-                ],
-            },
-        )
-
         self.client.force_login(self.admin_user)
-        response = self.client.get(f"/misc/access-control-row-policy-rules/{row_policy_rule.pk}/")
+        response = self.client.get(policy.get_absolute_url())
 
         self.assertEqual(response.status_code, 200)
 
@@ -1549,55 +1508,27 @@ class TestApplicationField(BaseBloomerpTestCaseWithModels):
 
         self.assertEqual(initial_data, {"first_name": "Visible"})
 
-    def test_one_to_many_save_service_raises_validation_error_for_missing_required_fields(self):
-        row_policy = RowPolicy.objects.create(
-            content_type=ContentType.objects.get_for_model(Policy),
-            name="Required row policy",
-        )
-        field_policy = FieldPolicy.objects.create(
-            content_type=ContentType.objects.get_for_model(Policy),
-            name="Required field policy",
-            rule={},
-        )
-        relation_field = ApplicationField.objects.get(
-            content_type=ContentType.objects.get_for_model(FieldPolicy),
-            field="policies",
-        )
-        layout = FieldLayout(
-            rows=[
-                LayoutRow(
-                    title="Inline rows",
-                    columns=1,
-                    items=[
-                        LayoutItem(
-                            id=str(relation_field.pk),
-                            colspan=1,
-                            config={"inline_fields": ["description", "name", "row_policy"]},
-                        )
-                    ],
-                )
-            ]
-        )
+    def test_one_to_many_save_service_raises_validation_error_for_missing_required_fields(self) -> None:
+        """Reject a populated inline row with its required name missing."""
+        parent = Initiative.objects.create(name="Parent initiative")
+        relation = ApplicationField.get_by_field(Initiative, "sub_initiatives")
+        layout = FieldLayout(rows=[LayoutRow(title="Inline rows", columns=1, items=[
+            LayoutItem(id=str(relation.pk), colspan=1, config={"inline_fields": ["description", "name"]}),
+        ])])
 
         with self.assertRaises(ValidationError) as exc_info:
             _save_inline_form(
-                parent_object=field_policy,
+                parent_object=parent,
                 layout=layout,
                 submitted_data={
-                    "policies__0__id": "",
-                    "policies__0__description": "Missing required fields",
-                    "policies__0__name": "",
-                    "policies__0__row_policy": "",
+                    "sub_initiatives__0__id": "",
+                    "sub_initiatives__0__description": "Missing required fields",
+                    "sub_initiatives__0__name": "",
                 },
                 user=self.admin_user,
             )
 
-        self.assertTrue(
-            any("name" in message.lower() for message in exc_info.exception.messages)
-        )
-        self.assertTrue(
-            any("row_policy" in message.lower() or "row policy" in message.lower() for message in exc_info.exception.messages)
-        )
+        self.assertTrue(any("name" in message.lower() for message in exc_info.exception.messages))
 
     def test_attachment_fields_are_not_offered_as_new_dataview_columns(self) -> None:
         """Hide header-managed field choices while retaining an existing label column."""

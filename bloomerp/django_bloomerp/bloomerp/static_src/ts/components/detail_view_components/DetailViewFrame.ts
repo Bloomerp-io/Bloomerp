@@ -1,3 +1,5 @@
+import htmx from "htmx.org";
+
 import BaseComponent, { getComponent } from "../BaseComponent";
 import { getCsrfToken } from "../../utils/cookies";
 import { getDetailPageKey } from "../../utils/itemNavigation";
@@ -31,6 +33,7 @@ export default class DetailViewFrame extends BaseComponent {
         this.element.addEventListener("click", this.sidebarClickHandler);
         this.element.addEventListener("htmx:beforeCleanupElement", this.onCleanup);
         document.addEventListener("keydown", this.onDetailKeyDown);
+        document.body.addEventListener("bloomerp:dataview-record-refresh", this.onRecordRefresh);
 
         this.resizeHandler = () => this.fitToMainBottom();
         window.addEventListener("resize", this.resizeHandler);
@@ -48,6 +51,7 @@ export default class DetailViewFrame extends BaseComponent {
         this.element?.removeEventListener("click", this.sidebarClickHandler);
         this.element?.removeEventListener("htmx:beforeCleanupElement", this.onCleanup);
         document.removeEventListener("keydown", this.onDetailKeyDown);
+        document.body.removeEventListener("bloomerp:dataview-record-refresh", this.onRecordRefresh);
 
         if (this.resizeHandler) {
             window.removeEventListener("resize", this.resizeHandler);
@@ -63,6 +67,26 @@ export default class DetailViewFrame extends BaseComponent {
     /** Release document listeners when HTMX removes this detail frame. */
     private readonly onCleanup = (event: Event): void => {
         if (event.target === this.element) this.destroy();
+    };
+
+    /** Reload the current tab when an overlay saves this detail record. */
+    private readonly onRecordRefresh = (event: Event): void => {
+        const detail = (event as CustomEvent<{
+            detailOnly?: boolean;
+            contentTypeId?: number | string;
+            objectId?: number | string;
+        }>).detail;
+        if (!detail?.detailOnly || !this.element?.isConnected) return;
+        const strip = this.element.querySelector<HTMLElement>("[data-tab-strip]");
+        if (!strip || strip.dataset.contentTypeId !== String(detail.contentTypeId)
+            || strip.dataset.objectPk !== String(detail.objectId)) return;
+        const tabs = getComponent(strip);
+        const target = this.element.querySelector<HTMLElement>("[data-detail-view-content]");
+        if (tabs instanceof DetailTabs && tabs.activeTabUrl && target) {
+            void htmx.ajax("get", tabs.activeTabUrl, {
+                source: strip, target, swap: "innerHTML", push: "false",
+            });
+        }
     };
 
     /** Move between tabs and fields after any focused editor has handled the event. */

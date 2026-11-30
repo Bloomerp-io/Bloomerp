@@ -60,25 +60,12 @@ def sync_default_policies(
                     policy.default_policy_hash = digest
                     policy.system_created = True
                 elif existing.default_policy_hash != digest:
-                    replacement = PolicyManager.create_policy(
-                        model, declaration.access_rule,
-                        global_permissions=declaration.global_permissions,
-                    )
-                    old_row_policy = existing.row_policy
-                    old_field_policy = existing.field_policy
-                    permission_ids = list(
-                        replacement.global_permissions.values_list("pk", flat=True)
-                    )
-                    existing.row_policy = replacement.row_policy
-                    existing.field_policy = replacement.field_policy
-                    existing.save(update_fields=["row_policy", "field_policy"])
-                    existing.global_permissions.set(permission_ids)
-                    replacement.delete()
-                    if not old_row_policy.policies.exists():
-                        old_row_policy.delete()
-                    if not old_field_policy.policies.exists():
-                        old_field_policy.delete()
                     policy = existing
+                    policy.content = PolicyManager.build_content(
+                        existing.content_type,
+                        [declaration.access_rule],
+                        declaration.global_permissions,
+                    ).model_dump(mode="json")
                     policy.default_policy_hash = digest
                 else:
                     policy = existing

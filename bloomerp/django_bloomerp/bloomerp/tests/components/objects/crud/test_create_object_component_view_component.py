@@ -20,7 +20,8 @@ from bloomerp.actions.builtins.object.create_object import create_object_action
 from bloomerp.models.application_field import ApplicationField
 from bloomerp.models.communication.calendar import CalendarEvent
 from bloomerp.models.communication.inbox.inbox import Inbox
-from bloomerp.actions.definition import ObjectActionContext
+from bloomerp.actions.definition import DataviewActionContext, ObjectActionContext
+from bloomerp.actions.shortcuts import create_object_action_factory
 from bloomerp.models.definition import (
     FieldLayout,
     LayoutItem,
@@ -30,6 +31,7 @@ from bloomerp.models.project_management.initiative import Initiative
 from bloomerp.models.users.user_object_layout_preference import (
     UserObjectLayoutPreference,
 )
+from bloomerp.services.action_services import render_action
 from bloomerp.services.preference_services import PreferenceManager
 from bloomerp.templatetags.bloomerp import render_object_action
 from bloomerp.tests.base import (
@@ -123,6 +125,17 @@ class TestCreateObjectComponentViewComponent(BloomerpComponentTestCase):
                 view_kwargs=kwargs,
                 headers={"HX-Request": "true", "HX-Target": "bloomerp-general-use-drawer-body"},
                 prepare=partial(self.prepare_prefilled_create_action, target="drawer"),
+                expected=ExpectedResult(response_validators=[
+                    self.related_create_initial,
+                    self.contains_text('hx-target="#bloomerp-general-use-drawer-body"'),
+                ]),
+            ),
+            RequestScenario(
+                name="Toolbar create action prefills the drawer form from its context",
+                user=self.admin_user,
+                view_kwargs=kwargs,
+                headers={"HX-Request": "true", "HX-Target": "bloomerp-general-use-drawer-body"},
+                prepare=partial(self.prepare_prefilled_create_action, target="drawer", from_toolbar=True),
                 expected=ExpectedResult(response_validators=[
                     self.related_create_initial,
                     self.contains_text('hx-target="#bloomerp-general-use-drawer-body"'),
@@ -318,26 +331,57 @@ class TestCreateObjectComponentViewComponent(BloomerpComponentTestCase):
 
     def prepare_prefilled_create_action(
         self, scenario: RequestScenario, *, target: Literal["main", "modal", "drawer"] = "modal",
+        from_toolbar: bool = False,
     ) -> None:
-        """Get the create request from a rendered action on an existing initiative."""
+        """Build the create request from a rendered record or toolbar action."""
         source = Initiative.objects.create(name="R&D + Ops")
-        action = create_object_action(
-            Initiative._meta.label,
-            target=target,
-            initial=lambda context: {
-                "name": context.object.name,
-                "parent": context.object.pk,
-                "todos__0__title": "First + second",
-                "description": None,
-            },
-            request_token=self.initiative_create_token,
-        )
-        request_factory = RequestFactory()
         request = self.authenticated_context_request(self.admin_user)
-        markup = render_object_action(action, source, request)
+        denied_request = RequestFactory().get("/")
+        denied_request.user = self.normal_user
+        if from_toolbar:
+            action = create_object_action_factory(
+                id="create-related-initiative",
+                action_type="dataview",
+                model=Initiative,
+                target=target,
+                initial=lambda context: {
+                    "name": source.name,
+                    "parent": context.component_args["default_parent"],
+                    "todos__0__title": "First + second",
+                    "description": None,
+                },
+                request_token=self.initiative_create_token,
+            )
+            context_args = {
+                "model": Initiative,
+                "content_type": ContentType.objects.get_for_model(Initiative),
+                "queryset": Initiative.objects.filter(pk=source.pk),
+                "preference": None,
+                "component_args": {"default_parent": str(source.pk)},
+            }
+            markup = render_action(action, DataviewActionContext(request=request, **context_args), {}, lambda _: "")
+            self.assertEqual(render_action(
+                action, DataviewActionContext(request=denied_request, **context_args), {}, lambda _: "",
+            ), "")
+        else:
+            action = create_object_action(
+                Initiative._meta.label,
+                target=target,
+                initial=lambda context: {
+                    "name": context.object.name,
+                    "parent": context.object.pk,
+                    "todos__0__title": "First + second",
+                    "description": None,
+                },
+                request_token=self.initiative_create_token,
+            )
+            markup = render_object_action(action, source, request)
+            self.assertEqual(render_object_action(action, source, denied_request), "")
         button = BeautifulSoup(markup, "html.parser").select_one("button[hx-get]")
         self.assertIsNotNone(button)
         self.assertEqual(button[f"bloomerp-open-{target}"], f"bloomerp-general-use-{target}")
+        self.assertEqual(button["hx-animation"], "skeleton")
+        self.assertNotIn("data-dataview-action", button.attrs)
         url = urlsplit(button["hx-get"])
         self.assertEqual(url.path, reverse(self.view_name, kwargs=scenario.view_kwargs))
         scenario.query_params = dict(parse_qsl(url.query, keep_blank_values=True))
@@ -345,11 +389,7 @@ class TestCreateObjectComponentViewComponent(BloomerpComponentTestCase):
         self.assertFalse(REQUEST_TOKEN_QUERY_KEYS.intersection(scenario.query_params))
         scenario.headers = {**(scenario.headers or {}), **json.loads(button["hx-headers"])}
 
-        denied_request = request_factory.get("/")
-        denied_request.user = self.normal_user
-        self.assertEqual(render_object_action(action, source, denied_request), "")
-
-    def initiative_create_token(self, context: ObjectActionContext) -> RequestToken:
+    def initiative_create_token(self, _context: ObjectActionContext | DataviewActionContext) -> RequestToken:
         """Issue context with a compact create layout for the current viewer."""
         layout = DetailViewToken(
             field_layout=FieldLayout(rows=[LayoutRow(columns=1, title="Quick initiative", items=[

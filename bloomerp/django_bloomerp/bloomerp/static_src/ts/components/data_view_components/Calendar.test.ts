@@ -550,6 +550,8 @@ function toolbarSelection(): void {
             <div bloomerp-component="dataview-action-list">
                 <div data-data-view-button="reconcile" data-dataview-action="true"><button id="reconcile">Reconcile</button></div>
                 <div data-data-view-button="export"><button id="export">Export</button></div>
+                <button id="custom" data-dataview-action="true" data-dataview-action-query-params='["filter"]'>Custom</button>
+                <button id="selection" data-dataview-action="selection">Selection</button>
                 <button type="button" data-dataview-create-button>Add</button>
                 <div data-base-url="/nested/" data-content-type-id="2">
                     <div data-data-view-button="nested" data-dataview-action="true"><button id="nested">Nested</button></div>
@@ -566,7 +568,7 @@ function toolbarSelection(): void {
             const button = f.w.document.getElementById(id)!;
             const detail = {
                 elt: button,
-                path: '/action/?filter=old-filter',
+                path: id === 'custom' ? '/action/?filter=explicit' : '/action/?filter=old-filter',
                 headers: { 'X-Bloomerp-Context': 'action-context' },
                 parameters: {} as Record<string, unknown>,
             };
@@ -576,6 +578,7 @@ function toolbarSelection(): void {
         assert.equal(JSON.stringify(parameters('reconcile').selected_ids), '["first"]');
         assert.equal(parameters('nested').selected_ids, undefined);
         assert.equal(parameters('export').selected_ids, undefined);
+        assert.equal(JSON.stringify(parameters('selection').selected_ids), '["first"]');
         const dataSection = f.w.document.getElementById('data-view-data-section')!;
         dataSection.dispatchEvent(new f.w.CustomEvent('htmx:afterSwap', {
             bubbles: true,
@@ -590,6 +593,10 @@ function toolbarSelection(): void {
         assert.equal(updated.searchParams.has('_permission_token'), false);
         assert.equal(updated.searchParams.has('_dataview_detail_view_token'), false);
         assert.equal(parameters('reconcile').context, 'action-context');
+        const custom = new URL(parameters('custom').path as string, f.w.location.origin);
+        assert.equal(custom.searchParams.get('filter'), 'explicit');
+        assert.equal(custom.searchParams.get('q'), 'search');
+        assert.equal(parameters('selection').path, '/action/?filter=old-filter');
         dataSection.dispatchEvent(new f.w.CustomEvent('htmx:afterSwap', {
             bubbles: true, detail: { target: dataSection, xhr: { responseURL: 'https://app.example/dataview/' } },
         }));

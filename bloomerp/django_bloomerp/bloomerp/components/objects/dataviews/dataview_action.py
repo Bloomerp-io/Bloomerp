@@ -26,9 +26,6 @@ def configured_dataview_action(
     action_id: str,
 ) -> HttpResponse | StreamingHttpResponse:
     """Execute a configured Dataview action against its permission-filtered context."""
-    if request.method not in {"GET", "POST"}:
-        return HttpResponseNotAllowed(["GET", "POST"])
-
     state = build_execution_dataview_state(request, content_type_id)
     if isinstance(state, HttpResponse):
         return state
@@ -38,8 +35,9 @@ def configured_dataview_action(
     )
     if not isinstance(action, DataviewActionDefinition) or action.execute is None:
         return HttpResponse("Action not found", status=404)
-    if request.method != action.method:
-        return HttpResponseNotAllowed([action.method])
+    methods = action.get_allowed_methods()
+    if request.method not in methods:
+        return HttpResponseNotAllowed(methods)
 
     context = build_dataview_action_context(request, state)
     if not action_is_visible(action, context):

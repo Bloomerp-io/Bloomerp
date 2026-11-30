@@ -40,6 +40,7 @@ def todo_modal_attrs(_context: ObjectActionContext) -> dict[str, str | bool]:
 
 CREATE_TODO_ACTION = ObjectActionDefinition(
     id="create-todo",
+    methods=("GET",),
     label=gettext_noop("Create Todo"),
     description="Open a Todo form with the current record as its linked object.",
     icon="fa fa-list-check",

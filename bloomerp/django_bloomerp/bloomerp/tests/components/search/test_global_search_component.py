@@ -6,14 +6,7 @@ from django.contrib.auth.models import Permission
 from django.http import HttpRequest, HttpResponse
 from django.urls import reverse
 
-from bloomerp.models import (
-    ApplicationField,
-    ContentType,
-    FieldPolicy,
-    Policy,
-    RowPolicy,
-    RowPolicyRule,
-)
+from bloomerp.models import ApplicationField, ContentType, Policy
 from bloomerp.models.audit.activity_log import ActivityLog, ActivityLogAction
 from bloomerp.modules.definition import ModuleConfig
 from bloomerp.router import BloomerpRoute, RouteType, ViewType
@@ -465,33 +458,23 @@ class TestGlobalSearchComponent(BloomerpComponentTestCase):
             field="first_name"
         )
         permissions = Permission.objects.filter(content_type=content_type)
-        field_policy = FieldPolicy.objects.create(
-            content_type=content_type,
-            name="field policy",
-            rule={str(application_field.id): [permissions.first().codename]},
-        )
-        row_policy = RowPolicy.objects.create(
-            content_type=content_type,
-            name="row policy",
-        )
-        row_policy_rule = RowPolicyRule.objects.create(
-            row_policy=row_policy,
-            rule={
-                "connector": "OR",
-                "conditions": [
-                    {
-                        "application_field_id": application_field.id,
-                        "value": "Grenit",
-                        "operator": "equals",
-                    }
-                ],
-            },
-        )
-        row_policy_rule.permissions.set(permissions)
+        field_grants = {str(application_field.id): [permissions.first().codename]}
+        row_permissions = []
+        row_policy_rule = {
+            "connector": "OR",
+            "conditions": [
+                {
+                    "application_field_id": application_field.id,
+                    "value": "Grenit",
+                    "operator": "equals",
+                }
+            ],
+        }
+        row_permissions.append({**row_policy_rule, "permissions": [*[grant.codename for grant in permissions]]})
         policy = Policy.objects.create(
-            name="Test Policy",
-            row_policy=row_policy,
-            field_policy=field_policy,
+            name='Test Policy',
+            content_type=content_type,
+            content={"access_rules": [{"row_permissions": row_permissions, "field_permissions": field_grants}]},
         )
         policy.assign_user(self.normal_user)
 

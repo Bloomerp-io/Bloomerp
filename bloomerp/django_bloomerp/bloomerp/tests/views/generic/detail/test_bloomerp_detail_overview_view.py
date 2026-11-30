@@ -14,16 +14,7 @@ from django.utils import timezone
 
 from bloomerp.filters.definition import FilterCondition
 from bloomerp.lookups import builtins as lookups
-from bloomerp.models import (
-    ApplicationField,
-    FieldLayout,
-    FieldPolicy,
-    LayoutItem,
-    LayoutRow,
-    Policy,
-    RowPolicy,
-    RowPolicyRule,
-)
+from bloomerp.models import ApplicationField, FieldLayout, LayoutItem, LayoutRow, Policy
 from bloomerp.actions import OBJECT_ACTION_REGISTRY
 from bloomerp.actions.definition import ObjectActionContext, ObjectActionGroup
 from bloomerp.models.audit.activity_log import (
@@ -689,19 +680,24 @@ class TestBloomerpDetailOverviewView(BloomerpDetailViewTestCase):
         rules = {str(self.fields_by_name[name].pk): [view_code] for name in view_fields}
         for name in change_fields:
             rules.setdefault(str(self.fields_by_name[name].pk), []).append(change_code)
-        field_policy = FieldPolicy.objects.create(content_type=self.content_type, name="Overview field policy", rule=rules)
-        row_policy = RowPolicy.objects.create(content_type=self.content_type, name="Overview row policy")
+        field_grants = rules
+        row_permissions = []
         condition = {"application_field_id": str(self.fields_by_name[condition_field].pk), "operator": lookups.EQUALS.id, "value": condition_value}
         for code in (view_code, change_code):
-            row_rule = RowPolicyRule.objects.create(row_policy=row_policy, rule=self._group(condition))
-            row_rule.add_permission(code)
-        policy = Policy.objects.create(name="Overview policy", row_policy=row_policy, field_policy=field_policy)
+            row_rule = self._group(condition)
+            row_permissions.append({**row_rule, "permissions": [code]})
+        policy = Policy.objects.create(
+            name='Overview policy',
+            content_type=self.content_type,
+            content={"access_rules": [{"row_permissions": row_permissions, "field_permissions": field_grants}]},
+        )
         policy.assign_user(self.normal_user)
         for enabled, code in ((global_view, view_code), (global_change, change_code)):
             if enabled:
                 permission = Permission.objects.get(content_type=self.content_type, codename=code)
                 self.normal_user.user_permissions.add(permission)
-                policy.global_permissions.add(permission)
+                policy.content["global_permissions"] = [(permission).codename]
+                policy.save(update_fields=["content"])
 
     def grant_without_global_view(self, _scenario):
         self.grant_policy(view_fields=["first_name", "last_name", "age"], global_view=False, global_change=False)

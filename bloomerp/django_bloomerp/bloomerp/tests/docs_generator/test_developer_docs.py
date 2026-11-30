@@ -385,10 +385,12 @@ class GenerateDeveloperDocsTests(SimpleTestCase):
     def test_view_index_prefers_route_documentation(self) -> None:
         """Explain a route type from its authored docs and fall back to its description."""
         route_type = RouteType.MODEL
-        self.assertEqual(
-            generate_views_docs_index_text(route_type),
-            route_type.definition.description,
-        )
+        summary_only = route_type.definition.model_copy(update={"documentation": ""})
+        with patch.object(route_type, "_definition", summary_only):
+            self.assertEqual(
+                generate_views_docs_index_text(route_type),
+                summary_only.description,
+            )
         documentation = "Start here to build a model collection view."
         definition = route_type.definition.model_copy(
             update={"documentation": documentation}
@@ -466,6 +468,13 @@ class GenerateDeveloperDocsTests(SimpleTestCase):
                 router,
             )
             self.assertIn("| `url_name` |", router)
+            for route_type in RouteType:
+                with self.subTest(route_type=route_type):
+                    self.assertTrue(route_type.definition.documentation.strip())
+                    self.assertIn(
+                        f"### `{route_type.value}`\n\n{generate_views_docs_index_text(route_type)}",
+                        router,
+                    )
             models_index = (root / "models/builtins/index.md").read_text(
                 encoding="utf-8"
             )
@@ -478,7 +487,7 @@ class GenerateDeveloperDocsTests(SimpleTestCase):
             )
             model_views = views / "model-views"
             views_index = (model_views / "index.md").read_text(encoding="utf-8")
-            self.assertIn(RouteType.MODEL.definition.description, views_index)
+            self.assertIn(generate_views_docs_index_text(RouteType.MODEL), views_index)
             self.assertIn("[Built-in views](builtins.md)", views_index)
             model_catalog = (model_views / "builtins.md").read_text(encoding="utf-8")
             self.assertEqual(model_catalog.count("## BloomerpListView\n"), 1)
@@ -493,7 +502,7 @@ class GenerateDeveloperDocsTests(SimpleTestCase):
                 RouteType.API_DETAIL,
             ):
                 with self.subTest(route_type=route_type):
-                    self.assertIn(route_type.definition.description, api_index)
+                    self.assertIn(generate_views_docs_index_text(route_type), api_index)
                     self.assertIn(f"| `{route_type.value}` |", api_catalog)
 
             stdout = StringIO()

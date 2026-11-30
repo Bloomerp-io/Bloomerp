@@ -1,9 +1,10 @@
 import json
 
 from django import forms
+from django.http import HttpResponse
 from django.shortcuts import redirect
 from django.views.generic.edit import FormView
-from django_htmx.http import HttpResponseClientRedirect
+from django_htmx.http import HttpResponseLocation
 
 from bloomerp.models.workspaces.workspace import Workspace
 from bloomerp.modules.definition import MODULE_REGISTRY
@@ -89,9 +90,9 @@ class CreateWorkspaceView(BaseBloomerpView, FormView):
         kwargs["fixed_module_id"] = self.get_fixed_module_id()
         return kwargs
 
-    def form_valid(self, form):
+    def form_valid(self, form: CreateWorkspaceForm) -> HttpResponse:
+        """Create the workspace and open it in the main content area."""
         module_id = form.cleaned_data.get("module_id") or None
-        generate_default = form.cleaned_data.get("generate_default", False)
 
         workspace = Workspace.objects.create(
             user=self.request.user,
@@ -101,9 +102,10 @@ class CreateWorkspaceView(BaseBloomerpView, FormView):
             layout={"rows": [{"title": None, "columns": 4, "items": []}]},
         )
 
+        workspace_url = workspace.get_absolute_url()
         if self.request.htmx:
-            return HttpResponseClientRedirect(workspace.get_absolute_url())
-        return redirect(workspace.get_absolute_url())
+            return HttpResponseLocation(workspace_url, target=f"#{self.htmx_main_target}")
+        return redirect(workspace_url)
 
     def get_htmx_include_addendum(self):
         if self.request.htmx and self.request.htmx.target != "main-content":

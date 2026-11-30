@@ -1,3 +1,4 @@
+import PolicyContentEditor from './components/PolicyContentEditor'
 import PagesWorkspace from './components/pages/PagesWorkspace';
 import Tutorial from './components/Tutorial';
 import PageEditor from './components/pages/PageEditor';
@@ -48,7 +49,7 @@ import { KanbanBoard } from './components/data_view_components/KanbanBoard';
 import { KanbanCard } from './components/data_view_components/KanbanBoard';
 import { CardView } from './components/data_view_components/CardView';
 import { CardViewCard } from './components/data_view_components/CardView';
-import { PermissionsTable } from './components/PermissionsTable';
+import PolicyEditorWidget from './components/widgets/PolicyEditorWidget';
 import UnifiedFilterContainer from './components/filters/FilterContainer';
 import RenderedFilter from './components/filters/RenderedFilter';
 import PermissionCheckboxes from './components/inputs/PermissionCheckboxes';
@@ -172,7 +173,8 @@ registerComponent('gant-chart-item', GantChartItem);
 registerComponent('gant-chart-sidebar-item', GantChartSidebarItem);
 
 // Permissions table
-registerComponent('permissions-table', PermissionsTable)
+registerComponent('policy-content-editor', PolicyContentEditor)
+registerComponent('policy-editor-widget', PolicyEditorWidget)
 
 // Filter container
 registerComponent('unified-filter-container', UnifiedFilterContainer)

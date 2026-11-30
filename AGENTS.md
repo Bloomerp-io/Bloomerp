@@ -1,9 +1,11 @@
 # Coding preferences
 
-All functions and methods you create or modify must have explicit parameter and
-return type annotations (except implicit self/cls) and a descriptive docstring
-explaining their purpose. Apply this to drafts and examples too. Prefer named,
-typed, documented functions over nontrivial lambdas.
+Prefer inline lambdas for simple callbacks, such as visibility checks and small
+form factories. Prefer named functions for nontrivial logic.
+
+All named functions and methods you create or modify must have explicit
+parameter and return type annotations (except implicit self/cls) and a
+descriptive docstring explaining their purpose. Apply this to drafts and examples too.
 
 ## File structure
 

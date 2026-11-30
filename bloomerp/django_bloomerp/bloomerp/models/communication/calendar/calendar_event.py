@@ -263,6 +263,11 @@ def calendar_booking_links_token(context: DataviewActionContext) -> RequestToken
     )
 
 
+def calendar_booking_links_query_params(context: DataviewActionContext) -> dict[str, str]:
+    """Open the independent Booking Links dataview without the calendar's query parameters."""
+    return {}
+
+
 def calendar_booking_links_attrs(context: DataviewActionContext) -> dict[str, str]:
     """Open the BookingLink dataview in a drawer using its signed inbox scope."""
     token = calendar_booking_links_token(context)
@@ -602,9 +607,11 @@ for calendar_action in (
         description="Manage booking links for the current inbox.",
         is_visible=calendar_booking_links_visible,
         get_button_attrs=calendar_booking_links_attrs,
+        get_query_params=calendar_booking_links_query_params,
     ),
     DataviewActionDefinition(
         id="back_to_inbox",
+        methods=("GET",),
         models=CalendarEvent,
         label=gettext_noop("Back to inbox"),
         icon="fa fa-inbox",

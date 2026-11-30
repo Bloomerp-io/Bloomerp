@@ -76,6 +76,7 @@ export class Drawer extends BaseComponent {
         this.setupBackdropClickHandler();
         this.setupEscapeKeyHandler();
         this.setupTriggerButtons();
+        document.body.addEventListener('bloomerp:close-drawer', this.onCloseRequest);
     }
 
     public onAfterSwap(): void {
@@ -203,6 +204,12 @@ export class Drawer extends BaseComponent {
         document.addEventListener('keydown', this.escapeKeyHandler);
     }
 
+    /** Close the drawer named by a successful form submission. */
+    private readonly onCloseRequest = (event: Event): void => {
+        const detail = (event as CustomEvent<{ drawerId?: string }>).detail;
+        if (detail?.drawerId === this.drawerId) this.close();
+    };
+
     private getClosedTranslateClass(): string {
         return this.side === 'left' ? '-translate-x-full' : 'translate-x-full';
     }
@@ -297,6 +304,7 @@ export class Drawer extends BaseComponent {
     /** Release timers, global controls, and any portal created by this drawer. */
     public override destroy(): void {
         this.returnFocus = null;
+        document.body.removeEventListener('bloomerp:close-drawer', this.onCloseRequest);
         this.element?.removeEventListener('htmx:beforeCleanupElement', this.onCleanup);
         if (this.animationTimer) clearTimeout(this.animationTimer);
         this.backdropElement?.classList.remove('flex');

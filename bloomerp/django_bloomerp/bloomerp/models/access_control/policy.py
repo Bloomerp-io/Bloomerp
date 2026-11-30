@@ -1,20 +1,27 @@
+from django import forms
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group, Permission
 from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import QuerySet
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import gettext_noop
+from pydantic import ValidationError as SchemaValidationError
 
+from bloomerp.actions import DATAVIEW_ACTION_REGISTRY, form_action_factory
+from bloomerp.actions.registry import DEFAULT_DATAVIEW_ACTION_LAYOUT
+from bloomerp.actions.shortcuts import FormActionContext
 from bloomerp.dataviews.table.config import TableDataView
-from bloomerp.models.access_control import RowPolicy
-from bloomerp.models.access_control.field_policy import FieldPolicy
-from bloomerp.models.application_field import ApplicationField
+from bloomerp.field_types.utils.form_field_factories import form
+from bloomerp.field_types.utils.widget_factories import widget
+from bloomerp.form_fields.policy_content import PolicyContentField
 from bloomerp.models.definition import (
     BloomerpModelConfig,
     DetailViewSettings,
     FieldLayout,
+    FieldSettings,
     LayoutItem,
     LayoutRow,
     ModelViewSettings,
@@ -22,8 +29,15 @@ from bloomerp.models.definition import (
 from bloomerp.models.mixins import TimestampModelMixin, absolute_url_model_mixin
 from bloomerp.models.mixins.user_stamp_model_mixin import UserStampModelMixin
 from bloomerp.models.users.user import AbstractBloomerpUser
-from bloomerp.permissions.definition import AccessRule, RowPolicyRuleContent
-
+from bloomerp.permissions.definition import (
+    AccessRule,
+    BloomerpPermission,
+    PermissionScope,
+    PolicyContent,
+    RowPolicyRuleContent,
+)
+from bloomerp.widgets.foreign_field_widget import ForeignFieldWidget
+from bloomerp.widgets.policy_content_widget import PolicyContentWidget
 
 class Policy(
     TimestampModelMixin,
@@ -31,7 +45,7 @@ class Policy(
     absolute_url_model_mixin.AbsoluteUrlModelMixin,
     models.Model):
     """
-    Represents an access control policy, which combines row-level and field-level policies.
+    Assigns model, row and field grants to users and groups.
     """
     class Meta:
         db_table = "bloomerp_access_control_policy"
@@ -39,11 +53,19 @@ class Policy(
         verbose_name_plural = _("Access Control Policies")
     
     bloomerp_config = BloomerpModelConfig(
+        field_settings=[
+            FieldSettings(
+                field="content",
+                form_factory=form(PolicyContentField),
+                widget_factory=widget(PolicyContentWidget),
+            ),
+        ],
         model_view_settings=ModelViewSettings(
+            dataview_actions=["create-all-access-policy", *DEFAULT_DATAVIEW_ACTION_LAYOUT],
             default_dataviews=[
                 TableDataView(
                     name=gettext_noop("Access control policies"),
-                    display_fields=["name", "row_policy", "field_policy", "datetime_updated"],
+                    display_fields=["name", "content_type", "datetime_updated"],
                     sort_field="name",
                 )
             ]
@@ -65,8 +87,8 @@ class Policy(
                     title=gettext_noop("Policy Scope"),
                     columns=4,
                     items=[
-                        LayoutItem(id="row_policy", colspan=2),
-                        LayoutItem(id="field_policy", colspan=2),
+                        LayoutItem(id="content_type", colspan=4),
+                        LayoutItem(id="content", colspan=4),
                     ],
                 ),
                 LayoutRow(
@@ -102,20 +124,18 @@ class Policy(
         max_length=64, blank=True, default="", editable=False,
     )
     
-    row_policy = models.ForeignKey(
-        to=RowPolicy,
+
+    content_type = models.ForeignKey(
+        ContentType,
         on_delete=models.CASCADE,
-        related_name='policies',
-        help_text=_("The row-level policy associated with this access control policy."),
-        verbose_name=_("Row Policy"),
+        verbose_name=_("Content type"),
+        help_text=_("The model whose access this policy grants."),
     )
-    
-    field_policy = models.ForeignKey(
-        to=FieldPolicy,
-        on_delete=models.CASCADE,
-        related_name='policies',
-        help_text=_("The field-level policy associated with this access control policy."),
-        verbose_name=_("Field Policy"),
+
+    content = models.JSONField(
+        default=dict,
+        verbose_name=_("Policy content"),
+        help_text=_("Model permissions and the row and field grants for this policy."),
     )
 
     users = models.ManyToManyField(
@@ -134,14 +154,6 @@ class Policy(
         verbose_name=_("Groups"),
     )
 
-    global_permissions = models.ManyToManyField(
-        Permission,
-        related_name='access_control_policies',
-        blank=True,
-        help_text=_("Global permissions applied by this policy."),
-        verbose_name=_("Global Permissions"),
-    )
-    
     def __str__(self):
         return f"{self.name}"
 
@@ -151,10 +163,10 @@ class Policy(
         return self.get_users().count()
     
     @staticmethod
-    def get_policies_for_model(model: models.Model):
+    def get_policies_for_model(model: type[models.Model] | models.Model) -> QuerySet["Policy"]:
         """Retrieve all policies associated with a specific model."""
         return Policy.objects.filter(
-            row_policy__content_type_id=ContentType.objects.get_for_model(model).id
+            content_type_id=ContentType.objects.get_for_model(model).id
         )
         
     def assign_user(self, user: AbstractBloomerpUser):
@@ -212,61 +224,115 @@ class Policy(
                 self.groups.add(group)
                 
     def get_users(self) -> QuerySet[AbstractBloomerpUser]:
-        """Return a QuerySet of users who have this policy either directly
-        assigned or via membership of one of the policy's groups.
-        """
+        """Return users assigned directly or through a group."""
         User = get_user_model()
+        if self.pk is None:
+            return User.objects.none()
         # IDs of users directly assigned
         direct_user_ids = self.users.values_list('pk', flat=True)
         # Users who are members of any of the assigned groups
         group_qs = self.groups.all()
         return User.objects.filter(models.Q(pk__in=direct_user_ids) | models.Q(groups__in=group_qs)).distinct()
     
-    def to_access_rule(self) -> AccessRule:
-        """Creates an access rule out of the policy
 
-        Returns:
-            AccessRule: the access rule that exists from the policy
-        """
-        row_permissions = []
-        if self.row_policy_id:
-            for rule in self.row_policy.rules.all():
-                try:
-                    content = RowPolicyRuleContent.model_validate(rule.rule)
-                    row_permissions.append(
-                        content.model_copy(
-                            update={
-                                "permissions": list(
-                                    rule.permissions.values_list("codename", flat=True)
-                                )
-                            }
-                        )
-                    )
-                except Exception:
-                    continue
+    def get_content(self) -> PolicyContent:
+        """Parse the stored model, row and field grants for this policy."""
+        return PolicyContent.model_validate(self.content)
 
-        field_permissions = {}
-        if self.field_policy_id and isinstance(self.field_policy.rule, dict):
-            for field_id, permissions in self.field_policy.rule.items():
-                if field_id == "__all__":
-                    for application_field_id in ApplicationField.objects.filter(
-                        content_type=self.field_policy.content_type
-                    ).values_list("pk", flat=True):
-                        key = str(application_field_id)
-                        field_permissions[key] = list(
-                            dict.fromkeys(
-                                [*field_permissions.get(key, []), *(permissions or [])]
-                            )
-                        )
-                else:
-                    key = str(field_id)
-                    field_permissions[key] = list(
-                        dict.fromkeys(
-                            [*field_permissions.get(key, []), *(permissions or [])]
-                        )
-                    )
+    def validate_definition(self, actor: AbstractBloomerpUser | None = None) -> None:
+        """Validate the model scope and normalize the grants before saving."""
+        from bloomerp.permissions.manager import PolicyManager, UserPolicyManager
 
-        return AccessRule(
-            row_permissions=row_permissions,
-            field_permissions=field_permissions,
-        )
+        if self.content_type_id is None:
+            return
+        if not self._state.adding and not Policy.objects.filter(
+            pk=self.pk, content_type_id=self.content_type_id,
+        ).exists():
+            raise ValidationError({"content_type": _("An existing policy must keep its content type.")})
+
+        try:
+            content = self.get_content()
+            normalized = PolicyManager.build_content(
+                self.content_type, content.access_rules, content.global_permissions,
+            )
+            if actor is not None:
+                manager = UserPolicyManager(actor)
+                for rule in normalized.access_rules:
+                    manager.validate_filters(self.content_type, rule.row_permissions)
+        except (SchemaValidationError, ValueError) as exc:
+            raise ValidationError({"content": str(exc)}) from exc
+        self.content = normalized.model_dump(mode="json")
+
+    def clean(self) -> None:
+        """Enforce the policy editor's authority and validate its model form data."""
+        from bloomerp.middleware import current_request
+
+        super().clean()
+        request = current_request()
+        actor = getattr(request, "user", None)
+        if actor is not None and not actor.is_superuser:
+            raise ValidationError(_("Only superusers can edit policies in the model form."))
+        self.validate_definition(actor)
+
+
+def handle_quick_create_policy(form: forms.Form, context: FormActionContext) -> None:
+    """Save an unassigned policy granting every available permission in its valid scopes."""
+    from bloomerp.permissions.manager import PolicyManager
+
+    content_type = form.cleaned_data["content_type"]
+    model = content_type.model_class()
+    if model is None:
+        raise ValidationError({"content_type": _("Choose a content type with an installed model.")})
+
+    by_scope: dict[PermissionScope, list[str]] = {scope: [] for scope in PermissionScope}
+    codenames = (
+        Permission.objects.filter(content_type=content_type)
+        .order_by("codename")
+        .values_list("codename", flat=True)
+    )
+    for codename in codenames:
+        for scope in BloomerpPermission.scopes_for_model_codename(codename, model._meta.model_name):
+            by_scope[scope].append(codename)
+    if not by_scope[PermissionScope.GLOBAL]:
+        raise ValidationError({"content_type": _("Choose a content type with available permissions.")})
+
+    row_permissions = by_scope[PermissionScope.ROW]
+    field_permissions = by_scope[PermissionScope.FIELD]
+    rule = AccessRule(
+        row_permissions=[RowPolicyRuleContent(permissions=row_permissions)] if row_permissions else [],
+        field_permissions={"__all__": field_permissions} if field_permissions else {},
+    )
+    try:
+        content = PolicyManager.build_content(content_type, [rule], by_scope[PermissionScope.GLOBAL])
+    except ValueError as error:
+        raise ValidationError({"content_type": str(error)}) from error
+    Policy.objects.create(
+        name=form.cleaned_data["name"],
+        content_type=content_type,
+        content=content.model_dump(mode="json"),
+        created_by=context.request.user,
+        updated_by=context.request.user,
+    )
+
+
+DATAVIEW_ACTION_REGISTRY.register(
+    "create-all-access-policy",
+    form_action_factory(
+        id="create-all-access-policy",
+        action_type="dataview",
+        label="Quick create",
+        target="drawer",
+        form_factory=lambda _: type("CreateAllAccess", (forms.Form,), {
+            "name": forms.CharField(max_length=Policy._meta.get_field("name").max_length),
+            "content_type": forms.ModelChoiceField(
+                queryset=ContentType.objects.all(),
+                widget=ForeignFieldWidget(ContentType, attrs={"is_m2m": False}),
+            ),
+        }),
+        handler=handle_quick_create_policy,
+        is_visible=lambda context: context.request.user.is_superuser,
+        models=Policy,
+        text=_("Create a policy that grants all available permissions for the selected content type."),
+        icon="fa fa-bolt",
+    ),
+)

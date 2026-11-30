@@ -1,11 +1,21 @@
 """Canonical row-rule payloads for the permission editor and its submissions."""
+from typing import Any
+
+from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
 from pydantic import ValidationError as SchemaValidationError
 
-from bloomerp.permissions.definition import RowPolicyRuleContent
+from bloomerp.models.users.user import AbstractBloomerpUser
+from bloomerp.permissions.definition import RowPolicyRuleContent, validate_row_rule
 
 
-def editor_rules(entries, content_type, *, user=None):
+def editor_rules(
+    entries: Any,
+    content_type: ContentType,
+    *,
+    user: AbstractBloomerpUser | None = None,
+) -> list[dict[str, Any]]:
+    """Normalize editor filter entries and validate submissions by the requesting user."""
     if not isinstance(entries, list):
         raise ValidationError("Expected a list of row policy rules")
     result = []
@@ -27,11 +37,9 @@ def editor_rules(entries, content_type, *, user=None):
             raise ValidationError("Field belongs to a different content type")
         payload = rule.model_dump(mode="json", exclude={"permissions"})
         if user is not None:
-            from bloomerp.models.access_control.row_policy import RowPolicy
-            from bloomerp.models.access_control.row_policy_rule import RowPolicyRule
             from bloomerp.permissions.manager import UserPolicyManager
 
             UserPolicyManager(user).validate_filters(content_type, [rule])
-            RowPolicyRule(row_policy=RowPolicy(content_type=content_type), rule=payload).validate_rule()
+            validate_row_rule(content_type, rule)
         result.append({"rule": payload, "permissions": entry["permissions"]})
     return result

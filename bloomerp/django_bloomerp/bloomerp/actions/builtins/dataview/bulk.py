@@ -57,6 +57,7 @@ def bulk_button_attrs(context: DataviewActionContext) -> dict[str, str]:
 
 BULK_MATCHING_ACTION = DataviewActionDefinition(
     id="bulk-all-matching",
+    methods=("GET",),
     label=gettext_noop("All matching records"),
     description="Open bulk operations for every record matching the active search and filters.",
     icon="fa fa-filter",
@@ -67,6 +68,7 @@ BULK_MATCHING_ACTION = DataviewActionDefinition(
 
 BULK_SELECTED_ACTION = DataviewActionDefinition(
     id="bulk-selected-records",
+    methods=("GET",),
     label=gettext_noop("Selected records"),
     description="Open bulk operations for the records selected in this dataview.",
     icon="fa fa-list-check",

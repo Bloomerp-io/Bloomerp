@@ -25,7 +25,8 @@ export class DataviewActionList extends BaseComponent {
     private configureRequest = (event: Event): void => {
         const detail = (event as CustomEvent<DataviewActionRequest>).detail;
         const source = detail?.elt;
-        if (!source?.closest("[data-dataview-action]")) return;
+        const action = source?.closest<HTMLElement>("[data-dataview-action]");
+        if (!source || !action) return;
 
         const root = this.element.closest<HTMLElement>(DATAVIEW_ROOT);
         if (!root || source.closest(DATAVIEW_ROOT) !== root) return;
@@ -33,14 +34,15 @@ export class DataviewActionList extends BaseComponent {
         if (!(dataview instanceof DataViewContainer)) return;
         detail.parameters.selected_ids = dataview.getActionSelection();
 
-        if (!detail.path || !root.dataset.url) return;
+        if (action.dataset.dataviewAction === "selection" || !detail.path || !root.dataset.url) return;
         const actionUrl = new URL(detail.path, location.origin);
         const currentUrl = new URL(root.dataset.url, location.origin);
+        const explicitKeys = new Set<string>(JSON.parse(action.dataset.dataviewActionQueryParams || "[]"));
         for (const key of this.initialQueryKeys) {
-            actionUrl.searchParams.delete(key);
+            if (!explicitKeys.has(key)) actionUrl.searchParams.delete(key);
         }
         for (const key of new Set(currentUrl.searchParams.keys())) {
-            if (key === "page" || key === "selected_ids") continue;
+            if (key === "page" || key === "selected_ids" || explicitKeys.has(key)) continue;
             actionUrl.searchParams.delete(key);
             for (const value of currentUrl.searchParams.getAll(key)) actionUrl.searchParams.append(key, value);
         }

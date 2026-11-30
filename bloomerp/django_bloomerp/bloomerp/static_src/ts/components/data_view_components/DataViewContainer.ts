@@ -448,12 +448,15 @@ export class DataViewContainer extends BaseComponent {
 
     /** Replace each matching occurrence with a fragment from its own DataView. */
     private handleRecordRefreshRequest = (event: Event): void => {
-        const { contentTypeId, objectId, originOnly } = (event as CustomEvent<{
+        const { contentTypeId, objectId, originOnly, renderId, detailOnly } = (event as CustomEvent<{
             contentTypeId?: number | string;
             objectId?: number | string;
             originOnly?: boolean;
+            renderId?: string;
+            detailOnly?: boolean;
         }>).detail ?? {};
-        if (contentTypeId == null || objectId == null) return;
+        if (contentTypeId == null || objectId == null || detailOnly) return;
+        if (renderId && renderId !== this.element.dataset.renderId) return;
         const source = event.target instanceof Element ? event.target : null;
         const isOrigin = source?.closest(DATAVIEW_ROOT) === this.element;
         if (originOnly && !isOrigin) return;

@@ -19,14 +19,7 @@ from bloomerp.components.objects.dataviews.dataview import (
     _select_related_rendered_relations,
     dataview,
 )
-from bloomerp.models import (
-    ApplicationField,
-    FieldPolicy,
-    Policy,
-    RowPolicy,
-    RowPolicyRule,
-    Todo,
-)
+from bloomerp.models import ApplicationField, Policy, Todo
 from bloomerp.actions import DATAVIEW_ACTION_REGISTRY, OBJECT_ACTION_REGISTRY, DataviewActionDefinition, ObjectActionDefinition
 from bloomerp.actions.builtins import modal_action_attrs
 from bloomerp.actions.definition import DataviewActionContext, ObjectActionContext
@@ -324,7 +317,7 @@ class TestDataView(BaseBloomerpTestCaseWithModels):
             html=False,
         )
 
-    def test_list_view_drops_persisted_fields_that_are_no_longer_accessible(self):
+    def test_list_view_drops_persisted_fields_that_are_no_longer_accessible(self) -> None:
         """
         This test checks whether the list view correctly drops
         persisted display fields that the user no longer has access to.
@@ -338,43 +331,19 @@ class TestDataView(BaseBloomerpTestCaseWithModels):
         self._ensure_permissions_for_model(self.CustomerModel)
 
         # 1. Create the policy
-        field_policy = FieldPolicy.objects.create(
-            content_type=content_type,
-            name="Employee dataview fields",
-            rule={
-                str(first_name_field.id): ["view_customer"],
-                str(last_name_field.id): ["view_customer"],
-            },
-        )
-        row_policy = RowPolicy.objects.create(
-            content_type=content_type,
-            name="Employee dataview rows",
-        )
-        row_rule = RowPolicyRule.objects.create(
-            row_policy=row_policy,
-            rule={
-                "connector": "OR",
-                "conditions": [
-                    {
-                        "field": "__all__",
-                    }
-                ],
-            },
-        )
-        row_rule.add_permission("view_customer")
+        field_grants = {str(first_name_field.id): ['view_customer'], str(last_name_field.id): ['view_customer']}
+        row_permissions = []
+        row_rule = {'connector': 'OR', 'conditions': [{'field': '__all__'}]}
+        row_permissions.append({**row_rule, "permissions": ['view_customer']})
 
         policy = Policy.objects.create(
-            name="Dataview policy",
-            description="Permission-safe dataview fields",
-            row_policy=row_policy,
-            field_policy=field_policy,
+            name='Dataview policy',
+            description='Permission-safe dataview fields',
+            content_type=content_type,
+            content={"access_rules": [{"row_permissions": row_permissions, "field_permissions": field_grants}]},
         )
-        policy.global_permissions.add(
-            Permission.objects.get(
-                content_type=content_type,
-                codename="view_customer",
-            )
-        )
+        policy.content["global_permissions"] = [(Permission.objects.get(content_type=content_type, codename='view_customer')).codename]
+        policy.save(update_fields=["content"])
         policy.assign_user(self.normal_user)
 
         # 2. Create the preference object including the two fields
@@ -391,10 +360,10 @@ class TestDataView(BaseBloomerpTestCaseWithModels):
             },
         )
 
-        field_policy.rule = {
+        policy.content["access_rules"][0]["field_permissions"] = {
             str(first_name_field.id): ["view_customer"],
         }
-        field_policy.save(update_fields=["rule"])
+        policy.save(update_fields=["content"])
 
         self.client.force_login(self.normal_user)
 

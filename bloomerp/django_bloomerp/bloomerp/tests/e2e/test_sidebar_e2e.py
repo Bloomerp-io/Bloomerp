@@ -1,5 +1,5 @@
 from django.urls import reverse
-from playwright.sync_api import Locator, expect
+from playwright.sync_api import Locator, Route, expect
 
 from bloomerp.models import Sidebar, SidebarItem
 from bloomerp.tests.base import e2e_test_case as e2e
@@ -26,13 +26,13 @@ class TestSidebarE2E(e2e.BloomerpE2ETestCase):
                 ],
             ),
             e2e.E2ERequestScenario(
-                name="The breadcrumb sidebar toggle survives navigation",
+                name="The pinned sidebar stays aligned through navigation",
                 user=self.admin_user,
                 prepare=self.prepare_sidebar,
                 url="/",
                 actions=[
                     e2e.E2EAction(
-                        name="Toggle the sidebar before and after navigating to Inbox",
+                        name="Check logo alignment while Inbox loads and toggle the sidebar afterward",
                         execute=self.assert_header_toggle_survives_navigation,
                     ),
                 ],
@@ -116,7 +116,8 @@ class TestSidebarE2E(e2e.BloomerpE2ETestCase):
         self.assertAlmostEqual(logo_center, addendum_center, delta=0.5)
 
     def assert_header_toggle_survives_navigation(self) -> None:
-        """Verify the toolbar button tracks state across HTMX swaps and reloads."""
+        """Verify logo alignment during loading and toolbar state after navigation."""
+        self.page.emulate_media(reduced_motion="reduce")
         toggle = self.page.locator("#htmx-addendum #sidebar-toggle")
         sidebar = self.page.locator("#sidebar")
         expect(toggle).to_have_attribute("aria-expanded", "true")
@@ -127,8 +128,29 @@ class TestSidebarE2E(e2e.BloomerpE2ETestCase):
         self.page.keyboard.press("ControlOrMeta+Shift+B")
         expect(toggle).to_have_attribute("aria-expanded", "true")
 
-        with self.expect_response_for(reverse("inbox"), method="GET"):
+        logo = sidebar.locator("[data-sidebar-brand] a span")
+        expect(logo).to_be_visible()
+        original_logo_box = logo.bounding_box()
+        inbox_url = reverse("inbox")
+        pending_requests: list[Route] = []
+
+        def hold_inbox_request(route: Route) -> None:
+            """Keep the loading state visible until logo alignment is checked."""
+            pending_requests.append(route)
+
+        self.page.route(self.url(inbox_url), hold_inbox_request, times=1)
+        with self.page.expect_request(self.url(inbox_url)):
             sidebar.locator("#inbox-btn").click()
+        expect(self.page.locator("html")).to_have_attribute("data-main-loading", "")
+        # Let the sidebar's resize observer process the loading layout.
+        self.page.evaluate(
+            "() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))"
+        )
+        loading_logo_box = logo.bounding_box()
+
+        with self.expect_response_for(inbox_url, method="GET"):
+            pending_requests.pop().continue_()
+        self.assertEqual(loading_logo_box, original_logo_box)
 
         inbox_toggle = self.page.locator(
             '#htmx-addendum[data-tutorial-route="inbox"] #sidebar-toggle'

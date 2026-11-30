@@ -1,10 +1,13 @@
 import re
 
+from django.contrib.contenttypes.models import ContentType
 from playwright.sync_api import Response, expect
 
 from bloomerp.models.automation.workflow import Workflow
 from bloomerp.models.automation.workflow_node import WorkflowNode
 from bloomerp.models.automation.workflow_edge import WorkflowEdge
+from bloomerp.models.project_management.todo import Todo
+from bloomerp.permissions.manager import ensure_model_permissions
 from bloomerp.tests.base import e2e_test_case as e2e
 
 
@@ -286,3 +289,117 @@ class TestWorkflowModalInitializationE2E(TestWorkflowConnectionGeometryE2E):
         expect(self.page.locator('#drawflow > .drawflow')).to_have_count(1)
         expect(self.nodes()).to_have_count(2)
         self.assert_connections_attached()
+
+
+class TestObjectActionTriggerPolicyE2E(e2e.BloomerpE2ETestCase):
+    """Verify that the workflow builder stores the trigger's policy document."""
+
+    def get_test_scenarios(self) -> list[e2e.E2ERequestScenario]:
+        """Edit an object-action trigger through the workflow builder."""
+        return [e2e.E2ERequestScenario(
+            name="Save an Object Action Trigger's policy, label, and filters",
+            user=self.admin_user,
+            prepare=self.prepare_trigger,
+            url=self.workflow_url,
+            actions=[
+                e2e.E2EAction(execute=self.configure_policy),
+                e2e.E2EAction(execute=self.configure_label_and_filters, validators=self.has_saved_configuration),
+                e2e.E2EAction(execute=self.clear_filters),
+            ],
+        )]
+
+    def prepare_trigger(self) -> None:
+        """Create a trigger with a selected model and an empty policy configuration."""
+        ensure_model_permissions(Todo)
+        self.content_type_id = ContentType.objects.get_for_model(Todo).pk
+        self.workflow = Workflow.objects.create(name="Object action policy editor")
+        self.trigger_node = WorkflowNode.objects.create(
+            workflow=self.workflow,
+            type="TRIGGER",
+            sub_type="OBJECT_ACTION",
+            parameters={"content_type_id": self.content_type_id},
+        )
+
+    def workflow_url(self) -> str:
+        """Open the builder for the workflow created by the scenario."""
+        return f"/automation/workflows/{self.workflow.pk}/builder/"
+
+    def configure_policy(self) -> None:
+        """Save a global grant and an All objects row rule through the node's form."""
+        node = self.page.locator("#drawflow .drawflow-node")
+        expect(node).to_have_count(1)
+        with self.page.expect_response(
+            re.compile(r"/components/automation/render_workflow_node/\?"),
+        ) as fragment:
+            node.dblclick()
+        self.assertEqual(fragment.value.status, 200)
+        form = self.page.locator('form[data-workflow-node-config-form="true"]')
+        policy = form.locator('[bloomerp-component="policy-content-editor"]')
+        policy.locator('[id^="global-permissions-"] input[value="view_todo"]').check()
+        status = form.locator("[data-workflow-node-config-status]")
+        expect(status).to_have_text("All changes saved.")
+
+        policy.get_by_role("button", name="Add row condition", exact=True).click()
+        policy.get_by_role("menuitem", name="All objects", exact=True).click()
+        dialog = self.page.get_by_role("dialog", name="Add Row Policy", exact=True)
+        dialog.locator('input[value="view_todo"]').check()
+        dialog.get_by_role("button", name="Use rule", exact=True).click()
+        expect(dialog).to_be_hidden()
+        expect(status).to_have_text("All changes saved.")
+
+    def configure_label_and_filters(self) -> None:
+        """Save a text label and a filter using the selected model's title field."""
+        form = self.page.locator('form[data-workflow-node-config-form="true"]')
+        status = form.locator("[data-workflow-node-config-status]")
+        label = form.get_by_label("Label", exact=True)
+        label.fill("123")
+        label.press("Tab")
+        expect(status).to_have_text("All changes saved.")
+
+        editor = form.locator('[bloomerp-component="unified-filter-container"][data-name="filters"]')
+        for control in ("Apply", "Select"):
+            expect(editor.get_by_role("button", name=control, exact=True)).to_have_count(0)
+        expect(editor.get_by_role("button", name="Clear", exact=True).locator("xpath=..")).to_have_css(
+            "padding-left", "0px",
+        )
+        editor.get_by_role("button", name="Add group", exact=True).click()
+        groups = editor.locator("[data-filter-group]").locator("xpath=..")
+        expect(groups).to_have_css("padding-left", "0px")
+        expect(groups).to_have_css("padding-right", "0px")
+        condition = editor.locator("[data-filter-condition]")
+        condition.get_by_label("Field", exact=True).select_option(label="Title")
+        condition.get_by_label("Lookup", exact=True).select_option("equals")
+        condition.locator('input[name="value"]').fill("Review")
+        expect(status).to_have_text("All changes saved.")
+
+    def clear_filters(self) -> None:
+        """Keep the last valid value during an unfinished edit and autosave clearing."""
+        form = self.page.locator('form[data-workflow-node-config-form="true"]')
+        editor = form.locator('[bloomerp-component="unified-filter-container"][data-name="filters"]')
+        value = editor.locator('input[name="filters"][data-widget-output]')
+        previous_value = value.input_value()
+        editor.get_by_role("button", name="Add condition", exact=True).click()
+        expect(value).to_have_value(previous_value)
+        editor.get_by_role("button", name="Clear", exact=True).click()
+        expect(value).to_have_value("[]")
+        expect(form.locator("[data-workflow-node-config-status]")).to_have_text("All changes saved.")
+        self.trigger_node.refresh_from_db()
+        self.assertEqual(self.trigger_node.parameters["filters"], [])
+
+    def has_saved_configuration(self) -> None:
+        """Verify the model, label, grouped filter, and policy are stored separately."""
+        self.trigger_node.refresh_from_db()
+        self.assertEqual(self.trigger_node.parameters, {
+            "content_type_id": self.content_type_id,
+            "label": "123",
+            "filters": [{"connector": "AND", "conditions": [
+                {"field_path": "title", "lookup_id": "equals", "value": "Review"},
+            ]}],
+            "required_policy": {
+                "global_permissions": ["view_todo"],
+                "access_rules": [{
+                    "row_permissions": [{"connector": "AND", "conditions": [], "permissions": ["view_todo"]}],
+                    "field_permissions": {},
+                }],
+            },
+        })

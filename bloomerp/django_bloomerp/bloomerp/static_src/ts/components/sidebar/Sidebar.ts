@@ -106,14 +106,13 @@ export class Sidebar extends BaseComponent {
         this.updateHeaderGeometry();
     };
 
-    /** Align the pinned logo to the addendum center or the hover panel to its lower edge. */
+    /** Align the hover panel to the toolbar edge and keep the last measured logo alignment. */
     private readonly updateHeaderGeometry = (): void => {
         const sidebar = this.element;
         const main = this.mainElement;
         if (!sidebar || !main || !this.isOpen()) return;
 
         const addendum = main.querySelector('#htmx-addendum')?.getBoundingClientRect();
-        if (this.previewOpen || !addendum) sidebar.style.removeProperty('--sidebar-brand-height');
 
         if (this.previewOpen) {
             const top = Math.max(0, addendum?.bottom ?? 0);
@@ -122,6 +121,7 @@ export class Sidebar extends BaseComponent {
         }
 
         const brand = sidebar.querySelector('[data-sidebar-brand]');
+        // The page loader temporarily replaces the toolbar with a placeholder.
         if (!addendum || !brand) return;
 
         // The pinned logo stays with the sidebar when the workspace content scrolls.

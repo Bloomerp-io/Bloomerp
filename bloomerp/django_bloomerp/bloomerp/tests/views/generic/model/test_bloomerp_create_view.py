@@ -15,13 +15,7 @@ from django.urls import reverse
 
 from bloomerp.filters.definition import FilterCondition
 from bloomerp.lookups import builtins as lookups
-from bloomerp.models import (
-    ApplicationField,
-    FieldPolicy,
-    Policy,
-    RowPolicy,
-    RowPolicyRule,
-)
+from bloomerp.models import ApplicationField, Policy
 from bloomerp.models.communication.calendar import BookingLink
 from bloomerp.models.communication.inbox.inbox import Inbox
 from bloomerp.actions.builtins.object.create_object import create_object_action
@@ -410,18 +404,24 @@ class TestBloomerpCreateView(BloomerpModelViewTestCase):
         for action in model._meta.default_permissions:
             Permission.objects.get_or_create(codename=f"{action}_{model._meta.model_name}", content_type=content_type, defaults={"name": f"Can {action} {model._meta.verbose_name}"})
 
-    def grant_policy(self, fields, row_rules):
+    def grant_policy(self, fields: list[str], row_rules: list[dict[str, object]]) -> None:
+        """Set up the given creation scope and writable fields."""
         codename = f"add_{self.CustomerModel._meta.model_name}"
-        field_policy = FieldPolicy.objects.create(content_type=self.content_type, name="Create field policy", rule={str(self.fields_by_name[name].pk): [codename] for name in fields})
-        row_policy = RowPolicy.objects.create(content_type=self.content_type, name="Create row policy")
+        field_grants = {str(self.fields_by_name[name].pk): [codename] for name in fields}
+        row_permissions = []
         for rule in row_rules:
-            row_rule = RowPolicyRule.objects.create(row_policy=row_policy, rule=rule if "conditions" in rule else {"connector": "OR", "conditions": [rule]})
-            row_rule.add_permission(codename)
-        policy = Policy.objects.create(name="Create policy", row_policy=row_policy, field_policy=field_policy)
+            row_rule = rule if 'conditions' in rule else {'connector': 'OR', 'conditions': [rule]}
+            row_permissions.append({**row_rule, "permissions": [codename]})
+        policy = Policy.objects.create(
+            name='Create policy',
+            content_type=self.content_type,
+            content={"access_rules": [{"row_permissions": row_permissions, "field_permissions": field_grants}]},
+        )
         policy.assign_user(self.normal_user)
         permission = Permission.objects.get(content_type=self.content_type, codename=codename)
         self.normal_user.user_permissions.add(permission)
-        policy.global_permissions.add(permission)
+        policy.content["global_permissions"] = [(permission).codename]
+        policy.save(update_fields=["content"])
 
     def basic_rule(self):
         return {"application_field_id": str(self.fields_by_name["first_name"].pk), "operator": lookups.EQUALS.id, "value": "Allowed"}

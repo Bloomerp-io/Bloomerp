@@ -192,6 +192,8 @@ class TestInboxCalendarView(InboxCalendarFixtures, BloomerpViewTestCase):
             '[data-data-view-button="bookings"] [bloomerp-open-drawer="bloomerp-general-use-drawer"]',
         )
         self.assertIsNotNone(action)
+        self.assertFalse(action.has_attr("data-dataview-action"))
+        self.assertIsNone(action.find_parent(attrs={"data-dataview-action": True}))
         self.assertEqual(action["hx-target"], "#bloomerp-general-use-drawer-body")
         self.assertEqual(action["hx-push-url"], "false")
         self.assertEqual(action["bloomerp-set-drawer-body-class-to"], "p-4")

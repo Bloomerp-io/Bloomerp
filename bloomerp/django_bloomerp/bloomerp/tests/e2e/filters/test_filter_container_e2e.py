@@ -15,7 +15,7 @@ class TestFilterContainerE2E(unittest.TestCase):
         static_src = Path(__file__).resolve().parents[3] / 'static_src'
         entry = '''
             import FilterContainer from './ts/components/filters/FilterContainer';
-            import { PermissionsTable } from './ts/components/PermissionsTable';
+            import PolicyEditorWidget from './ts/components/widgets/PolicyEditorWidget';
             import PermissionCheckboxes from './ts/components/inputs/PermissionCheckboxes';
             import WorkspaceContainer from './ts/components/workspaces/WorkspaceContainer';
             import { registerComponent, getComponent } from './ts/components/BaseComponent';
@@ -29,21 +29,66 @@ class TestFilterContainerE2E(unittest.TestCase):
             registerComponent('unified-filter-container', FilterContainer);
             window.readWidget = readWidget;
             registerComponent('test-permission-checkboxes', PermissionCheckboxes);
-            window.startPermissionTable = (entries) => {
+            registerComponent('policy-editor-widget', PolicyEditorWidget);
+            window.startPolicyEditor = (entries) => {
                 const editor = document.querySelector('#filters');
                 editor.setAttribute('bloomerp-component', 'unified-filter-container');
                 editor.dataset.maxGroups = '1';
                 editor.dataset.includeControls = 'false';
                 const table = document.createElement('div');
+                table.setAttribute('bloomerp-component', 'policy-editor-widget');
                 table.dataset.contentTypeId = '1';
-                table.dataset.mode = 'wizard';
-                table.innerHTML = '<input id="row-policy-rules-json" type="hidden"><input id="field-policies-json" type="hidden" value="{}"><div data-row-policy-preview></div><div id="row-policy-alert"></div><div draggable="true" data-field-draggable data-field-id="1" data-field-name="name">Name field</div><div data-drop-zone="row">Drop row rule here</div><div id="permissions-modal-filter-target"></div><div id="row-policy-permissions-1" bloomerp-component="test-permission-checkboxes" data-name="row-grants"><label><input type="checkbox" name="row-grants" value="__all__">All</label><label><input type="checkbox" name="row-grants" value="view_customer">View</label></div><button id="add-row-policy-btn" type="button">Use rule</button>';
-                table.querySelector('#row-policy-rules-json').value = JSON.stringify(entries);
-                document.body.append(table);
+                const host = document.createElement('div');
+                host.setAttribute('bloomerp-component', 'policy-content-editor');
+                host.innerHTML = '<input type="hidden" data-policy-content>';
+                host.querySelector('[data-policy-content]').value = JSON.stringify({
+                    global_permissions: ['view_customer'],
+                    access_rules: entries.length ? [{
+                        row_permissions: entries.map(entry => ({...entry.rule, permissions: entry.permissions})),
+                        field_permissions: {},
+                    }] : [],
+                });
+                table.innerHTML = `
+                    <div id="global-permissions-1" bloomerp-component="test-permission-checkboxes" data-name="global-grants">
+                        <label><input type="checkbox" name="global-grants" value="view_customer">Global view</label>
+                        <label><input type="checkbox" name="global-grants" value="change_customer">Global change</label>
+                        <label><input type="checkbox" name="global-grants" value="__all__">All global permissions</label>
+                    </div>
+                    <div data-row-policy-preview></div>
+                    <div id="row-policy-alert"></div>
+                    <div data-policy-field-picker="row" role="group" aria-label="Add row condition">
+                        <button type="button" aria-haspopup="true">Add row condition</button>
+                        <div role="menu" hidden>
+                            <input type="search" aria-label="Search fields" data-policy-field-search>
+                            <div data-policy-field data-field-id="1" data-field-name="name">
+                                <button type="button" role="menuitem">Name field</button>
+                            </div>
+                            <div data-policy-field-empty role="status" hidden>No matching fields</div>
+                        </div>
+                    </div>
+                    <div data-policy-field-picker="field" hidden>
+                        <div data-policy-field data-field-id="1" data-field-name="name">Name field</div>
+                        <div data-policy-field data-field-id="2" data-field-name="computed">Computed field</div>
+                    </div>
+                    <div id="permissions-modal-filter-target"></div>
+                    <div id="row-policy-permissions-1" bloomerp-component="test-permission-checkboxes" data-name="row-grants">
+                        <label><input type="checkbox" name="row-grants" value="__all__">All</label>
+                        <label><input type="checkbox" name="row-grants" value="view_customer">View</label>
+                    </div>
+                    <button id="add-row-policy-btn" type="button">Use rule</button>
+                `;
+                host.append(table);
+                document.body.append(host);
                 table.querySelector('#permissions-modal-filter-target').append(editor);
-                const component = new PermissionsTable(table);
-                component.initialize();
-                window.permissionTable = component;
+                const rowPicker = table.querySelector('[data-policy-field-picker="row"]');
+                const menu = rowPicker.querySelector('[role="menu"]');
+                rowPicker.querySelector('[aria-haspopup]').addEventListener('click', () => { menu.hidden = false; });
+                menu.addEventListener('click', event => {
+                    if (!event.target.closest('[role="menuitem"]')) return;
+                    menu.hidden = true;
+                    event.currentTarget.dispatchEvent(new CustomEvent('dropdown-dismissed', { bubbles: true }));
+                });
+                getComponent(table);
                 window.filterComponent = getComponent(editor);
             };
             window.startWorkspace = (tileIds = ['7'], itemConfig = {}, rowColumns = 2, colspan = 1) => {
@@ -619,20 +664,72 @@ class TestFilterContainerE2E(unittest.TestCase):
         self.page.evaluate('window.filterComponent.destroy()')
         expect(menu).to_have_count(0)
 
-    def test_permission_table_conditions_and_separate_entries(self):
+    def saved_row_entries(self) -> list[dict]:
+        """Read the stored row grants as filter/permission pairs for these assertions."""
+        content = json.loads(self.page.locator("[data-policy-content]").input_value())
+        entries = []
+        for access_rule in content["access_rules"]:
+            for row in access_rule["row_permissions"]:
+                permissions = row.pop("permissions")
+                entries.append({"permissions": permissions, "rule": row})
+        return entries
+
+    def choose_policy_row_field(self) -> None:
+        """Pick a field by searching the row-condition Add dropdown."""
+        picker = self.page.get_by_role("group", name="Add row condition")
+        picker.get_by_role("button", name="Add row condition", exact=True).click()
+        menu = picker.get_by_role("menu")
+        search = menu.get_by_role("searchbox", name="Search fields")
+        search.fill("computed")
+        expect(menu.get_by_role("status")).to_have_text("No matching fields")
+        search.fill("name")
+        expect(menu.get_by_role("menuitem", name="Name field", exact=True)).to_be_visible()
+        search.press("Enter")
+
+    def test_policy_editor_deselects_individual_and_all_global_permissions(self) -> None:
+        """Keep global toggles and their dependent row grants in sync."""
+        entry = {
+            "permissions": ["view_customer"],
+            "rule": {"connector": "AND", "conditions": []},
+        }
+        self.page.evaluate("entries => window.startPolicyEditor(entries)", [entry])
+        group = self.page.locator("#global-permissions-1")
+        view = group.get_by_role("checkbox", name="Global view")
+        change = group.get_by_role("checkbox", name="Global change")
+        select_all = group.get_by_role("checkbox", name="All global permissions")
+
+        select_all.click()
+        expect(view).to_be_checked()
+        expect(change).to_be_checked()
+        view.click()
+        expect(view).not_to_be_checked()
+        expect(change).to_be_checked()
+        document = json.loads(self.page.locator("[data-policy-content]").input_value())
+        self.assertEqual(document, {"global_permissions": ["change_customer"], "access_rules": []})
+
+        select_all.click()
+        select_all.click()
+        expect(view).not_to_be_checked()
+        expect(change).not_to_be_checked()
+        document = json.loads(self.page.locator("[data-policy-content]").input_value())
+        self.assertEqual(document["global_permissions"], [])
+        view.click()
+        expect(view).to_be_checked()
+
+    def test_policy_editor_conditions_and_separate_entries(self) -> None:
         """
         UC: Add conditions to one rule, edit its connector, then add another table entry.
         Expected Result: Each entry keeps one group; Add condition does not create a separate grant.
         """
-        self.page.evaluate('window.startPermissionTable([])')
-        self.page.locator('[data-field-draggable]').drag_to(self.page.locator('[data-drop-zone]'))
+        self.page.evaluate('window.startPolicyEditor([])')
+        self.choose_policy_row_field()
         self.page.get_by_label('Lookup', exact=True).select_option('compare')
         self.page.get_by_label('Value', exact=True).fill('David')
         self.page.get_by_role('button', name='Add condition', exact=True).click()
         self.add_name_condition('Emma')
         self.page.get_by_label('View', exact=True).check()
         self.page.get_by_role('button', name='Use rule', exact=True).click()
-        entry = json.loads(self.page.locator('#row-policy-rules-json').input_value())[0]
+        entry = self.saved_row_entries()[0]
         self.assertEqual(entry, {'permissions': ['view_customer'], 'rule': {'connector': 'AND', 'conditions': [
             {'field_path': 'name', 'lookup_id': 'compare', 'value': 'David'},
             {'field_path': 'name', 'lookup_id': 'compare', 'value': 'Emma'},
@@ -642,16 +739,16 @@ class TestFilterContainerE2E(unittest.TestCase):
         expect(self.page.get_by_label('Value', exact=True)).to_have_count(2)
         self.page.get_by_label('Value', exact=True).first.fill('Daniel')
         self.page.get_by_role('button', name='Use rule', exact=True).click()
-        updated = json.loads(self.page.locator('#row-policy-rules-json').input_value())
+        updated = self.saved_row_entries()
         self.assertEqual(len(updated), 1)
         self.assertEqual(updated[0]['rule']['connector'], 'OR')
         self.assertEqual(updated[0]['rule']['conditions'][0]['value'], 'Daniel')
-        self.page.locator('[data-field-draggable]').drag_to(self.page.locator('[data-drop-zone]'))
+        self.choose_policy_row_field()
         self.page.get_by_label('Lookup', exact=True).select_option('compare')
         self.page.get_by_label('Value', exact=True).fill('Tessa')
         self.page.get_by_label('View', exact=True).check()
         self.page.get_by_role('button', name='Use rule', exact=True).click()
-        entries = json.loads(self.page.locator('#row-policy-rules-json').input_value())
+        entries = self.saved_row_entries()
         self.assertEqual(len(entries), 2)
         self.assertEqual(entries[0], updated[0])
         self.assertEqual(entries[1]['rule']['connector'], 'AND')
@@ -674,28 +771,28 @@ class TestFilterContainerE2E(unittest.TestCase):
                 self.page.evaluate('window.filterComponent.destroy()')
                 self.page.locator('#filters').evaluate('(root, attr) => root.removeAttribute(attr)', attribute)
 
-    def test_permission_table_nested_restore_and_invalid_draft(self):
+    def test_policy_editor_nested_restore_and_invalid_draft(self):
         """
         UC: Restore nested OR conditions, then attempt an incomplete edit.
         Expected Result: Complete field paths survive; an invalid draft cannot replace the rule.
         """
         entry = {'permissions': ['view_customer'], 'rule': {'connector': 'OR', 'conditions': [{'field_path': 'relation__name', 'lookup_id': 'compare', 'value': 'David'}]}}
-        self.page.evaluate('entries => window.startPermissionTable(entries)', [entry])
+        self.page.evaluate('entries => window.startPolicyEditor(entries)', [entry])
         self.page.locator('[data-row-policy-index="0"] > span').click()
         expect(self.page.get_by_label('Value', exact=True)).to_have_value('David')
         expect(self.page.get_by_label('Match conditions', exact=True)).to_have_value('OR')
         self.page.get_by_role('button', name='Add condition', exact=True).click()
         self.page.get_by_role('button', name='Use rule', exact=True).click()
-        self.assertEqual(json.loads(self.page.locator('#row-policy-rules-json').input_value()), [entry])
+        self.assertEqual(self.saved_row_entries(), [entry])
         expect(self.page.locator('#row-policy-alert')).to_contain_text('Complete every filter condition')
 
-    def test_permission_table_no_controls_live_value(self):
+    def test_policy_editor_no_controls_live_value(self):
         """
         UC: Edit a permission entry with outer controls disabled.
         Expected Result: Only condition controls remain; hidden JSON updates before Use rule.
         """
         self.enable_saved_presets()
-        self.page.evaluate('window.startPermissionTable([])')
+        self.page.evaluate('window.startPolicyEditor([])')
         for label in ('Apply', 'Clear', 'Select', 'Save filter', 'Add group'):
             expect(self.page.get_by_role('button', name=label, exact=True)).to_have_count(0)
         expect(self.page.get_by_label('Filter name', exact=True)).to_have_count(0)
@@ -706,13 +803,13 @@ class TestFilterContainerE2E(unittest.TestCase):
         self.add_name_condition('David')
         group = {'connector': 'AND', 'conditions': [{'field_path': 'name', 'lookup_id': 'compare', 'value': 'David'}]}
         self.assertEqual(json.loads(self.page.locator('#filters input[type=hidden]').input_value()), [group])
-        self.assertEqual(self.page.locator('#row-policy-rules-json').input_value(), '[]')
+        self.assertEqual(self.saved_row_entries(), [])
         self.page.get_by_label('Match conditions', exact=True).select_option('OR')
         group['connector'] = 'OR'
         self.assertEqual(json.loads(self.page.locator('#filters input[type=hidden]').input_value()), [group])
         self.page.get_by_label('View', exact=True).check()
         self.page.get_by_role('button', name='Use rule', exact=True).click()
-        self.assertEqual(json.loads(self.page.locator('#row-policy-rules-json').input_value())[0]['rule'], group)
+        self.assertEqual(self.saved_row_entries()[0]['rule'], group)
 
     def test_no_controls_form_submission_and_invalid_draft(self):
         """

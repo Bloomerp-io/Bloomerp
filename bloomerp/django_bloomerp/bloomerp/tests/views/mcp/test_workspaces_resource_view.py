@@ -14,9 +14,7 @@ from django.test import SimpleTestCase
 from jsonschema import Draft202012Validator
 from pydantic import Field
 
-from bloomerp.models.access_control.field_policy import FieldPolicy
 from bloomerp.models.access_control.policy import Policy
-from bloomerp.models.access_control.row_policy import RowPolicy
 from bloomerp.models.definition import FieldLayout
 from bloomerp.models.workspaces.workspace import Workspace
 from bloomerp.tests.base import BloomerpMcpViewTestCase, ExpectedResult, McpRequestScenario
@@ -155,13 +153,12 @@ class TestWorkspacesResourceView(BloomerpMcpViewTestCase):
         """Grant workspace read access through an assigned policy's global permissions."""
         content_type = ContentType.objects.get_for_model(Workspace)
         policy = Policy.objects.create(
-            name="Workspace reference policy",
-            row_policy=RowPolicy.objects.create(content_type=content_type),
-            field_policy=FieldPolicy.objects.create(
-                name="Workspace reference fields", content_type=content_type, rule={},
-            ),
+            name='Workspace reference policy',
+            content_type=content_type,
+            content={"access_rules": [{"row_permissions": [], "field_permissions": {}}]},
         )
-        policy.global_permissions.add(self.view_permission())
+        policy.content["global_permissions"] = [(self.view_permission()).codename]
+        policy.save(update_fields=["content"])
         policy.users.add(scenario.user)
 
     def get_test_scenarios(self) -> list[McpRequestScenario]:

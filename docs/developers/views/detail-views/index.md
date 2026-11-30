@@ -4,7 +4,7 @@
 <!-- END MANUAL -->
 
 <!-- BEGIN GENERATED: topic-index -->
-A page for one model record. The router adds the record's primary-key parameter.
+Use `detail` for a page tied to one record, such as a details tab or a confirmation form. Select the models through `models` and declare a path relative to the record. The router inserts `<int_or_uuid:pk>` before that path. Reverse the route with the record's primary key as `pk`.
 
 ## Browse this section
 

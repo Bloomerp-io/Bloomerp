@@ -7,13 +7,7 @@ from bloomerp.dataviews.definition import DataviewPagination, DataviewState
 from bloomerp.dataviews.kanban.renderer import KanbanDataviewRenderer
 from bloomerp.filters.definition import FilterCondition
 from bloomerp.lookups import builtins as lookups
-from bloomerp.models import (
-    ApplicationField,
-    FieldPolicy,
-    Policy,
-    RowPolicy,
-    RowPolicyRule,
-)
+from bloomerp.models import ApplicationField, Policy
 from bloomerp.permissions.definition import RowPolicyRuleContent
 from bloomerp.permissions.manager import ensure_model_permissions
 from bloomerp.tests.base import BaseBloomerpTestCaseWithModels
@@ -85,36 +79,22 @@ class TestKanbanForeignKeyGroups(BaseBloomerpTestCaseWithModels):
         # 1. Create a row policy granting access only to Netherlands.
         ensure_model_permissions(self.CountryModel)
         content_type = ContentType.objects.get_for_model(self.CountryModel)
-        field_policy = FieldPolicy.objects.create(
-            content_type=content_type,
-            name="Kanban country fields",
-            rule={},
-        )
-        row_policy = RowPolicy.objects.create(
-            content_type=content_type,
-            name="Kanban country rows",
-        )
-        row_rule = RowPolicyRule.objects.create(
-            row_policy=row_policy,
-            rule=RowPolicyRuleContent(
-                connector="OR",
-                conditions=[
-                    FilterCondition(
-                        field_path="name",
-                        lookup_id=lookups.EQUALS.id,
-                        value="Netherlands",
-                    )
-                ],
-            ).model_dump(),
-        )
-        row_rule.add_permission(
-            f"view_{self.CountryModel._meta.model_name}"
-        )
+        field_grants = {}
+        row_permissions = []
+        row_rule = RowPolicyRuleContent(
+            connector="OR",
+            conditions=[
+                FilterCondition(
+                    field_path="name", lookup_id=lookups.EQUALS.id, value="Netherlands"
+                )
+            ],
+        ).model_dump()
+        row_permissions.append({**row_rule, "permissions": [f'view_{self.CountryModel._meta.model_name}']})
         policy = Policy.objects.create(
-            name="Kanban country policy",
-            description="Restrict visible Kanban lanes",
-            row_policy=row_policy,
-            field_policy=field_policy,
+            name='Kanban country policy',
+            description='Restrict visible Kanban lanes',
+            content_type=content_type,
+            content={"access_rules": [{"row_permissions": row_permissions, "field_permissions": field_grants}]},
         )
         policy.assign_user(self.normal_user)
 

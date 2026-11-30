@@ -1272,41 +1272,6 @@ export class EmailDraftApi extends ModelApi<EmailDraft, EmailDraftId, EmailDraft
   }
 }
 
-export interface FieldPolicy {
-  content_type: number;
-  id: number;
-  name: string;
-  rule: unknown;
-}
-
-export type FieldPolicyId = number;
-export type FieldPolicyFieldName = "content_type" | "id" | "name" | "rule";
-
-export interface FieldPolicyCreate {
-  content_type: number;
-  name: string;
-  rule: unknown;
-}
-
-export type FieldPolicyUpdate = Partial<FieldPolicyCreate>;
-export type FieldPolicyQuery = Partial<Record<FieldPolicyFieldName | `${FieldPolicyFieldName}__${string}`, QueryValue | QueryValue[]>>;
-
-export const accessControlFieldPoliciesFields: Record<FieldPolicyFieldName, BloomerpFieldMetadata> = {
-  "content_type": {"name": "content_type", "title": "Content Type", "fieldType": "ForeignKey", "dbFieldType": "integer", "nullable": false, "many": false, "relatedModel": "ContentType", "editable": true, "requiredOnCreate": true, "tsType": "number", "choices": null},
-  "id": {"name": "id", "title": "ID", "fieldType": "BigAutoField", "dbFieldType": "integer", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "number", "choices": null},
-  "name": {"name": "name", "title": "Name", "fieldType": "CharField", "dbFieldType": "varchar(255)", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": true, "tsType": "string", "choices": null},
-  "rule": {"name": "rule", "title": "Rule", "fieldType": "JSONField", "dbFieldType": "text", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": true, "tsType": "unknown", "choices": null},
-} as const;
-
-export const accessControlFieldPoliciesCapabilities: BloomerpModelCapabilities = {"list": true, "retrieve": true, "create": true, "createMany": true, "update": true, "partialUpdate": true, "destroy": true} as const;
-export const accessControlFieldPoliciesPublicAccess: BloomerpModelPublicAccessMetadata = {"listAllowed": false, "readAllowed": false, "listFields": [], "readFields": [], "nesting": [], "authenticatedFallbackEnabled": true} as const;
-
-export class FieldPolicyApi extends ModelApi<FieldPolicy, FieldPolicyId, FieldPolicyCreate, FieldPolicyUpdate, FieldPolicyQuery, FieldPolicyFieldName> {
-  constructor(client: BloomerpHttpClient) {
-    super(client, "/api/access_control_field_policies/");
-  }
-}
-
 export interface FileNode {
   content: string | null;
   created_by: number | null;
@@ -1968,34 +1933,32 @@ export class PhoneCallEventApi extends ModelApi<PhoneCallEvent, PhoneCallEventId
 }
 
 export interface Policy {
+  content: unknown;
+  content_type: number;
   created_by: number | null;
   datetime_created: string;
   datetime_updated: string;
   default_policy_hash: string;
   default_policy_key: string | null;
   description: string;
-  field_policy: number;
-  global_permissions: Array<number>;
   groups: Array<number>;
   id: number;
   name: string;
-  row_policy: number;
   system_created: boolean;
   updated_by: number | null;
   users: Array<number>;
 }
 
 export type PolicyId = number;
-export type PolicyFieldName = "created_by" | "datetime_created" | "datetime_updated" | "default_policy_hash" | "default_policy_key" | "description" | "field_policy" | "global_permissions" | "groups" | "id" | "name" | "row_policy" | "system_created" | "updated_by" | "users";
+export type PolicyFieldName = "content" | "content_type" | "created_by" | "datetime_created" | "datetime_updated" | "default_policy_hash" | "default_policy_key" | "description" | "groups" | "id" | "name" | "system_created" | "updated_by" | "users";
 
 export interface PolicyCreate {
+  content?: unknown;
+  content_type: number;
   created_by?: number | null;
   description?: string;
-  field_policy: number;
-  global_permissions?: Array<number>;
   groups?: Array<number>;
   name: string;
-  row_policy: number;
   updated_by?: number | null;
   users?: Array<number>;
 }
@@ -2004,18 +1967,17 @@ export type PolicyUpdate = Partial<PolicyCreate>;
 export type PolicyQuery = Partial<Record<PolicyFieldName | `${PolicyFieldName}__${string}`, QueryValue | QueryValue[]>>;
 
 export const accessControlPoliciesFields: Record<PolicyFieldName, BloomerpFieldMetadata> = {
+  "content": {"name": "content", "title": "Content", "fieldType": "JSONField", "dbFieldType": null, "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "unknown", "choices": null},
+  "content_type": {"name": "content_type", "title": "Content Type", "fieldType": "ForeignKey", "dbFieldType": null, "nullable": false, "many": false, "relatedModel": "ContentType", "editable": true, "requiredOnCreate": true, "tsType": "number", "choices": null},
   "created_by": {"name": "created_by", "title": "Created By", "fieldType": "UserField", "dbFieldType": "bigint", "nullable": true, "many": false, "relatedModel": "User", "editable": true, "requiredOnCreate": false, "tsType": "number | null", "choices": null},
   "datetime_created": {"name": "datetime_created", "title": "Datetime Created", "fieldType": "DateTimeField", "dbFieldType": "datetime", "nullable": false, "many": false, "relatedModel": null, "editable": false, "requiredOnCreate": false, "tsType": "string", "choices": null},
   "datetime_updated": {"name": "datetime_updated", "title": "Datetime Updated", "fieldType": "DateTimeField", "dbFieldType": "datetime", "nullable": false, "many": false, "relatedModel": null, "editable": false, "requiredOnCreate": false, "tsType": "string", "choices": null},
   "default_policy_hash": {"name": "default_policy_hash", "title": "Default Policy Hash", "fieldType": "CharField", "dbFieldType": "varchar(64)", "nullable": false, "many": false, "relatedModel": null, "editable": false, "requiredOnCreate": false, "tsType": "string", "choices": null},
   "default_policy_key": {"name": "default_policy_key", "title": "Default Policy Key", "fieldType": "CharField", "dbFieldType": "varchar(512)", "nullable": true, "many": false, "relatedModel": null, "editable": false, "requiredOnCreate": false, "tsType": "string | null", "choices": null},
   "description": {"name": "description", "title": "Description", "fieldType": "TextField", "dbFieldType": "text", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "string", "choices": null},
-  "field_policy": {"name": "field_policy", "title": "Field Policy", "fieldType": "ForeignKey", "dbFieldType": "bigint", "nullable": false, "many": false, "relatedModel": "FieldPolicy", "editable": true, "requiredOnCreate": true, "tsType": "number", "choices": null},
-  "global_permissions": {"name": "global_permissions", "title": "Global Permissions", "fieldType": "ManyToManyField", "dbFieldType": null, "nullable": false, "many": true, "relatedModel": "Permission", "editable": true, "requiredOnCreate": false, "tsType": "Array<number>", "choices": null},
   "groups": {"name": "groups", "title": "Groups", "fieldType": "ManyToManyField", "dbFieldType": null, "nullable": false, "many": true, "relatedModel": "Group", "editable": true, "requiredOnCreate": false, "tsType": "Array<number>", "choices": null},
   "id": {"name": "id", "title": "ID", "fieldType": "BigAutoField", "dbFieldType": "integer", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "number", "choices": null},
   "name": {"name": "name", "title": "Name", "fieldType": "CharField", "dbFieldType": "varchar(255)", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": true, "tsType": "string", "choices": null},
-  "row_policy": {"name": "row_policy", "title": "Row Policy", "fieldType": "ForeignKey", "dbFieldType": "bigint", "nullable": false, "many": false, "relatedModel": "RowPolicy", "editable": true, "requiredOnCreate": true, "tsType": "number", "choices": null},
   "system_created": {"name": "system_created", "title": "System Created", "fieldType": "BooleanField", "dbFieldType": "bool", "nullable": false, "many": false, "relatedModel": null, "editable": false, "requiredOnCreate": false, "tsType": "boolean", "choices": null},
   "updated_by": {"name": "updated_by", "title": "Updated By", "fieldType": "UserField", "dbFieldType": "bigint", "nullable": true, "many": false, "relatedModel": "User", "editable": true, "requiredOnCreate": false, "tsType": "number | null", "choices": null},
   "users": {"name": "users", "title": "Users", "fieldType": "ManyToManyField", "dbFieldType": null, "nullable": false, "many": true, "relatedModel": "User", "editable": true, "requiredOnCreate": false, "tsType": "Array<number>", "choices": null},
@@ -2027,105 +1989,6 @@ export const accessControlPoliciesPublicAccess: BloomerpModelPublicAccessMetadat
 export class PolicyApi extends ModelApi<Policy, PolicyId, PolicyCreate, PolicyUpdate, PolicyQuery, PolicyFieldName> {
   constructor(client: BloomerpHttpClient) {
     super(client, "/api/access_control_policies/");
-  }
-}
-
-export interface RowPolicy {
-  content_type: number;
-  id: number;
-  name: string;
-}
-
-export type RowPolicyId = number;
-export type RowPolicyFieldName = "content_type" | "id" | "name";
-
-export interface RowPolicyCreate {
-  content_type: number;
-  name?: string;
-}
-
-export type RowPolicyUpdate = Partial<RowPolicyCreate>;
-export type RowPolicyQuery = Partial<Record<RowPolicyFieldName | `${RowPolicyFieldName}__${string}`, QueryValue | QueryValue[]>>;
-
-export const accessControlRowPoliciesFields: Record<RowPolicyFieldName, BloomerpFieldMetadata> = {
-  "content_type": {"name": "content_type", "title": "Content Type", "fieldType": "ForeignKey", "dbFieldType": "integer", "nullable": false, "many": false, "relatedModel": "ContentType", "editable": true, "requiredOnCreate": true, "tsType": "number", "choices": null},
-  "id": {"name": "id", "title": "ID", "fieldType": "BigAutoField", "dbFieldType": "integer", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "number", "choices": null},
-  "name": {"name": "name", "title": "Name", "fieldType": "CharField", "dbFieldType": "varchar(255)", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "string", "choices": null},
-} as const;
-
-export const accessControlRowPoliciesCapabilities: BloomerpModelCapabilities = {"list": true, "retrieve": true, "create": true, "createMany": true, "update": true, "partialUpdate": true, "destroy": true} as const;
-export const accessControlRowPoliciesPublicAccess: BloomerpModelPublicAccessMetadata = {"listAllowed": false, "readAllowed": false, "listFields": [], "readFields": [], "nesting": [], "authenticatedFallbackEnabled": true} as const;
-
-export class RowPolicyApi extends ModelApi<RowPolicy, RowPolicyId, RowPolicyCreate, RowPolicyUpdate, RowPolicyQuery, RowPolicyFieldName> {
-  constructor(client: BloomerpHttpClient) {
-    super(client, "/api/access_control_row_policies/");
-  }
-}
-
-export interface RowPolicyRule {
-  id: number;
-  permissions: Array<number>;
-  row_policy: number;
-  rule: unknown;
-}
-
-export type RowPolicyRuleId = number;
-export type RowPolicyRuleFieldName = "id" | "permissions" | "row_policy" | "rule";
-
-export interface RowPolicyRuleCreate {
-  permissions: Array<number>;
-  row_policy: number;
-  rule: unknown;
-}
-
-export type RowPolicyRuleUpdate = Partial<RowPolicyRuleCreate>;
-export type RowPolicyRuleQuery = Partial<Record<RowPolicyRuleFieldName | `${RowPolicyRuleFieldName}__${string}`, QueryValue | QueryValue[]>>;
-
-export const accessControlRowPolicyRulesFields: Record<RowPolicyRuleFieldName, BloomerpFieldMetadata> = {
-  "id": {"name": "id", "title": "ID", "fieldType": "BigAutoField", "dbFieldType": "integer", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "number", "choices": null},
-  "permissions": {"name": "permissions", "title": "Permissions", "fieldType": "ManyToManyField", "dbFieldType": null, "nullable": false, "many": true, "relatedModel": "Permission", "editable": true, "requiredOnCreate": true, "tsType": "Array<number>", "choices": null},
-  "row_policy": {"name": "row_policy", "title": "Row Policy", "fieldType": "ForeignKey", "dbFieldType": "bigint", "nullable": false, "many": false, "relatedModel": "RowPolicy", "editable": true, "requiredOnCreate": true, "tsType": "number", "choices": null},
-  "rule": {"name": "rule", "title": "Rule", "fieldType": "JSONField", "dbFieldType": "text", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": true, "tsType": "unknown", "choices": null},
-} as const;
-
-export const accessControlRowPolicyRulesCapabilities: BloomerpModelCapabilities = {"list": true, "retrieve": true, "create": true, "createMany": true, "update": true, "partialUpdate": true, "destroy": true} as const;
-export const accessControlRowPolicyRulesPublicAccess: BloomerpModelPublicAccessMetadata = {"listAllowed": false, "readAllowed": false, "listFields": [], "readFields": [], "nesting": [], "authenticatedFallbackEnabled": true} as const;
-
-export class RowPolicyRuleApi extends ModelApi<RowPolicyRule, RowPolicyRuleId, RowPolicyRuleCreate, RowPolicyRuleUpdate, RowPolicyRuleQuery, RowPolicyRuleFieldName> {
-  constructor(client: BloomerpHttpClient) {
-    super(client, "/api/access_control_row_policy_rules/");
-  }
-}
-
-export interface RowPolicyRulePermission {
-  id: number;
-  permission: number;
-  row_policy_rule: number;
-}
-
-export type RowPolicyRulePermissionId = number;
-export type RowPolicyRulePermissionFieldName = "id" | "permission" | "row_policy_rule";
-
-export interface RowPolicyRulePermissionCreate {
-  permission: number;
-  row_policy_rule: number;
-}
-
-export type RowPolicyRulePermissionUpdate = Partial<RowPolicyRulePermissionCreate>;
-export type RowPolicyRulePermissionQuery = Partial<Record<RowPolicyRulePermissionFieldName | `${RowPolicyRulePermissionFieldName}__${string}`, QueryValue | QueryValue[]>>;
-
-export const rowPolicyRulePermissionsFields: Record<RowPolicyRulePermissionFieldName, BloomerpFieldMetadata> = {
-  "id": {"name": "id", "title": "ID", "fieldType": "BigAutoField", "dbFieldType": "integer", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "number", "choices": null},
-  "permission": {"name": "permission", "title": "Permission", "fieldType": "ForeignKey", "dbFieldType": "integer", "nullable": false, "many": false, "relatedModel": "Permission", "editable": true, "requiredOnCreate": true, "tsType": "number", "choices": null},
-  "row_policy_rule": {"name": "row_policy_rule", "title": "Row Policy Rule", "fieldType": "ForeignKey", "dbFieldType": "bigint", "nullable": false, "many": false, "relatedModel": "RowPolicyRule", "editable": true, "requiredOnCreate": true, "tsType": "number", "choices": null},
-} as const;
-
-export const rowPolicyRulePermissionsCapabilities: BloomerpModelCapabilities = {"list": true, "retrieve": true, "create": true, "createMany": true, "update": true, "partialUpdate": true, "destroy": true} as const;
-export const rowPolicyRulePermissionsPublicAccess: BloomerpModelPublicAccessMetadata = {"listAllowed": false, "readAllowed": false, "listFields": [], "readFields": [], "nesting": [], "authenticatedFallbackEnabled": true} as const;
-
-export class RowPolicyRulePermissionApi extends ModelApi<RowPolicyRulePermission, RowPolicyRulePermissionId, RowPolicyRulePermissionCreate, RowPolicyRulePermissionUpdate, RowPolicyRulePermissionQuery, RowPolicyRulePermissionFieldName> {
-  constructor(client: BloomerpHttpClient) {
-    super(client, "/api/row_policy_rule_permissions/");
   }
 }
 
@@ -3727,12 +3590,6 @@ export class BloomerpSdk {
         publicAccess: emailDraftsPublicAccess,
         fields: emailDraftsFields,
       },
-      accessControlFieldPolicies: {
-        endpoint: "/api/access_control_field_policies/",
-        capabilities: accessControlFieldPoliciesCapabilities,
-        publicAccess: accessControlFieldPoliciesPublicAccess,
-        fields: accessControlFieldPoliciesFields,
-      },
       fileNodes: {
         endpoint: "/api/file_nodes/",
         capabilities: fileNodesCapabilities,
@@ -3810,24 +3667,6 @@ export class BloomerpSdk {
         capabilities: accessControlPoliciesCapabilities,
         publicAccess: accessControlPoliciesPublicAccess,
         fields: accessControlPoliciesFields,
-      },
-      accessControlRowPolicies: {
-        endpoint: "/api/access_control_row_policies/",
-        capabilities: accessControlRowPoliciesCapabilities,
-        publicAccess: accessControlRowPoliciesPublicAccess,
-        fields: accessControlRowPoliciesFields,
-      },
-      accessControlRowPolicyRules: {
-        endpoint: "/api/access_control_row_policy_rules/",
-        capabilities: accessControlRowPolicyRulesCapabilities,
-        publicAccess: accessControlRowPolicyRulesPublicAccess,
-        fields: accessControlRowPolicyRulesFields,
-      },
-      rowPolicyRulePermissions: {
-        endpoint: "/api/row_policy_rule_permissions/",
-        capabilities: rowPolicyRulePermissionsCapabilities,
-        publicAccess: rowPolicyRulePermissionsPublicAccess,
-        fields: rowPolicyRulePermissionsFields,
       },
       savedFilters: {
         endpoint: "/api/saved_filters/",
@@ -3965,7 +3804,6 @@ export class BloomerpSdk {
   public readonly documentTemplateHeaders: DocumentTemplateHeaderApi;
   public readonly documentTemplateStylings: DocumentTemplateStylingApi;
   public readonly emailDrafts: EmailDraftApi;
-  public readonly accessControlFieldPolicies: FieldPolicyApi;
   public readonly fileNodes: FileNodeApi;
   public readonly fileReferences: FileReferenceApi;
   public readonly forms: FormApi;
@@ -3979,9 +3817,6 @@ export class BloomerpSdk {
   public readonly pages: PageApi;
   public readonly phoneCallEvents: PhoneCallEventApi;
   public readonly accessControlPolicies: PolicyApi;
-  public readonly accessControlRowPolicies: RowPolicyApi;
-  public readonly accessControlRowPolicyRules: RowPolicyRuleApi;
-  public readonly rowPolicyRulePermissions: RowPolicyRulePermissionApi;
   public readonly savedFilters: SavedFilterApi;
   public readonly sidebars: SidebarApi;
   public readonly sidebarItems: SidebarItemApi;
@@ -4022,7 +3857,6 @@ export class BloomerpSdk {
     this.documentTemplateHeaders = new DocumentTemplateHeaderApi(this.client);
     this.documentTemplateStylings = new DocumentTemplateStylingApi(this.client);
     this.emailDrafts = new EmailDraftApi(this.client);
-    this.accessControlFieldPolicies = new FieldPolicyApi(this.client);
     this.fileNodes = new FileNodeApi(this.client);
     this.fileReferences = new FileReferenceApi(this.client);
     this.forms = new FormApi(this.client);
@@ -4036,9 +3870,6 @@ export class BloomerpSdk {
     this.pages = new PageApi(this.client);
     this.phoneCallEvents = new PhoneCallEventApi(this.client);
     this.accessControlPolicies = new PolicyApi(this.client);
-    this.accessControlRowPolicies = new RowPolicyApi(this.client);
-    this.accessControlRowPolicyRules = new RowPolicyRuleApi(this.client);
-    this.rowPolicyRulePermissions = new RowPolicyRulePermissionApi(this.client);
     this.savedFilters = new SavedFilterApi(this.client);
     this.sidebars = new SidebarApi(this.client);
     this.sidebarItems = new SidebarItemApi(this.client);

@@ -9,6 +9,7 @@ from bloomerp.actions.builtins.dataview.filter import FILTER_ACTION
 from bloomerp.actions.builtins.dataview.transfer import EXPORT_ACTION, IMPORT_ACTION
 from bloomerp.actions.builtins.object.create_todo import CREATE_TODO_ACTION
 from bloomerp.actions.builtins.object.details import ACTIVITY_ACTION, COMMENTS_ACTION, CONTACT_ACTION
+from bloomerp.actions.builtins.object.workflow_actions import WORKFLOW_ACTIONS
 from bloomerp.actions.definition import (
     DataviewActionDefinition,
     DataviewActionGroup,
@@ -19,7 +20,7 @@ from bloomerp.actions.definition import (
 from bloomerp.utils.registry import BaseRegistry
 
 OBJECT_ACTION_REGISTRY = BaseRegistry(ObjectActionDefinition)
-for object_action in (ACTIVITY_ACTION, COMMENTS_ACTION, CREATE_TODO_ACTION, CONTACT_ACTION):
+for object_action in (ACTIVITY_ACTION, COMMENTS_ACTION, CREATE_TODO_ACTION, CONTACT_ACTION, WORKFLOW_ACTIONS):
     OBJECT_ACTION_REGISTRY.register(object_action.id, object_action)
 
 DEFAULT_DATAVIEW_ACTIONS = (
@@ -55,7 +56,7 @@ DEFAULT_DATAVIEW_ACTION_LAYOUT = (
 
 def get_default_object_action_layout() -> list[ObjectActionId | ObjectActionGroup]:
     """Place every registered record action and group the built-in secondary actions."""
-    secondary_ids = {CREATE_TODO_ACTION.id, CONTACT_ACTION.id}
+    secondary_ids = {CREATE_TODO_ACTION.id, CONTACT_ACTION.id, WORKFLOW_ACTIONS.id}
     actions: list[ObjectActionId | ObjectActionGroup] = []
     secondary_actions: list[str] = []
     for action_id, _ in OBJECT_ACTION_REGISTRY.items():

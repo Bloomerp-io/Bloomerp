@@ -7,15 +7,11 @@
 - [Bookmark](#bookmark)
 - [DocumentTemplateStyling](#documenttemplatestyling)
 - [EmailAuthorizationRequest](#emailauthorizationrequest) · Internal
-- [FieldPolicy](#fieldpolicy)
 - [Form](#form)
 - [FormSubmission](#formsubmission)
 - [OAuthAccessToken](#oauthaccesstoken)
 - [OAuthAuthorizationCode](#oauthauthorizationcode)
 - [Policy](#policy)
-- [RowPolicy](#rowpolicy)
-- [RowPolicyRule](#rowpolicyrule)
-- [RowPolicyRulePermission](#rowpolicyrulepermission)
 - [SavedFilter](#savedfilter) · Internal
 - [Sidebar](#sidebar)
 - [SidebarItem](#sidebaritem)
@@ -143,33 +139,6 @@ Bind encrypted setup data to one actor, browser, account and callback origin.
 | `payload` | `TextField` | `payload` | No | — |
 | `expires_at` | `DateTimeField` | `expires_at` | No | — |
 
-## FieldPolicy
-
-`bloomerp.models.access_control.field_policy.FieldPolicy`
-
-Represents a field-level access control policy.
-
-Example of a JSON rule:
-```python
-# 1: the application_field_id -> CODE
-# 123, 124, 125: the permission id's -> can_view, can_change, can_delete
-
-{
-    1 : ["can_view", "can_change", "can_delete"],
-    2 : ["can_view"],
-    3 : ["can_view", "can_change"]
-}
-```
-
-**Database table** `bloomerp_access_control_field_policy`
-
-| Field | Type | Column | Nullable | Description |
-| --- | --- | --- | --- | --- |
-| `id` | `BigAutoField` | `id` | No | — |
-| `content_type` | `ForeignKey` to `contenttypes.ContentType` | `content_type_id` | No | — |
-| `name` | `CharField` | `name` | No | The name of the field-level access control policy. |
-| `rule` | `JSONField` | `rule` | No | A JSON representation of the field-level access control rules. |
-
 ## Form
 
 `bloomerp.models.forms.form.Form`
@@ -265,7 +234,7 @@ Store a short-lived, single-use authorization code for PKCE exchange.
 
 `bloomerp.models.access_control.policy.Policy`
 
-Represents an access control policy, which combines row-level and field-level policies.
+Assigns model, row and field grants to users and groups.
 
 **Database table** `bloomerp_access_control_policy`
 
@@ -281,52 +250,10 @@ Represents an access control policy, which combines row-level and field-level po
 | `system_created` | `BooleanField` | `system_created` | No | — |
 | `default_policy_key` | `CharField` | `default_policy_key` | Yes | — |
 | `default_policy_hash` | `CharField` | `default_policy_hash` | No | — |
-| `row_policy` | `ForeignKey` to `bloomerp.RowPolicy` | `row_policy_id` | No | The row-level policy associated with this access control policy. |
-| `field_policy` | `ForeignKey` to `bloomerp.FieldPolicy` | `field_policy_id` | No | The field-level policy associated with this access control policy. |
+| `content_type` | `ForeignKey` to `contenttypes.ContentType` | `content_type_id` | No | The model whose access this policy grants. |
+| `content` | `JSONField` | `content` | No | Model permissions and the row and field grants for this policy. |
 | `users` | `ManyToManyField` to `bloomerp.User` | — | — | Users assigned to this access control policy. |
 | `groups` | `ManyToManyField` to `auth.Group` | — | — | Groups assigned to this access control policy. |
-| `global_permissions` | `ManyToManyField` to `auth.Permission` | — | — | Global permissions applied by this policy. |
-
-## RowPolicy
-
-`bloomerp.models.access_control.row_policy.RowPolicy`
-
-A policy that limits which rows (records) are visible/mutable for a subject.
-
-**Database table** `bloomerp_access_control_row_policy`
-
-| Field | Type | Column | Nullable | Description |
-| --- | --- | --- | --- | --- |
-| `id` | `BigAutoField` | `id` | No | — |
-| `content_type` | `ForeignKey` to `contenttypes.ContentType` | `content_type_id` | No | — |
-| `name` | `CharField` | `name` | No | The name of the row-level access control policy. |
-
-## RowPolicyRule
-
-`bloomerp.models.access_control.row_policy_rule.RowPolicyRule`
-
-Model representing a rule within a row-level access control policy.
-
-**Database table** `bloomerp_access_control_row_policy_rule`
-
-| Field | Type | Column | Nullable | Description |
-| --- | --- | --- | --- | --- |
-| `id` | `BigAutoField` | `id` | No | — |
-| `row_policy` | `ForeignKey` to `bloomerp.RowPolicy` | `row_policy_id` | No | The row-level access control policy this rule belongs to. |
-| `rule` | `JSONField` | `rule` | No | A JSON representation of the row-level access control rule. |
-| `permissions` | `ManyToManyField` to `auth.Permission` | — | — | — |
-
-## RowPolicyRulePermission
-
-`bloomerp.models.access_control.row_policy_rule.RowPolicyRulePermission`
-
-**Database table** `bloomerp_row_policy_rule_permission`
-
-| Field | Type | Column | Nullable | Description |
-| --- | --- | --- | --- | --- |
-| `id` | `BigAutoField` | `id` | No | — |
-| `row_policy_rule` | `ForeignKey` to `bloomerp.RowPolicyRule` | `row_policy_rule_id` | No | — |
-| `permission` | `ForeignKey` to `auth.Permission` | `permission_id` | No | — |
 
 ## SavedFilter
 

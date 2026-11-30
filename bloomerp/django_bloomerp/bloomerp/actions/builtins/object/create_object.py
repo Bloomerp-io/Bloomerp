@@ -1,25 +1,11 @@
-from collections.abc import Callable, Mapping
-from datetime import date, time
-from decimal import Decimal
-from typing import Any, Literal
-from urllib.parse import urlencode
-from uuid import UUID
+from collections.abc import Callable
+from typing import Any, Literal, cast
 
-from django.apps import apps
-from django.contrib.contenttypes.models import ContentType
 from django.db.models import Model
-from django.urls import reverse
-from django.utils.translation import gettext
 
-from bloomerp.actions.builtins import can_add_model, navigation_action_attrs
 from bloomerp.actions.definition import ObjectActionContext, ObjectActionDefinition
-from bloomerp.tokens import (
-    REQUEST_TOKEN_QUERY_KEYS,
-    RequestToken,
-    request_context_attributes,
-)
-
-type InitialValues = Mapping[str, str | int | float | Decimal | UUID | date | time | None]
+from bloomerp.actions.shortcuts import InitialValues, create_object_action_factory
+from bloomerp.tokens import RequestToken
 
 
 def create_object_action(
@@ -36,66 +22,21 @@ def create_object_action(
     is_visible: Callable[[ObjectActionContext], bool] | None = None,
     request_token: RequestToken | Callable[[ObjectActionContext], RequestToken | None] | None = None,
 ) -> ObjectActionDefinition:
-    """Open a prefilled create form in the main content, shared modal, or shared drawer.
-
-    Initial values can be fixed or computed from the source record and its action
-    context. Use primary keys for relations and the form's input names for inline
-    fields (for example, `contact_roles__0__contact`). Values of None are omitted.
-    Supply a request token to configure the create form and any scoped grants.
-    The action requires add permission on the target model.
-    """
-    if isinstance(model, str):
-        app_label, separator, model_name = model.partition(".")
-        if not app_label or not separator or not model_name or "." in model_name:
-            raise ValueError("Use an app_label.ModelName reference for the target model.")
-        verbose_name = model_name
-    else:
-        model_name = model._meta.model_name
-        verbose_name = model._meta.verbose_name
-
-    def target_model() -> type[Model]:
-        """Resolve a deferred reference after Django has loaded its models."""
-        return apps.get_model(model) if isinstance(model, str) else model
-
-    def endpoint(context: ObjectActionContext) -> str:
-        """Pass initial values to the existing create view."""
-        resolved_model = target_model()
-        if target == "main":
-            from bloomerp.utils.models import get_create_view_url
-
-            url = reverse(get_create_view_url(resolved_model))
-        else:
-            content_type = ContentType.objects.get_for_model(resolved_model)
-            url = reverse("components_create_object", kwargs={"content_type_id": content_type.pk})
-        values = initial(context) if callable(initial) else initial
-        query = {
-            key: value for key, value in (values or {}).items()
-            if value is not None and key not in REQUEST_TOKEN_QUERY_KEYS
-        }
-        return f"{url}?{urlencode(query)}" if query else url
-
-    def request_button_attrs(context: ObjectActionContext) -> dict[str, Any]:
-        """Put the create form layout on the opening request's context."""
-        attrs = navigation_action_attrs(endpoint(context), target, gettext(title or action_label), size)
-        attrs.update((button_attrs(context) if callable(button_attrs) else button_attrs) or {})
-        token = request_token(context) if callable(request_token) else request_token
-        if token is not None:
-            attrs.update(request_context_attributes(context.request, token))
-        return attrs
-
-    def can_render(context: ObjectActionContext) -> bool:
-        """Apply the target model's add permission and any caller-supplied restriction."""
-        return (
-            (request_token is None or context.request.user.is_authenticated)
-            and can_add_model(context.request, target_model())
-            and (is_visible is None or is_visible(context))
-        )
-
-    action_label = label if label is not None else gettext("Create %(model)s") % {"model": verbose_name}
-    return ObjectActionDefinition(
-        id=id if id is not None else f"create-{model_name.lower()}",
-        label=action_label,
-        icon=icon,
-        is_visible=can_render,
-        get_button_attrs=request_button_attrs,
+    """Open a prefilled create form from a record through the shared action factory."""
+    return cast(
+        ObjectActionDefinition,
+        create_object_action_factory(
+            id=id,
+            action_type="object",
+            model=model,
+            target=target,
+            initial=initial,
+            label=label,
+            icon=icon,
+            title=title,
+            size=size,
+            button_attrs=button_attrs,
+            is_visible=is_visible,
+            request_token=request_token,
+        ),
     )

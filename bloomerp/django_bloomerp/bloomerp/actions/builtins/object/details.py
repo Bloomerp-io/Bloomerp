@@ -60,6 +60,7 @@ SIDEBAR_BUTTON_ATTRS = {
 
 ACTIVITY_ACTION = ObjectActionDefinition(
     id="activity",
+    methods=("GET",),
     label=gettext_noop("Activity"),
     description="Show changes recorded for this record in its detail sidebar.",
     icon="fa fa-history",
@@ -71,6 +72,7 @@ ACTIVITY_ACTION = ObjectActionDefinition(
 
 COMMENTS_ACTION = ObjectActionDefinition(
     id="comments",
+    methods=("GET",),
     label=gettext_noop("Comments"),
     description="Open the conversation attached to this record in its detail sidebar.",
     icon="fa fa-comments",

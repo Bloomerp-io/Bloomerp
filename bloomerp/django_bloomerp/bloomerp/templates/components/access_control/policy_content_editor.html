@@ -1,0 +1,84 @@
+{% load i18n %}
+{% translate "Add row condition" as add_row_label %}
+{% translate "Add field permissions" as add_field_label %}
+{% translate "All objects" as all_objects_label %}
+{% translate "All fields" as all_fields_label %}
+<div bloomerp-component="policy-editor-widget" data-content-type-id="{{ content_type_id }}" class="space-y-4">
+    <fieldset>
+        <legend class="mb-2 text-sm font-medium">{% translate "Global permissions" %}</legend>
+        <c-ui.inputs.permissions :permissions="global_permissions"
+            id="global-permissions-{{ content_type_id }}" name="policy-editor-global-{{ content_type_id }}" />
+    </fieldset>
+    <div class="flex flex-wrap gap-2" data-policy-rule-controls>
+        <select class="select select-sm" data-policy-rule-select aria-label="{% translate 'Access rule' %}"></select>
+        <button type="button" class="btn btn-sm btn-ghost" data-policy-rule-add>{% translate "Add access rule" %}</button>
+        <button type="button" class="btn btn-sm btn-ghost" data-policy-rule-remove>{% translate "Remove access rule" %}</button>
+    </div>
+    <div class="rounded-xl border border-gray-300 bg-white">
+        <div class="grid divide-y divide-gray-300 md:grid-cols-2 md:divide-x md:divide-y-0">
+            <section class="min-w-0 p-3">
+                <div class="flex items-center justify-between gap-2">
+                    <h3 class="text-sm font-medium">{% translate "Row conditions" %}</h3>
+                    {% include "components/access_control/policy_field_dropdown.html" with scope="row" picker_label=add_row_label wildcard_label=all_objects_label %}
+                </div>
+                <div class="mt-2 flex flex-wrap gap-2" data-row-policy-preview></div>
+            </section>
+            <section class="min-w-0 p-3">
+                <div class="flex items-center justify-between gap-2">
+                    <h3 class="text-sm font-medium">{% translate "Field permissions" %}</h3>
+                    {% include "components/access_control/policy_field_dropdown.html" with scope="field" picker_label=add_field_label wildcard_label=all_fields_label %}
+                </div>
+                <div class="mt-2 flex flex-wrap gap-2" data-field-policy-preview></div>
+            </section>
+        </div>
+        <div class="border-t border-gray-300 p-3">
+            <div id="permissions-table-preview" class="min-h-[72px] min-w-0"></div>
+        </div>
+    </div>
+
+    <c-ui.modal id="row-policy-modal" title="Add Row Policy" show_footer=True>
+        <div class="space-y-3">
+            <div id="row-policy-alert" class="empty:hidden"></div>
+            <fieldset class="min-w-0">
+                <legend class="mb-2 text-sm font-medium text-slate-700">{% translate "Applicable Permissions" %}</legend>
+                <c-ui.inputs.permissions
+                    :permissions="row_permissions"
+                    name="row-policy-permissions-{{ content_type_id }}"
+                    id="row-policy-permissions-{{ content_type_id }}"
+                />
+            </fieldset>
+            <fieldset class="min-w-0 space-y-2" data-row-policy-query hidden>
+                <legend class="mb-2 text-sm font-medium text-slate-700">{% translate "Query" %}</legend>
+                <c-ui.text.muted>
+                    {% translate "Define the conditions for the row policy by selecting fields, operators, and values." %}
+                </c-ui.text.muted>
+                <div id="permissions-modal-filter-target">{{ row_policy_filter_widget }}</div>
+            </fieldset>
+        </div>
+        <c-slot name="footer_slot">
+            <button class="btn btn-primary btn-sm" id="add-row-policy-btn" type="button">{% translate "Use rule" %}</button>
+        </c-slot>
+    </c-ui.modal>
+
+    <c-ui.modal id="field-policy-modal" title="Add Field Policy" show_footer=True>
+        <div class="space-y-3">
+            <div id="field-policy-alert" class="empty:hidden"></div>
+
+            <c-ui.text.muted>
+                {% blocktrans %}Field policies provide granular control over which actions users can perform on specific fields.{% endblocktrans %}
+            </c-ui.text.muted>
+
+            <fieldset class="min-w-0">
+                <legend class="mb-2 text-sm font-medium text-slate-700">{% translate "Applicable Permissions" %}</legend>
+                <c-ui.inputs.permissions
+                    :permissions="field_permissions"
+                    name="field-policy-permissions-{{ content_type_id }}"
+                    id="field-policy-permissions-{{ content_type_id }}"
+                />
+            </fieldset>
+        </div>
+        <c-slot name="footer_slot">
+            <button class="btn btn-primary btn-sm" id="add-field-policy-btn" type="button">{% translate "Add Field Policy" %}</button>
+        </c-slot>
+    </c-ui.modal>
+</div>

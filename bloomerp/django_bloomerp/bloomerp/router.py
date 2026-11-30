@@ -187,6 +187,12 @@ class RouteType(Enum):
     APP = RouteDefinition(
         id="app",
         description="A global application page.",
+        documentation=(
+            "Use `app` for a page shared across the application, such as settings or the inbox. "
+            "Declare `path` relative to the application root. For example, `path=\"settings/\"` "
+            "mounts the page at `/settings/`. Give the route a stable `url_name` so templates "
+            "and views can reverse it."
+        ),
         path_example="/settings/",
         in_global_search=True,
         translatable=True,
@@ -194,6 +200,13 @@ class RouteType(Enum):
     MODEL = RouteDefinition(
         id="model",
         description="A page for a model's collection. The router resolves the model's module.",
+        documentation=(
+            "Use `model` for a page that works with a model's collection, such as a list, "
+            "creation form, or import wizard. Select the models through `models`. The router "
+            "uses each model's registered module and plural name to build the collection URL, "
+            "then appends your `path`. For example, `path=\"import/\"` can resolve to "
+            "`/sales/customers/import/`."
+        ),
         path_example="/sales/customers/import/",
         requires_model=True,
         requires_module=True,
@@ -203,6 +216,12 @@ class RouteType(Enum):
     DETAIL = RouteDefinition(
         id="detail",
         description="A page for one model record. The router adds the record's primary-key parameter.",
+        documentation=(
+            "Use `detail` for a page tied to one record, such as a details tab or a confirmation form. "
+            "Select the models through `models` and declare a path relative to the record. The router "
+            "inserts `<int_or_uuid:pk>` before that path. Reverse the route with the record's primary "
+            "key as `pk`."
+        ),
         path_example="/sales/customers/<int_or_uuid:pk>/details/",
         requires_model=True,
         requires_module=True,
@@ -212,6 +231,12 @@ class RouteType(Enum):
     MODULE = RouteDefinition(
         id="module",
         description="A page mounted under a module supplied via `modules`.",
+        documentation=(
+            "Use `module` for a page that belongs to a module, such as its dashboard. "
+            "Pass a module ID, a module definition, or a list through `modules`. The router "
+            "mounts the view under each selected module's resolved path. For a module mounted "
+            "at `/sales/`, `path=\"dashboard/\"` resolves to `/sales/dashboard/`."
+        ),
         path_example="/sales/dashboard/",
         requires_module=True,
         in_global_search=True,
@@ -223,29 +248,58 @@ class RouteType(Enum):
             "A global component endpoint, typically used by HTMX. "
             "The router prefixes `path` with `/components/` and preserves complete `re_path` patterns."
         ),
+        documentation=(
+            "Use `component` for a separately requested part of a page, such as an HTML fragment "
+            "loaded through HTMX. Declare `path=\"widgets/preview/\"` and a reverse name such as "
+            "`widget_preview` to get `/components/widgets/preview/` and `components_widget_preview`. "
+            "If you use `re_path`, supply the complete URL pattern."
+        ),
         path_example="/components/widgets/preview/",
         url_name_prefix="components_",
     )
     API = RouteDefinition(
         id="api",
         description="A global HTTP API endpoint mounted under `/api/`.",
+        documentation=(
+            "Use `api` for an HTTP endpoint with application-wide scope, such as a status endpoint. "
+            "The router mounts `path=\"status/\"` at `/api/status/`. Supply an `sdk` contract "
+            "when the endpoint should appear in the generated SDK."
+        ),
         path_example="/api/status/",
     )
     API_MODEL = RouteDefinition(
         id="api_model",
         description="An HTTP API endpoint mounted under a model's collection path.",
+        documentation=(
+            "Use `api_model` for collection operations such as listing or creating records. "
+            "Select the models through `models`. Each route starts at the model's API collection "
+            "path, such as `/api/customers/`. Use `path=\"/\"` for the collection itself or "
+            "supply a suffix for a separate collection operation."
+        ),
         path_example="/api/customers/",
         requires_model=True,
     )
     API_DETAIL = RouteDefinition(
         id="api_detail",
         description="An HTTP API endpoint for one model record.",
+        documentation=(
+            "Use `api_detail` for an operation on one record, such as retrieving or updating it. "
+            "Select the models through `models`. The router inserts `<int_or_uuid:pk>` "
+            "after the model's API collection path and before any suffix you supply. "
+            "The view can use the captured `pk` to resolve the record."
+        ),
         path_example="/api/customers/<int_or_uuid:pk>/",
         requires_model=True,
     )
     WEBSOCKET = RouteDefinition(
         id="websocket",
         description="A Channels consumer registered in the WebSocket URL patterns.",
+        documentation=(
+            "Use `websocket` for a Django Channels consumer that handles live messages or "
+            "notifications. Register the consumer class so the router can call `as_asgi()`. "
+            "Declare the full path, such as `path=\"ws/notifications/\"`, for the WebSocket "
+            "URL configuration."
+        ),
         transport="websocket",
         path_example="/ws/notifications/",
         in_global_search=True,
@@ -254,11 +308,23 @@ class RouteType(Enum):
     MCP = RouteDefinition(
         id="mcp",
         description="A pathless MCP tool registered with a tool contract.",
+        documentation=(
+            "Use `mcp` for an operation that an MCP client can invoke as a tool. "
+            "Supply a `McpTool` contract through `mcp` to declare the tool's inputs "
+            "and behavior. The registered `url_name` identifies the tool. "
+            "Leave `path` and `re_path` unset for an MCP-only route."
+        ),
         transport="mcp",
     )
     MCP_RESOURCE = RouteDefinition(
         id="mcp_resource",
         description="A pathless MCP resource registered under a URI or URI template.",
+        documentation=(
+            "Use `mcp_resource` for content an MCP client can read by URI, such as a guide "
+            "or an application reference. Supply a `McpResource` for a fixed URI or a "
+            "`McpResourceTemplate` for parameterized content. The contract supplies the "
+            "resource address, so leave `path` and `re_path` unset."
+        ),
         transport="mcp",
     )
 

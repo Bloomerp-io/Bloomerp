@@ -1,4 +1,4 @@
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from typing import Annotated, Any, Literal
 
 from django.contrib.contenttypes.models import ContentType
@@ -51,6 +51,9 @@ class ObjectActionContext:
 
 
 ObjectActionId = Annotated[str, Field(min_length=1)]
+type ActionQueryValue = str | int | float | bool
+type ActionQueryParams = Mapping[str, ActionQueryValue | Sequence[ActionQueryValue]]
+ActionMethod = Literal["GET", "POST"]
 
 
 class ActionGroup(BaseModel):
@@ -110,9 +113,14 @@ class BaseActionDefinition[ActionContext](RegistryDefinition):
             "or a zero-argument callable returning one of those selectors. Use None or an empty list for no models."
         ),
     )
-    method: Literal["GET", "POST"] = Field(
-        default="GET",
-        description="HTTP method for requests to the action handler.",
+    methods: tuple[ActionMethod, ...] = Field(
+        default=("GET", "POST"),
+        min_length=1,
+        description="Allowed HTTP methods. The first is used by the action button.",
+    )
+    method: ActionMethod | None = Field(
+        default=None,
+        description="Legacy single-method override for existing action definitions.",
     )
     description: str = Field(
         default="",
@@ -136,6 +144,16 @@ class BaseActionDefinition[ActionContext](RegistryDefinition):
     get_button_attrs: Callable[[ActionContext], dict[str, Any]] = Field(
         default=lambda context: {},
         description="Return additional HTML attributes for the default action button.",
+    )
+    get_query_params: Callable[[ActionContext], ActionQueryParams] | None = Field(
+        default=None,
+        description=(
+            "Return query parameters for the default action button's URL. A sequence gives repeated values. "
+            "Object actions add no extra parameters by default. Dataview HTMX actions use live filters and "
+            "selection by default. For a custom HTMX URL, supply a callback to use its own query parameters, "
+            "or return an empty mapping to leave the URL as supplied. Registered action handlers still "
+            "receive their source dataview context."
+        ),
     )
     is_visible: Callable[[ActionContext], bool] = Field(
         default=lambda context: True,
@@ -162,6 +180,10 @@ class BaseActionDefinition[ActionContext](RegistryDefinition):
     def applies_to_model(self, model: type[Model]) -> bool:
         """Check model applicability using the same selector as the router."""
         return model_matches_selector(model, self.models)
+
+    def get_allowed_methods(self) -> tuple[ActionMethod, ...]:
+        """Return the permitted methods in button request order."""
+        return (self.method,) if self.method else self.methods
 
 
 class ObjectActionDefinition(BaseActionDefinition[ObjectActionContext]):

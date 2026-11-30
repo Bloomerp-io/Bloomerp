@@ -1,4 +1,8 @@
+import json
+from urllib.parse import parse_qs, urlsplit
+
 from bs4 import BeautifulSoup
+from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -10,6 +14,7 @@ from bloomerp.models import FileNode
 from bloomerp.actions import OBJECT_ACTION_REGISTRY, ObjectActionDefinition
 from bloomerp.actions.builtins import modal_action_attrs
 from bloomerp.actions.definition import ObjectActionContext, ObjectActionGroup
+from bloomerp.actions.shortcuts import FormActionContext, form_action_factory
 from bloomerp.models.definition import DetailViewSettings
 from bloomerp.templatetags.bloomerp import render_object_action
 from bloomerp.tests.base import (
@@ -42,7 +47,37 @@ class TestActionsExecuteComponent(
             "object_id": file.pk,
             "action_id": "view_file",
         }
+        form_kwargs = {**kwargs, "action_id": "record-form"}
         return [
+            RequestScenario(
+                name="Object form GET opens a modal form that submits to its record route",
+                user=self.admin_user,
+                view_kwargs=form_kwargs,
+                prepare=self.prepare_object_form_action,
+                expected=ExpectedResult(response_validators=[
+                    self.contains_text(f'hx-post="{reverse(self.view_name, kwargs=form_kwargs)}"'),
+                    self.contains_text('value="Existing note"'),
+                ]),
+            ),
+            RequestScenario(
+                name="Object form POST closes the modal and refreshes the detail record",
+                method="POST",
+                user=self.admin_user,
+                view_kwargs=form_kwargs,
+                data={"note": "Updated note"},
+                prepare=self.prepare_object_form_action,
+                expected=ExpectedResult(status_code=204, response_validators=self.check_object_form_success),
+            ),
+            RequestScenario(
+                name="Form actions advertise GET and POST",
+                method="PUT",
+                user=self.admin_user,
+                view_kwargs=form_kwargs,
+                prepare=self.prepare_object_form_action,
+                expected=ExpectedResult(
+                    status_code=405, response_validators=self.header_equals("Allow", "GET, POST"),
+                ),
+            ),
             RequestScenario(
                 name="Queue VoIP sync with connection change policy",
                 method="POST",
@@ -106,6 +141,52 @@ class TestActionsExecuteComponent(
                 expected=ExpectedResult(status_code=404),
             ),
         ]
+
+    def prepare_object_form_action(self, scenario: RequestScenario) -> None:
+        """Register a model-scoped modal form action on the example file."""
+        self.form_object_id = str(scenario.view_kwargs["object_id"])
+        action = form_action_factory(
+            id="record-form",
+            action_type="object",
+            form_factory=self.make_object_action_form,
+            handler=self.handle_object_action_form,
+            models=FileNode,
+            label="Review file",
+        )
+        self.enterContext(patch.dict(OBJECT_ACTION_REGISTRY._registry, {action.id: action}))
+        self.enterContext(patch.object(
+            FileNode.bloomerp_config, "detail_view_settings", DetailViewSettings(actions=[action.id]),
+        ))
+        request = RequestFactory().get("/")
+        request.user = self.admin_user
+        markup = render_object_action(action, FileNode.objects.get(pk=self.form_object_id), request)
+        self.assertIn('hx-animation="skeleton"', markup)
+        self.assertIn('hx-target="#bloomerp-general-use-modal-body"', markup)
+
+    @staticmethod
+    def make_object_action_form(_context: FormActionContext) -> forms.Form:
+        """Supply an initialized form instance to exercise contextual form binding."""
+        form = forms.Form(initial={"note": "Existing note"})
+        form.fields["note"] = forms.CharField()
+        return form
+
+    def handle_object_action_form(self, form: forms.Form, context: FormActionContext) -> None:
+        """Capture the validated note and the authorized record received by the handler."""
+        assert isinstance(context, ObjectActionContext)
+        self.form_submission = (form.cleaned_data["note"], str(context.object.pk))
+
+    def check_object_form_success(self, response: HttpResponse) -> bool:
+        """Require a modal close and a record-specific refresh event."""
+        self.assertEqual(self.form_submission, ("Updated note", self.form_object_id))
+        self.assertEqual(json.loads(response["HX-Trigger"]), {
+            "bloomerp:close-modal": {"modalId": "bloomerp-general-use-modal", "result": "saved"},
+            "bloomerp:dataview-record-refresh": {
+                "contentTypeId": ContentType.objects.get_for_model(FileNode).pk,
+                "objectId": self.form_object_id,
+                "detailOnly": True,
+            },
+        })
+        return True
 
     def scope_preview_to_user_model(self, _scenario: RequestScenario) -> None:
         """Place a FileNode action in the layout while declaring a different allowed model."""
@@ -175,6 +256,11 @@ class TestActionsExecuteComponent(
         self.assertIn('bloomerp-set-drawer-title-to="File preview"', markup)
         self.assertIn('bloomerp-set-drawer-size-to="xl"', markup)
 
+    @staticmethod
+    def review_query_params(context: ObjectActionContext) -> dict[str, str]:
+        """Pass the record ID and override the destination's review mode."""
+        return {"record": str(context.object.pk), "mode": "full"}
+
     def test_modal_and_icon_only_buttons_render_in_dropdown(self) -> None:
         """Render a secondary group trigger and honor button attributes inside the menu."""
         request = RequestFactory().get("/")
@@ -182,8 +268,9 @@ class TestActionsExecuteComponent(
         obj = self.create_customer("Grouped", "Action", 30)
         action = ObjectActionDefinition(
             id="review", icon="fa fa-eye",
+            get_query_params=self.review_query_params,
             get_button_attrs=lambda context: {
-                **modal_action_attrs("/review/", "Review", size="xl"),
+                **modal_action_attrs("/review/?mode=compact&source=detail#summary", "Review", size="xl"),
                 "aria-label": "Review record", "hx-target": "#custom-modal-body",
             },
         )
@@ -194,7 +281,11 @@ class TestActionsExecuteComponent(
         self.assertIn("btn-secondary", trigger.get("class", []))
         self.assertIn('aria-label="Review record"', html)
         self.assertIn('role="menuitem"', html)
-        self.assertIn('hx-get="/review/"', html)
+        button = BeautifulSoup(html, "html.parser").select_one('[role="menuitem"]')
+        url = urlsplit(button["hx-get"])
+        self.assertEqual(url.path, "/review/")
+        self.assertEqual(url.fragment, "summary")
+        self.assertEqual(parse_qs(url.query), {"mode": ["full"], "record": [str(obj.pk)], "source": ["detail"]})
         self.assertIn('hx-target="#custom-modal-body"', html)
         self.assertIn('bloomerp-open-modal="bloomerp-general-use-modal"', html)
         self.assertIn('bloomerp-set-modal-title-to="Review"', html)

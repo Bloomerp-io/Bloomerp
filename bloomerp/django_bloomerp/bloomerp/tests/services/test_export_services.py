@@ -7,7 +7,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.db import models
 from django.http import QueryDict
 
-from bloomerp.models import ApplicationField, FieldPolicy, Policy, RowPolicy, RowPolicyRule
+from bloomerp.models import ApplicationField, Policy
 from bloomerp.model_fields.week_field import WeekField
 from bloomerp.services.export_services import ExportService
 from bloomerp.tests.base import BaseBloomerpTestCaseWithModels
@@ -48,7 +48,8 @@ class TestExportService(BaseBloomerpTestCaseWithModels):
         self.assertEqual(rows[0], ["first_name", "age"])
         self.assertEqual(len(rows), self.CustomerModel.objects.count() + 1)
 
-    def test_create_export_bytes_csv_respects_export_row_permissions(self):
+    def test_create_export_bytes_csv_respects_export_row_permissions(self) -> None:
+        """Export only records the actor's row rules permit."""
         self._ensure_permissions_for_model(self.CustomerModel)
 
         allowed = self.CustomerModel.objects.create(
@@ -62,37 +63,31 @@ class TestExportService(BaseBloomerpTestCaseWithModels):
             age=88,
         )
 
-        row_policy = RowPolicy.objects.create(
-            content_type=ContentType.objects.get_for_model(self.CustomerModel),
-            name="Customer export rows",
-        )
-        row_rule = RowPolicyRule.objects.create(
-            row_policy=row_policy,
-            rule={
-                "connector": "OR",
-                "conditions": [
-                    {
-                        "field": "age",
-                        "application_field_id": ApplicationField.get_by_field(self.CustomerModel, "age").id,
-                        "operator": "exact",
-                        "value": "77",
-                    }
-                ],
-            },
-        )
-        row_rule.add_permission("export_customer")
+        row_permissions = []
+        row_rule = {
+            "connector": "OR",
+            "conditions": [
+                {
+                    "field": "age",
+                    "application_field_id": ApplicationField.get_by_field(
+                        self.CustomerModel, "age"
+                    ).id,
+                    "operator": "exact",
+                    "value": "77",
+                }
+            ],
+        }
+        row_permissions.append({**row_rule, "permissions": ['export_customer']})
 
-        field_policy = FieldPolicy.objects.create(
-            content_type=ContentType.objects.get_for_model(self.CustomerModel),
-            name="Customer export fields",
-            rule={
-                str(ApplicationField.get_by_field(self.CustomerModel, "first_name").id): ["export_customer"],
-            },
-        )
+        field_grants = {
+            str(ApplicationField.get_by_field(self.CustomerModel, "first_name").id): [
+                "export_customer"
+            ]
+        }
         policy = Policy.objects.create(
-            name="Customer export policy",
-            row_policy=row_policy,
-            field_policy=field_policy,
+            name='Customer export policy',
+            content_type=ContentType.objects.get_for_model(self.CustomerModel),
+            content={"access_rules": [{"row_permissions": row_permissions, "field_permissions": field_grants}]},
         )
         policy.assign_user(self.normal_user)
 

@@ -6,6 +6,9 @@ from inspect import getsourcelines, isclass, unwrap
 from pathlib import Path
 
 from bloomerp.docs_generator.developers.markdown import code, table
+from bloomerp.docs_generator.developers.router_docs import (
+    render_route_type_documentation,
+)
 from bloomerp.docs_generator.docstring_examples import (
     parse_docstring_examples,
     render_docstring_examples,
@@ -26,17 +29,9 @@ def _route_types(route_type: ViewRouteTypes) -> tuple[RouteType, ...]:
 
 def generate_views_docs_index_text(route_type: ViewRouteTypes) -> str:
     """Describe the selected route types using their documentation or description."""
-    sections = []
-    for kind in _route_types(route_type):
-        definition = kind.definition
-        prose, examples = parse_docstring_examples(
-            definition.documentation,
-            source=f"RouteType.{kind.name}.documentation",
-        )
-        sections.append(prose or definition.description)
-        if examples:
-            sections.append(render_docstring_examples(examples, level=3))
-    return "\n\n".join(sections)
+    return "\n\n".join(
+        render_route_type_documentation(kind) for kind in _route_types(route_type)
+    )
 
 
 def _source_view(view: Callable[..., object]) -> Callable[..., object]:
