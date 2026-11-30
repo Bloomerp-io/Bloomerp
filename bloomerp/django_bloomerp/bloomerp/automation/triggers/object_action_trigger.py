@@ -1,10 +1,11 @@
+from collections.abc import Callable
 from dataclasses import replace
 from typing import Any, TYPE_CHECKING
 
 from django import forms
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 from django.utils.translation import gettext_lazy as _
 from django.utils.functional import cached_property
 from pydantic import TypeAdapter, ValidationError as SchemaValidationError
@@ -153,13 +154,22 @@ class ObjectActionTrigger(BaseTrigger):
             return queryset.none()
         return ModelFilterManager(queryset.model).apply(self.filters, queryset)
 
-    def eligible_queryset(self, queryset: QuerySet, manager: "UserPolicyManager") -> QuerySet:
+    def eligible_queryset(
+        self, queryset: QuerySet, manager: "UserPolicyManager", *,
+        get_required_filter: Callable[[], Q] | None = None,
+    ) -> QuerySet:
         """Apply the trigger and permission predicates to the caller's authorized row scope."""
         if not manager.has_global_permission(queryset.model, BloomerpPermission.VIEW):
             return queryset.none()
         if self.filters:
             manager.validate_filters(queryset.model, self.filters)
-        return manager.filter_for_minimum_policy_access(self.filter_queryset(queryset), self.required_policy)
+        queryset = self.filter_queryset(queryset)
+        matches = (
+            get_required_filter()
+            if get_required_filter is not None
+            else manager.minimum_policy_filter(queryset.model, self.required_policy)
+        )
+        return queryset.filter(matches) if matches else queryset
 
     def execute(self, trigger_data: dict[str, Any]) -> dict[str, Any]:
         """Wrap the changed instance, concrete field values and event data for downstream nodes."""

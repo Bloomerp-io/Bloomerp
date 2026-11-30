@@ -1,6 +1,8 @@
 """Expose record-triggered workflows through the built-in object-action slot."""
 
-from collections.abc import Mapping
+import json
+from collections.abc import Callable, Mapping
+from functools import partial
 from typing import Any, TYPE_CHECKING
 
 from django.db.models import Model, Q, QuerySet
@@ -14,6 +16,7 @@ from bloomerp.actions.definition import ObjectActionContext, ObjectActionDefinit
 from bloomerp.permissions.definition import BloomerpPermission
 
 if TYPE_CHECKING:
+    from bloomerp.automation.triggers.object_action_trigger import ObjectActionTrigger
     from bloomerp.models.automation.workflow_node import WorkflowNode
     from bloomerp.permissions.manager import UserPolicyManager
 
@@ -76,14 +79,13 @@ def _rendered_dataview_ids(context: ObjectActionContext, queryset: QuerySet) -> 
     return cache[queryset]
 
 
-def workflow_trigger_action(
-    trigger: "WorkflowNode", model: type[Model], manager: "UserPolicyManager",
-) -> ObjectActionDefinition:
-    """Build the per-trigger action used for rendering and POST eligibility."""
-    from bloomerp.automation.triggers.object_action_trigger import ObjectActionTrigger
-
-    executor = ObjectActionTrigger(trigger.parameters)
+def _workflow_trigger_visibility(
+    executor: "ObjectActionTrigger", model: type[Model], manager: "UserPolicyManager", *,
+    get_required_filter: Callable[[], Q] | None = None,
+) -> Callable[[ObjectActionContext], bool]:
+    """Share one visibility check between actions with the same filter and policy."""
     matched_rows: dict[QuerySet, set[object] | None] = {}
+    detail_matches: dict[object, bool] = {}
     model_scope: QuerySet | None = None
 
     def is_visible(context: ObjectActionContext) -> bool:
@@ -100,12 +102,21 @@ def workflow_trigger_action(
                 model_scope = manager.get_accessible_queryset(model, BloomerpPermission.VIEW)
             queryset = model_scope
 
-        if dataview is None or context.request.method == "POST":
+        if context.request.method == "POST":
             return executor.eligible_queryset(queryset.filter(pk=context.object.pk), manager).exists()
+
+        if dataview is None:
+            pk = context.object.pk
+            if pk not in detail_matches:
+                detail_matches[pk] = False
+                detail_matches[pk] = executor.eligible_queryset(
+                    queryset.filter(pk=pk), manager, get_required_filter=get_required_filter,
+                ).exists()
+            return detail_matches[pk]
 
         if queryset not in matched_rows:
             matched_rows[queryset] = set()
-            eligible = executor.eligible_queryset(queryset, manager)
+            eligible = executor.eligible_queryset(queryset, manager, get_required_filter=get_required_filter)
             if same_model and eligible is queryset:
                 matched_rows[queryset] = None
             else:
@@ -115,6 +126,19 @@ def workflow_trigger_action(
                 matched_rows[queryset] = set(eligible.order_by().values_list("pk", flat=True).iterator())
         matching = matched_rows[queryset]
         return matching is None or context.object.pk in matching
+
+    return is_visible
+
+
+def workflow_trigger_action(
+    trigger: "WorkflowNode", model: type[Model], manager: "UserPolicyManager", *,
+    is_visible: Callable[[ObjectActionContext], bool] | None = None,
+) -> ObjectActionDefinition:
+    """Build the per-trigger action used for rendering and POST eligibility."""
+    from bloomerp.automation.triggers.object_action_trigger import ObjectActionTrigger
+
+    if is_visible is None:
+        is_visible = _workflow_trigger_visibility(ObjectActionTrigger(trigger.parameters), model, manager)
 
     def execute(context: ObjectActionContext) -> HttpResponse:
         """Start the workflow and refresh its originating data view after a synchronous run."""
@@ -140,7 +164,7 @@ def workflow_trigger_action(
             trigger_client_event(response, "bloomerp:dataview-refresh", detail, after="swap")
         return response
 
-    label = executor.config.get("label")
+    label = (trigger.parameters or {}).get("label")
     action = ObjectActionDefinition(
         id=f"workflow-trigger-{trigger.pk}",
         label=label.strip() if isinstance(label, str) and label.strip() else trigger.workflow.name,
@@ -158,7 +182,8 @@ def workflow_trigger_action(
 def _request_workflow_actions(
     request: HttpRequest, content_type_id: int, model: type[Model],
 ) -> list[ObjectActionDefinition]:
-    """Reuse the model's trigger definitions and permission manager across rows."""
+    """Share compiled policies and matching rows across actions within the request."""
+    from bloomerp.automation.triggers.object_action_trigger import ObjectActionTrigger
     from bloomerp.permissions.manager import UserPolicyManager
 
     cache = getattr(request, "_bloomerp_workflow_actions", None)
@@ -166,10 +191,27 @@ def _request_workflow_actions(
         cache = request._bloomerp_workflow_actions = {}
     if content_type_id not in cache:
         manager = UserPolicyManager(request.user)
-        cache[content_type_id] = [
-            workflow_trigger_action(trigger, model, manager)
-            for trigger in workflow_action_triggers(content_type_id)
-        ]
+        compiled_policies: dict[str, Q] = {}
+        visibility_checks: dict[tuple[str, str], Callable[[ObjectActionContext], bool]] = {}
+        actions: list[ObjectActionDefinition] = []
+
+        def get_required_filter(policy_key: str, executor: ObjectActionTrigger) -> Q:
+            """Compile each distinct policy once for the current user and model."""
+            if policy_key not in compiled_policies:
+                compiled_policies[policy_key] = manager.minimum_policy_filter(model, executor.required_policy)
+            return compiled_policies[policy_key]
+
+        for trigger in workflow_action_triggers(content_type_id):
+            policy_key = json.dumps(trigger.parameters.get("required_policy"), sort_keys=True)
+            filter_key = json.dumps(trigger.parameters.get("filters"), sort_keys=True)
+            key = (policy_key, filter_key)
+            if key not in visibility_checks:
+                executor = ObjectActionTrigger(trigger.parameters)
+                visibility_checks[key] = _workflow_trigger_visibility(
+                    executor, model, manager, get_required_filter=partial(get_required_filter, policy_key, executor),
+                )
+            actions.append(workflow_trigger_action(trigger, model, manager, is_visible=visibility_checks[key]))
+        cache[content_type_id] = actions
     return cache[content_type_id]
 
 

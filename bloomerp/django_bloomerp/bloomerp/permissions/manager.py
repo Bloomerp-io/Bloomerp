@@ -556,18 +556,22 @@ class UserPolicyManager:
 
     def filter_for_minimum_policy_access(self, queryset: QuerySet, required: PolicyContent) -> QuerySet:
         """Intersect a caller's queryset with the row and field requirements of a validated policy."""
-        model = queryset.model
+        matches = self.minimum_policy_filter(queryset.model, required)
+        return queryset.filter(matches) if matches else queryset
+
+    def minimum_policy_filter(self, model: type[models.Model], required: PolicyContent) -> models.Q:
+        """Compile a validated policy's access requirements for reuse on querysets of this model."""
         if required.global_permissions and not self.has_global_permission(
             model, required.global_permissions, PermissionMatch.ALL,
         ):
-            return queryset.none()
+            return models.Q(pk__in=[])
         rules = [rule for rule in required.access_rules if rule.row_permissions or rule.field_permissions]
         if not rules:
-            return queryset
+            return models.Q()
         matches = models.Q(pk__in=[])
         for rule in rules:
             matches |= self._minimum_policy_rule_filter(model, rule)
-        return queryset.filter(matches)
+        return matches
 
     def _minimum_policy_rule_filter(self, model: type[models.Model], rule: AccessRule) -> models.Q:
         """Compile alternative row matches and their required field access into SQL predicates."""

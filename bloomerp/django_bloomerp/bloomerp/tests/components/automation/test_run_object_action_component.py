@@ -4,7 +4,9 @@ from urllib.parse import parse_qs, urlsplit
 
 from bs4 import BeautifulSoup
 from django.contrib.contenttypes.models import ContentType
+from django.db import connection
 from django.http import HttpResponse
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from bloomerp.actions.builtins.object.workflow_actions import WORKFLOW_ACTIONS
@@ -165,6 +167,52 @@ class TestRunObjectActionComponent(BloomerpComponentTestCase):
             for record in rows:
                 self.assertIn("Send for review", render_object_action(WORKFLOW_ACTIONS, record, request, dataview=dataview))
             self.assertEqual(render_object_action(WORKFLOW_ACTIONS, self.other, request, dataview=dataview), "")
+
+    def test_first_row_shares_eligibility_queries_across_actions(self) -> None:
+        """Reuse matching rows for identical rules and the policy for distinct filters."""
+        self.grant_matching_policy(RequestScenario())
+        content_type = ContentType.objects.get_for_id(self.content_type_id)
+
+        def render_first_row() -> tuple[str, int]:
+            """Count action queries with fresh request and user permission caches."""
+            user = type(self.normal_user).objects.get(pk=self.normal_user.pk)
+            request = self.authenticated_context_request(user)
+            dataview = DataviewActionContext(
+                request=request, model=Todo, content_type=content_type,
+                preference=None, queryset=Todo.objects.all(),
+            )
+            with CaptureQueriesContext(connection) as queries:
+                html = render_object_action(WORKFLOW_ACTIONS, self.matching, request, dataview=dataview)
+            return html, len(queries)
+
+        _, initial_queries = render_first_row()
+        WorkflowNode.objects.create(
+            workflow=Workflow.objects.create(name="Another review workflow"),
+            type="TRIGGER",
+            sub_type="OBJECT_ACTION",
+            parameters={**self.trigger.parameters, "label": "Also review"},
+        )
+        html, shared_queries = render_first_row()
+        self.assertIn("Send for review", html)
+        self.assertIn("Also review", html)
+        self.assertEqual(shared_queries, initial_queries)
+
+        WorkflowNode.objects.create(
+            workflow=Workflow.objects.create(name="Another filter workflow"),
+            type="TRIGGER",
+            sub_type="OBJECT_ACTION",
+            parameters={**self.trigger.parameters, "label": "Review other title", "filters": [{
+                "connector": "AND", "conditions": [
+                    {"field_path": "title", "lookup_id": "equals", "value": self.other.title},
+                ],
+            }]},
+        )
+        html, distinct_queries = render_first_row()
+        self.assertIn("Send for review", html)
+        self.assertIn("Also review", html)
+        self.assertNotIn("Review other title", html)
+        # A distinct filter still needs field validation, compilation, and a row query.
+        self.assertEqual(distinct_queries, initial_queries + 3)
 
     def exclude_workflow_slot(self, scenario: RequestScenario) -> None:
         """Bind execution to a detail layout that excludes workflow actions."""
