@@ -1,8 +1,19 @@
 import re
+from contextvars import ContextVar
 from typing import Any
 
 
 TEMPLATE_PATTERN = re.compile(r"{{\s*([^}]+?)\s*}}")
+
+
+# Scoped to one execution, including a resumed run on a different worker.
+run_initiator_id: ContextVar[int | None] = ContextVar("workflow_run_initiator_id", default=None)
+
+
+def expression_context(input_data: Any) -> dict[str, Any]:
+    """Expose the current node input and the identity recorded on the run."""
+    user_id = run_initiator_id.get()
+    return {"input": input_data, "run": {"started_by": {"id": user_id} if user_id is not None else None}}
 
 
 def get_path_value(source: Any, path: str) -> Any:
@@ -27,10 +38,12 @@ def get_path_value(source: Any, path: str) -> Any:
 
 
 def resolve_value(value: Any, input_data: dict) -> Any:
-    """Resolve workflow parameter values against the current node input."""
+    """Resolve workflow parameter values against node input and run metadata."""
     if isinstance(value, dict):
         if value.get("source") == "input" and value.get("path"):
             return get_path_value(input_data, value["path"])
+        if value.get("source") == "run" and value.get("path"):
+            return get_path_value(expression_context(input_data)["run"], value["path"])
         return {key: resolve_value(item, input_data) for key, item in value.items()}
 
     if isinstance(value, list):
@@ -44,10 +57,11 @@ def resolve_value(value: Any, input_data: dict) -> Any:
         return value
 
     if len(matches) == 1 and matches[0].span() == (0, len(value)):
-        return get_path_value({"input": input_data}, matches[0].group(1))
+        return get_path_value(expression_context(input_data), matches[0].group(1))
 
-    def replace_match(match: re.Match) -> str:
-        resolved = get_path_value({"input": input_data}, match.group(1))
+    def replace_match(match: re.Match[str]) -> str:
+        """Interpolate one path into a larger string."""
+        resolved = get_path_value(expression_context(input_data), match.group(1))
         return "" if resolved is None else str(resolved)
 
     return TEMPLATE_PATTERN.sub(replace_match, value)

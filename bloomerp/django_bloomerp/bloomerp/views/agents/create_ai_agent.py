@@ -10,6 +10,7 @@ from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect
 from django.utils.translation import gettext_lazy as _
 from django.views.generic import TemplateView
+from django_htmx.http import HttpResponseClientRedirect
 
 from bloomerp.agents.providers.registry import AI_PROVIDER_REGISTRY
 from bloomerp.forms.agents.ai_agent import AIAgentDetailsForm
@@ -260,7 +261,7 @@ class CreateAIAgentView(WizardMixin, BaseBloomerpView, TemplateView):
         return context
 
     def done(self) -> HttpResponse | WizardError:
-        """Encrypt credentials and authorize the complete candidate before atomically saving."""
+        """Save the authorized agent with encrypted credentials and open its Details page."""
         form = self.details_form
         if form is None or not form.is_valid():
             return WizardError(message=_("Complete the agent details first."), step=1)
@@ -315,4 +316,7 @@ class CreateAIAgentView(WizardMixin, BaseBloomerpView, TemplateView):
             )
             return WizardError(message=_("Review the agent details."), step=1)
         self.add_message(text=_("AI agent created successfully."), type="success")
-        return redirect(candidate.get_absolute_url())
+        details_url = candidate.get_absolute_url()
+        if self.request.htmx:
+            return HttpResponseClientRedirect(details_url)
+        return redirect(details_url)

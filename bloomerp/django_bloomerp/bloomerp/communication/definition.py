@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Any, Callable, Literal, Optional, Type
 
 from django.db.models import Model, QuerySet
 from django.http import HttpRequest, HttpResponse
-from pydantic import Field, SkipValidation
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, SkipValidation
 
 from bloomerp.communication.inbox_sources import (
     InboxEventSource,
@@ -18,9 +18,10 @@ from bloomerp.utils.registry import RegistryDefinition
 if TYPE_CHECKING:
     from bloomerp.models.communication.inbox.inbox_folder import InboxFolder
     from bloomerp.models.communication.inbox.inbox_item import InboxItem
+    from bloomerp.models.users.user import AbstractBloomerpUser
 else:
     # Inbox models import these definitions during model setup.
-    InboxFolder = InboxItem = Any
+    AbstractBloomerpUser = InboxFolder = InboxItem = Any
 
 INBOX_ITEMS_TARGET = "inbox-items"
 INBOX_ITEM_RENDER_TARGET = "inbox-item-render-target"
@@ -56,6 +57,12 @@ def default_mark_as_read(item: "InboxItem", request: HttpRequest) -> None:
     item.save(update_fields=["is_read"])
 
 
+class EmptyInboxActionInput(BaseModel):
+    """Validate the arguments object for an action with no extra inputs."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
 @dataclass
 class InboxActionDefinition:
     key: str
@@ -69,9 +76,32 @@ class InboxActionDefinition:
     target: Literal["modal", "items", "message", "render-item"] = "message"
     availability_func: Optional[Callable[["InboxItem | InboxFolder"], bool]] = None
 
+    # The handler receives an instance of the action's declared Pydantic model.
+    structured_execution_func: (
+        Callable[["InboxItem | InboxFolder", "AbstractBloomerpUser", Any], JsonValue]
+        | None
+    ) = None
+    structured_input_model: type[BaseModel] = EmptyInboxActionInput
+    structured_availability_func: (
+        Callable[["InboxItem | InboxFolder", "AbstractBloomerpUser"], bool] | None
+    ) = None
+
     def is_available_for(self, target: "InboxItem | InboxFolder") -> bool:
         """Return whether this action can be used for the selected target."""
         return self.availability_func(target) if self.availability_func else True
+
+    def is_structured_available_for(
+        self, target: "InboxItem | InboxFolder", actor: "AbstractBloomerpUser"
+    ) -> bool:
+        """Check opt-in and action restrictions on an already visible target."""
+        return (
+            self.structured_execution_func is not None
+            and self.is_available_for(target)
+            and (
+                self.structured_availability_func is None
+                or self.structured_availability_func(target, actor)
+            )
+        )
 
 
 @dataclass
@@ -104,6 +134,14 @@ class InboxItemTypeDefinition:
 
     # Optional list of actions that can be performed on the inbox item type
     actions: Optional[list[InboxActionDefinition]] = None
+
+    # Optional reader for JSON-compatible details. Readers must preserve read state.
+    on_structured_read: (
+        Callable[["InboxItem", "AbstractBloomerpUser"], dict[str, JsonValue]] | None
+    ) = None
+
+    # Render the supplied content directly beneath the item toolbar.
+    renders_own_body: Callable[["InboxItem"], bool] | None = None
 
 
 @dataclass

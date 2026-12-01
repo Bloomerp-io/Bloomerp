@@ -1,0 +1,65 @@
+{% load i18n %}
+<div bloomerp-component="field-schema-editor"
+     data-schema-catalog="{{ widget.field_schema_catalog }}"
+     data-choose="{% translate 'Select an option' %}"
+     data-yes="{% translate 'Yes' %}"
+     data-no="{% translate 'No' %}"
+     data-duplicate-name="{% translate 'Use a different field name.' %}"
+     data-list-hint="{% translate 'Use a JSON array, for example ["value"].' %}"
+     data-invalid-list="{% translate 'Enter a JSON array.' %}"
+     data-required-list="{% translate 'Add at least one item.' %}"
+     data-conflicting-setting="{% translate 'These settings cannot be used together.' %}">
+    <input type="hidden" name="{{ widget.name }}" value="{{ widget.value }}" data-schema-value
+           {% include "django/forms/widgets/attrs.html" %}>
+    <fieldset class="@container min-w-0 rounded-xl border border-gray-200 bg-white dark:border-zinc-700 dark:bg-zinc-900"
+              {% if widget.attrs.id %}id="{{ widget.attrs.id }}_editor"{% endif %}
+              {% if widget.attrs.disabled or widget.attrs.readonly %}disabled{% endif %}
+              {% if widget.schema_described_by %}aria-describedby="{{ widget.schema_described_by }}"{% endif %}>
+        <legend class="sr-only">{% translate 'Field schema' %}</legend>
+        <p data-schema-error hidden role="alert" class="px-3 pt-3 text-sm text-danger-dark">
+            {% translate 'The saved field schema could not be read.' %}
+        </p>
+        <div data-schema-rows class="divide-y divide-gray-200 border-b border-gray-200 empty:hidden dark:divide-zinc-700 dark:border-zinc-700"></div>
+        <div class="p-1.5">
+            <button type="button" class="btn btn-sm btn-ghost" data-schema-add disabled>
+                <i class="fa-solid fa-plus text-[11px]" aria-hidden="true"></i>
+                {% translate 'Add field' %}
+            </button>
+        </div>
+    </fieldset>
+    <template data-schema-row>
+        <div class="space-y-2 p-3">
+            <div class="grid grid-cols-2 items-end gap-x-3 gap-y-2 @md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+                <label class="col-span-2 grid min-w-0 gap-1 text-xs font-medium @xs:col-span-1">
+                    {% translate 'Field name' %}
+                    <input type="text" data-schema-name class="input w-full" pattern=".*\S.*" required>
+                </label>
+                <label class="col-span-2 grid min-w-0 gap-1 text-xs font-medium @xs:col-span-1">
+                    {% translate 'Field type' %}
+                    <select data-schema-type class="select w-full" required></select>
+                </label>
+                <div class="col-span-2 flex items-center justify-end gap-0.5 @md:col-span-1">
+                    <button type="button" class="icon-button" data-schema-up
+                            aria-label="{% translate 'Move field up' %}" title="{% translate 'Move field up' %}">
+                        <i class="fa-solid fa-arrow-up text-[11px]" aria-hidden="true"></i>
+                    </button>
+                    <button type="button" class="icon-button" data-schema-down
+                            aria-label="{% translate 'Move field down' %}" title="{% translate 'Move field down' %}">
+                        <i class="fa-solid fa-arrow-down text-[11px]" aria-hidden="true"></i>
+                    </button>
+                    <button type="button" class="btn btn-ghost size-8 p-0" data-schema-remove
+                            aria-label="{% translate 'Remove field' %}" title="{% translate 'Remove field' %}">
+                        <i class="fa-regular fa-trash-can text-[11px]" aria-hidden="true"></i>
+                    </button>
+                </div>
+            </div>
+            <details data-schema-options-panel class="group">
+                <summary class="inline-flex cursor-pointer items-center gap-2 rounded-md px-1 py-1 text-xs font-medium text-secondary hover:text-primary focus-visible:outline-2 focus-visible:outline-primary-500 dark:text-zinc-300 [&::-webkit-details-marker]:hidden">
+                    <i class="fa-solid fa-chevron-right text-[9px] group-open:rotate-90" aria-hidden="true"></i>
+                    {% translate 'Field settings' %}
+                </summary>
+                <div data-schema-options class="mt-1 grid items-start gap-3 rounded-lg bg-gray-50 p-3 @md:grid-cols-2 dark:bg-zinc-800"></div>
+            </details>
+        </div>
+    </template>
+</div>

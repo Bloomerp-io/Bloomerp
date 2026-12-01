@@ -30,6 +30,9 @@ export class Modal extends BaseComponent {
     private parentModal: Modal | null = null;
     private fullscreenOverride: boolean | null = null;
     private addedBodyClasses: string[] = [];
+    private moveHandle: HTMLButtonElement | null = null;
+    private dragPointer: PointerEvent | null = null;
+    private sizeObserver: ResizeObserver | null = null;
     private opened = false;
     private destroyed = false;
 
@@ -39,6 +42,7 @@ export class Modal extends BaseComponent {
         buildModalShell(this.element);
         this.containerElement = this.element.querySelector('[data-modal-container]');
         this.modalBodyElement = this.element.querySelector('[data-modal-body]');
+        this.moveHandle = this.containerElement.querySelector('[data-modal-move]');
         this.element.dataset.defaultModalSize ??= this.element.dataset.modalSize || 'md';
         this.element.dataset.defaultModalPadding ??= this.element.dataset.modalPadding || 'p-3';
         this.element.dataset.defaultBackdropClickClose ??= this.element.dataset.backdropClickClose || 'true';
@@ -51,11 +55,78 @@ export class Modal extends BaseComponent {
         this.lifecycle?.abort();
         this.lifecycle = new AbortController();
         const options = { signal: this.lifecycle.signal };
+        if (this.moveHandle) {
+            this.moveHandle.addEventListener('pointerdown', this.beginDrag, options);
+            this.moveHandle.addEventListener('pointermove', this.drag, options);
+            this.moveHandle.addEventListener('lostpointercapture', this.endDrag, options);
+            this.moveHandle.addEventListener('keydown', this.moveByKeyboard, options);
+            window.addEventListener('resize', this.constrainPosition, options);
+            if (typeof ResizeObserver !== 'undefined') {
+                this.sizeObserver?.disconnect();
+                this.sizeObserver = new ResizeObserver(this.constrainPosition);
+                this.sizeObserver.observe(this.containerElement);
+            }
+        }
         document.addEventListener('click', this.handleTriggerClick, { ...options, capture: true });
         document.addEventListener('keydown', this.handleKeyDown, options);
         document.body.addEventListener('bloomerp:close-modal', this.handleCloseEvent, options);
         this.element.addEventListener('click', this.handleBackdropClick, options);
         this.element.addEventListener('htmx:beforeCleanupElement', this.handleCleanup, options);
+    }
+
+    /** Capture the primary pointer so dragging continues outside the handle. */
+    private beginDrag = (event: PointerEvent): void => {
+        if (event.button !== 0 || !event.isPrimary || getTopModal() !== this || this.isFullscreen) return;
+        this.moveHandle.setPointerCapture(event.pointerId);
+        this.dragPointer = event;
+    };
+
+    /** Follow the captured pointer without changing the backdrop or scroll position. */
+    private drag = (event: PointerEvent): void => {
+        if (this.dragPointer?.pointerId !== event.pointerId) return;
+        this.moveBy(event.clientX - this.dragPointer.clientX, event.clientY - this.dragPointer.clientY);
+        this.dragPointer = event;
+    };
+
+    /** Forget the pointer on release, cancellation, or loss of capture. */
+    private endDrag = (event: PointerEvent): void => {
+        if (this.dragPointer?.pointerId === event.pointerId) this.dragPointer = null;
+    };
+
+    /** Nudge the focused move handle with the arrow keys. */
+    private moveByKeyboard = (event: KeyboardEvent): void => {
+        const steps: Record<string, [number, number]> = {
+            ArrowLeft: [-16, 0], ArrowRight: [16, 0], ArrowUp: [0, -16], ArrowDown: [0, 16],
+        };
+        const step = steps[event.key];
+        if (!step || this.isFullscreen || getTopModal() !== this) return;
+        event.preventDefault();
+        this.moveBy(...step);
+    };
+
+    /** Offset the windowed dialog within the viewport, keeping all controls reachable. */
+    private moveBy(dx: number, dy: number): void {
+        const panel = this.containerElement;
+        const rect = panel.getBoundingClientRect();
+        const left = Math.max(0, Math.min(rect.left + dx, window.innerWidth - rect.width));
+        const top = Math.max(0, Math.min(rect.top + dy, window.innerHeight - rect.height));
+        panel.style.left = `${(parseFloat(panel.style.left) || 0) + left - rect.left}px`;
+        panel.style.top = `${(parseFloat(panel.style.top) || 0) + top - rect.top}px`;
+    }
+
+    /** Keep a moved dialog on screen when the viewport or its contents resize. */
+    private constrainPosition = (): void => {
+        if (this.opened && this.containerElement.style.left) this.moveBy(0, 0);
+    };
+
+    /** Return the dialog to its normal layout when closing or entering fullscreen. */
+    private resetPosition(): void {
+        if (this.dragPointer && this.moveHandle?.hasPointerCapture(this.dragPointer.pointerId)) {
+            this.moveHandle.releasePointerCapture(this.dragPointer.pointerId);
+        }
+        this.dragPointer = null;
+        this.containerElement.style.left = '';
+        this.containerElement.style.top = '';
     }
 
     /** Portal outside stacking contexts without deleting an active duplicate. */
@@ -164,6 +235,8 @@ export class Modal extends BaseComponent {
 
     /** Wire swapped forms before their eagerly initialized Save shortcuts can run. */
     public onAfterSwap(): void {
+        // HTMX inserts an out-of-band footer before it inserts the form its buttons submit.
+        queueMicrotask((): void => this.clearActionFooter(true));
         for (const child of Array.from(this.modalBodyElement?.children || [])) {
             htmx.process(child as HTMLElement);
         }
@@ -192,6 +265,7 @@ export class Modal extends BaseComponent {
     /** Open with optional body classes without replacing another dialog's contents. */
     public open(bodyClass: string = ''): void {
         if (this.destroyed || !this.element.isConnected) return;
+        this.clearActionFooter(Boolean(this.element.dataset.modalInstanceOf));
         this.applyBodyClass(bodyClass);
         if (this.closeAnimationTimeoutId !== null) {
             window.clearTimeout(this.closeAnimationTimeoutId);
@@ -222,6 +296,7 @@ export class Modal extends BaseComponent {
     /** Close this dialog and its owned children, preserving any surviving parent. */
     public close(result: ModalCloseResult = 'dismissed'): void {
         if (!this.opened) return;
+        this.clearActionFooter();
         if (this.closeAnimationTimeoutId !== null) {
             if (result === 'saved') this.closeResult = result;
             return;
@@ -233,12 +308,21 @@ export class Modal extends BaseComponent {
         this.closeAnimationTimeoutId = window.setTimeout(this.finishClosing, 200);
     }
 
+    /** Clear temporary controls on reuse, or after a swap removes their associated form. */
+    private clearActionFooter(onlyIfFormRemoved: boolean = false): void {
+        const footer = this.containerElement?.querySelector<HTMLElement>(':scope > [data-modal-action-footer]');
+        if (!footer) return;
+        if (onlyIfFormRemoved && footer.querySelector<HTMLButtonElement>('button[form]')?.form) return;
+        footer.replaceChildren();
+    }
+
     /** Complete closure before notifying owners and disposing temporary form content. */
     private finishClosing = (): void => {
         this.closeAnimationTimeoutId = null;
         const target = this.closeEventTarget ?? this.opener;
         const result = this.closeResult;
         this.opened = false;
+        this.resetPosition();
         this.element.classList.remove('flex');
         this.element.classList.add('hidden');
         this.element.inert = false;
@@ -276,6 +360,7 @@ export class Modal extends BaseComponent {
     public destroy(): void {
         if (this.destroyed) return;
         this.destroyed = true;
+        this.sizeObserver?.disconnect();
         this.closeChildren();
         this.lifecycle?.abort();
         if (this.closeAnimationTimeoutId !== null) window.clearTimeout(this.closeAnimationTimeoutId);
@@ -320,6 +405,8 @@ export class Modal extends BaseComponent {
         const preferredSize = this.element.dataset.modalSize || 'md';
         const windowedSize = preferredSize === 'full' ? 'md' : preferredSize;
         const size = this.isFullscreen ? 'full' : windowedSize;
+        if (this.moveHandle) this.moveHandle.disabled = this.isFullscreen;
+        if (this.isFullscreen) this.resetPosition();
         const isLarge = size === 'lg' || size === 'xl';
         const fillBody = size === 'full' || isLarge;
         this.containerElement.classList.remove(...Object.values(MODAL_SIZE_CLASSES));

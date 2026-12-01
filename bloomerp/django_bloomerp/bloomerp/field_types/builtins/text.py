@@ -1,20 +1,24 @@
 from __future__ import annotations
 
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
+
+from django.core.exceptions import FieldDoesNotExist
 from django.utils.encoding import force_str
 from django.utils.translation import gettext_lazy as _
-from django.core.exceptions import FieldDoesNotExist
+
 from bloomerp.field_types.display_options import FieldDisplayOption
 from bloomerp.form_fields.choice_colors_field import ChoiceColorsField
-from bloomerp.widgets.colored_choices_widget import ColoredChoicesWidget
 from bloomerp.widgets.choice_color_mapping_widget import ChoiceColorMappingWidget
+from bloomerp.widgets.colored_choices_widget import ColoredChoicesWidget
 
 if TYPE_CHECKING:
     from bloomerp.models import ApplicationField
 
 from django import forms
-from bloomerp.field_types.utils.form_field_factories import form
-from bloomerp.lookups import builtins as lookups
+from django.db import models
+from django_countries.fields import CountryField
+
+from bloomerp.field_types.builtins.display import standard_display_options
 from bloomerp.field_types.construction import (
     BLANK_FIELD_OPTION,
     COMMON_CHOICE_FIELD_OPTIONS,
@@ -23,10 +27,19 @@ from bloomerp.field_types.construction import (
     HELP_TEXT_FIELD_OPTION,
     NULL_FIELD_OPTION,
 )
+from bloomerp.field_types.lookups import TEXT_LOOKUPS
+from bloomerp.field_types.registry import (
+    FieldConstruction,
+    FieldContext,
+    FieldTypeDefinition,
+    FieldTypeRegistry,
+)
+from bloomerp.field_types.utils.form_field_factories import form
 from bloomerp.field_types.utils.widget_factories import widget
 from bloomerp.form_fields.address_field import AddressFormField
 from bloomerp.form_fields.icon_field import IconFormField
 from bloomerp.form_fields.phone_number_field import PhoneNumberFormField
+from bloomerp.lookups import builtins as lookups
 from bloomerp.model_fields.address_field import AddressField
 from bloomerp.model_fields.code_field import CodeField
 from bloomerp.model_fields.icon_field import IconField
@@ -37,16 +50,6 @@ from bloomerp.widgets.phone_number_widget import PhoneNumberWidget
 from bloomerp.widgets.select_widget import InputSelectWidget
 from bloomerp.widgets.text_editor import BloomerpTextEditorWidget
 from bloomerp.widgets.url_widget import URLWidget
-from django.db import models
-from django_countries.fields import CountryField
-from bloomerp.field_types.registry import (
-    FieldContext,
-    FieldConstruction,
-    FieldTypeDefinition,
-    FieldTypeRegistry,
-)
-from bloomerp.field_types.builtins.display import standard_display_options
-from bloomerp.field_types.lookups import TEXT_LOOKUPS
 
 DEFAULT_TEXT_ROWS = 8
 
@@ -97,6 +100,8 @@ def choice_widget(context: FieldContext) -> forms.Widget:
     """Use a colored select for choices and a text input when choices disappear."""
     attrs: dict[str, Any] = dict(context.attrs)
     choices = attrs.pop("choices", []) or []
+    if context.form_field is not None:
+        choices = list(getattr(context.form_field, "choices", ()))
     if not choices:
         return InputSelectWidget(attrs=attrs)
     attrs.pop("colored_choices", None)
@@ -401,7 +406,7 @@ COUNTRY_FIELD = FieldTypeDefinition(
     model_field_cls=CountryField,
     label="Country Field",
     lookups=(lookups.EQUALS, lookups.NOT_EQUALS, lookups.VALUES_IN, lookups.IS_NULL),
-    construction=FieldConstruction(defaults={}, options=tuple(COMMON_FIELD_OPTIONS)),
+    construction=FieldConstruction(options=COMMON_FIELD_OPTIONS),
     display_options=standard_display_options,
 )
 

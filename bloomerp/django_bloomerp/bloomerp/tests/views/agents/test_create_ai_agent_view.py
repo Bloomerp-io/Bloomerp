@@ -82,8 +82,10 @@ class CreateAIAgentViewTests(BloomerpModelViewTestCase):
         """Encrypt only on final submission and persist typed settings and approvals."""
         self.select_provider()
         response = self.client.post(self.url, self.details(provider="anthropic"))
-        self.assertEqual(response.status_code, 302)
         model = AIAgent.objects.get()
+        self.assertRedirects(
+            response, model.get_absolute_url(), fetch_redirect_response=False
+        )
         self.assertEqual(model.provider, "openai")
         self.assertEqual(model.parameters, {"temperature": 0.5, "max_tokens": 500})
         self.assertEqual(model.max_tokens, 2000)
@@ -97,27 +99,52 @@ class CreateAIAgentViewTests(BloomerpModelViewTestCase):
         self.assertNotIn("wizard-secret", str(dict(self.client.session)))
         self.assertNotIn("ai_agent_create_wizard", self.client.session)
 
-    def prepare_details_scenario(self, scenario: RequestScenario) -> None:
-        """Select the provider through HTTP before one isolated final-step request."""
+    def prepare_htmx_submission(self, scenario: RequestScenario) -> None:
+        """Advance to the second step with the same HTMX target as the wizard form."""
+        self.client.force_login(self.user)
+        response = self.client.post(
+            self.url,
+            {"provider": "openai"},
+            query_params={"step": 0},
+            headers=scenario.headers,
+        )
+        self.assertContains(response, 'data-wizard-step-index="1"')
+        self.assertNotIn("HX-Redirect", response.headers)
+
+    def prepare_selected_tools_scenario(self, scenario: RequestScenario) -> None:
+        """Select the provider and an MCP integration for the final-step request."""
         self.client.force_login(self.user)
         self.select_provider()
-        if scenario.name == "Invalid details redact credentials":
-            scenario.data = self.details(parameter__temperature="9")
-        else:
-            self.integration = MCPIntegration.objects.create(
-                name="Shared tools", endpoint_url="https://example.com/mcp"
-            )
-            scenario.data = self.details(
-                internal_tool_mode="selected",
-                mcp_integrations=[str(self.integration.pk)],
-            )
+        self.integration = MCPIntegration.objects.create(
+            name="Shared tools", endpoint_url="https://example.com/mcp"
+        )
+        scenario.data = self.details(
+            internal_tool_mode="selected",
+            mcp_integrations=[str(self.integration.pk)],
+        )
 
     def invalid_details_redacted(self, response: HttpResponse) -> bool:
         """Keep nonsecret form inputs while rejecting invalid details without leaks."""
+        self.assertNotIn("HX-Redirect", response.headers)
+        self.assertContains(response, 'data-wizard-step-index="1"')
+        self.assertContains(response, "Review the highlighted fields.")
         self.assertContains(response, "Workspace assistant")
         self.assertNotContains(response, "wizard-secret")
         self.assertNotIn("wizard-secret", str(dict(self.client.session)))
         self.assertEqual(AIAgent.objects.count(), 0)
+        return True
+
+    def htmx_redirects_to_details(self, response: HttpResponse) -> bool:
+        """Verify the redirect opens the created agent's standalone Details page."""
+        agent = AIAgent.objects.get()
+        details_url = reverse("ai_agents_detail_overview", kwargs={"pk": agent.pk})
+        self.assertEqual(response.headers.get("HX-Redirect"), details_url)
+        self.assertEqual(response.content, b"")
+        self.assertNotIn("ai_agent_create_wizard", self.client.session)
+        details = self.client.get(details_url)
+        self.assertContains(details, 'id="main-content"')
+        self.assertContains(details, agent.name)
+        self.assertNotContains(details, 'id="wizard-root"')
         return True
 
     def selected_tools_persist(self, response: HttpResponse) -> bool:
@@ -159,13 +186,29 @@ class CreateAIAgentViewTests(BloomerpModelViewTestCase):
         return True
 
     def get_test_scenarios(self) -> list[RequestScenario]:
-        """Describe final-step validation and tool selections on the registered create route."""
+        """Describe final-step navigation, validation, and persistence on the create route."""
+        wizard_headers = {"HX-Request": "true", "HX-Target": "wizard-root"}
         return [
+            RequestScenario(
+                name="HTMX creation opens the agent Details page",
+                method="POST",
+                user=self.user,
+                data=self.details(),
+                query_params={"step": 1},
+                headers=wizard_headers,
+                prepare=self.prepare_htmx_submission,
+                expected=ExpectedResult(
+                    response_validators=self.htmx_redirects_to_details
+                ),
+            ),
             RequestScenario(
                 name="Invalid details redact credentials",
                 method="POST",
                 user=self.user,
-                prepare=self.prepare_details_scenario,
+                data=self.details(parameter__temperature="9"),
+                query_params={"step": 1},
+                headers=wizard_headers,
+                prepare=self.prepare_htmx_submission,
                 expected=ExpectedResult(
                     response_validators=self.invalid_details_redacted
                 ),
@@ -174,7 +217,7 @@ class CreateAIAgentViewTests(BloomerpModelViewTestCase):
                 name="Selected tools and integrations persist",
                 method="POST",
                 user=self.user,
-                prepare=self.prepare_details_scenario,
+                prepare=self.prepare_selected_tools_scenario,
                 expected=ExpectedResult(
                     status_code=302, response_validators=self.selected_tools_persist
                 ),

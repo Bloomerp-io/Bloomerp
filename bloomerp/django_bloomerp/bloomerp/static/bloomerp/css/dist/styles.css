@@ -320,6 +320,9 @@
   }
 }
 @layer utilities {
+  .\@container {
+    container-type: inline-size;
+  }
   .pointer-events-auto {
     pointer-events: auto;
   }
@@ -505,6 +508,9 @@
   .col-span-1 {
     grid-column: span 1 / span 1;
   }
+  .col-span-2 {
+    grid-column: span 2 / span 2;
+  }
   .col-span-3 {
     grid-column: span 3 / span 3;
   }
@@ -594,6 +600,9 @@
   }
   .my-8 {
     margin-block: calc(var(--spacing) * 8);
+  }
+  .ms-auto {
+    margin-inline-start: auto;
   }
   .me-2 {
     margin-inline-end: calc(var(--spacing) * 2);
@@ -2204,9 +2213,6 @@
   .gap-x-4 {
     column-gap: calc(var(--spacing) * 4);
   }
-  .gap-x-5 {
-    column-gap: calc(var(--spacing) * 5);
-  }
   .space-x-2 {
     :where(& > :not(:last-child)) {
       --tw-space-x-reverse: 0;
@@ -2841,12 +2847,6 @@
   .bg-warning-light {
     background-color: var(--color-warning-light);
   }
-  .bg-warning-light\/20 {
-    background-color: color-mix(in srgb, #fff3cd 20%, transparent);
-    @supports (color: color-mix(in lab, red, red)) {
-      background-color: color-mix(in oklab, var(--color-warning-light) 20%, transparent);
-    }
-  }
   .bg-white {
     background-color: var(--color-white);
   }
@@ -2886,6 +2886,9 @@
   }
   .p-1 {
     padding: calc(var(--spacing) * 1);
+  }
+  .p-1\.5 {
+    padding: calc(var(--spacing) * 1.5);
   }
   .p-2 {
     padding: calc(var(--spacing) * 2);
@@ -3246,9 +3249,6 @@
   }
   .whitespace-nowrap {
     white-space: nowrap;
-  }
-  .whitespace-pre-line {
-    white-space: pre-line;
   }
   .whitespace-pre-wrap {
     white-space: pre-wrap;
@@ -5029,6 +5029,26 @@
       border-color: var(--color-gray-200);
     }
   }
+  .\@xs\:col-span-1 {
+    @container (width >= 20rem) {
+      grid-column: span 1 / span 1;
+    }
+  }
+  .\@md\:col-span-1 {
+    @container (width >= 28rem) {
+      grid-column: span 1 / span 1;
+    }
+  }
+  .\@md\:grid-cols-2 {
+    @container (width >= 28rem) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  .\@md\:grid-cols-\[minmax\(0\,1fr\)_minmax\(0\,1fr\)_auto\] {
+    @container (width >= 28rem) {
+      grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto;
+    }
+  }
   .dark\:block {
     &:where(.dark, .dark *) {
       display: block;
@@ -5037,6 +5057,13 @@
   .dark\:hidden {
     &:where(.dark, .dark *) {
       display: none;
+    }
+  }
+  .dark\:divide-zinc-700 {
+    &:where(.dark, .dark *) {
+      :where(& > :not(:last-child)) {
+        border-color: var(--color-zinc-700);
+      }
     }
   }
   .dark\:border-amber-300 {
@@ -7484,6 +7511,9 @@
   flex-wrap: wrap;
   gap: .5rem;
   right: 1rem;
+}
+.workflow-inbox-preview .workflow-builder, .workflow-inbox-preview .workflow-builder[data-workflow-readonly="true"] #drawflow {
+  height: 100%;
 }
 .workflow-builder[data-workflow-readonly="true"] .node-body {
   display: none;

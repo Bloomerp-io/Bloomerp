@@ -22,6 +22,7 @@ from pydantic import (
     Field,
     JsonValue,
     RootModel,
+    ValidationError,
     field_validator,
     model_validator,
 )
@@ -110,6 +111,21 @@ class ModelModalities(AgentPayload):
             else ModelModality.FILE
         )
         return modality in self.input
+
+
+def supports_text_output(modalities: object) -> bool:
+    """Check declared output capabilities, including the default for omitted output."""
+    try:
+        return ModelModality.TEXT in ModelModalities.model_validate(modalities).output
+    except ValidationError:
+        return False
+
+
+class AgentDecisionResult(AgentPayload):
+    """Return a selected choice and a probability when supplied by the backend."""
+
+    key: str
+    probability: float | None = Field(default=None, ge=0, le=1)
 
 
 class AgentConfigSnapshot(AgentPayload):

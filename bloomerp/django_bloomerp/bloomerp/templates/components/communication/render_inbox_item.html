@@ -62,7 +62,7 @@
         </div>
     </header>
 
-    {% if item.item_type == "instant_messaging_item" %}
+    {% if renders_own_body and not error_message %}
         {{ content|safe }}
     {% else %}
     <div class="min-h-0 flex-1 overflow-y-auto">

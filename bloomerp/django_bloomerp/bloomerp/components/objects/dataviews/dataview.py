@@ -1,3 +1,4 @@
+import json
 import uuid
 from typing import Any
 
@@ -48,6 +49,7 @@ from bloomerp.services.preference_services import PreferenceManager
 from bloomerp.services.search_services import string_search_on_queryset
 from bloomerp.services.user_services import get_data_view_fields
 from bloomerp.tokens import (
+    REQUEST_TOKEN_HEADER,
     REQUEST_TOKEN_QUERY_KEYS,
     DataviewToken,
     RequestToken,
@@ -63,6 +65,7 @@ from bloomerp.views.mixins.htmx_mixin import HtmxMixin
 # -----------------------------------
 # Filter helpers
 # -----------------------------------
+DATAVIEW_RENDER_HEADER = "X-Bloomerp-Dataview-Render"
 SHELL_RESERVED_QUERY_KEYS = REQUEST_TOKEN_QUERY_KEYS | {
     "q",
     "selected_ids",
@@ -566,7 +569,16 @@ def dataview(
         search_querystring.pop(key, None)
         create_querystring.pop(key, None)
     create_component_url = state.create_url
-    render_id = str(uuid.uuid4())
+    htmx_target = (
+        getattr(getattr(request, "htmx", None), "target", None)
+        or request.headers.get("HX-Target", "")
+    )
+    is_data_section_request = str(htmx_target).lstrip("#") == "data-view-data-section"
+    # A results-only swap retains the root and its refresh listener.
+    render_id = request.headers.get(DATAVIEW_RENDER_HEADER) if is_data_section_request else str(uuid.uuid4())
+    dataview_headers = {DATAVIEW_RENDER_HEADER: render_id}
+    if context_id:
+        dataview_headers[REQUEST_TOKEN_HEADER] = context_id
     action_context = build_dataview_action_context(request, state, render_id=render_id)
     if create_component_url is None and can_create_dataview_object(action_context):
         create_component_url = reverse(
@@ -594,12 +606,6 @@ def dataview(
         if data_view_querystring
         else dataview_base_url
     )
-    htmx_target = (
-        getattr(getattr(request, "htmx", None), "target", None)
-        or request.headers.get("HX-Target", "")
-    )
-    is_data_section_request = str(htmx_target).lstrip("#") == "data-view-data-section"
-
     context = {
         'content_type_id': content_type_id,
         'queryset': pagination.queryset,
@@ -633,6 +639,7 @@ def dataview(
         'dataview_base_url': dataview_base_url,
         'data_view_url': data_view_url,
         'dataview_request_context_id': context_id,
+        'dataview_headers': json.dumps(dataview_headers),
         'request_context_headers': request_token_headers(context_id) if context_id else None,
         'renderer_operation_querystring': data_view_querystring,
         'initial_filters': request.GET.get('filter'),

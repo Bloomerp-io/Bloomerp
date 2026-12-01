@@ -96,10 +96,16 @@ function finishMainRequest(): void {
     document.documentElement.toggleAttribute('data-main-loading', pendingMainRequests > 0);
 }
 
-/** Tracks HTMX requests that target the panel or its main content swap container. */
+/** Tracks HTMX requests that replace the main panel or navigate to another detail tab. */
 function trackMainRequest(event: Event): void {
     const detail = (event as CustomEvent<HtmxResponseInfo>).detail;
-    if (!detail?.target?.matches('#main, #main-content') || !detail.xhr) return;
+    const target = detail?.target;
+    if (!target || !detail.xhr) return;
+
+    const isDetailTabRequest = target.matches('[data-detail-view-content]')
+        && event.target instanceof Element
+        && event.target.matches('[data-tab-link], [data-folder-tab-item]');
+    if (!target.matches('#main, #main-content') && !isDetailTabRequest) return;
 
     detail.xhr.addEventListener('loadstart', showMainLoadingRing, { once: true });
     detail.xhr.addEventListener('loadend', finishMainRequest, { once: true });

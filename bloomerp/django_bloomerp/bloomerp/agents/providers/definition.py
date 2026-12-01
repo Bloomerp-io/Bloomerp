@@ -2,14 +2,44 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from typing import Any
+from collections.abc import Callable, Sequence
+from os import PathLike
+from typing import Any, BinaryIO, Protocol, runtime_checkable
 
+from django.core.files import File
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from bloomerp.agents.definition import ModelModalities
-from bloomerp.agents.runtime import AgentRuntime, AgentRuntimeConfig
+from bloomerp.agents.runtime import (
+    AgentRuntime,
+    AgentRuntimeConfig,
+    AgentRuntimeCredentials,
+    AgentRuntimeRunRequest,
+)
 from bloomerp.utils.registry import RegistryDefinition
+
+
+type InvocationFile = str | PathLike[str] | BinaryIO | File
+
+
+class InvalidAgentOutput(ValueError):
+    """Indicate that a provider could not produce the requested response schema."""
+
+
+@runtime_checkable
+class DirectInvocationProvider(Protocol):
+    """Provider integration capable of answering a stateless prompt."""
+
+    def invoke[OutputT: BaseModel](
+        self,
+        request: AgentRuntimeRunRequest,
+        credentials: AgentRuntimeCredentials,
+        input_text: str,
+        files: Sequence[InvocationFile],
+        output_schema: type[OutputT] | None,
+    ) -> str | OutputT:
+        """Return plain text or an instance of the requested response schema."""
+        ...
 
 
 class AIProviderCredentialsSchema(BaseModel):
@@ -100,7 +130,7 @@ class AIProviderDefinition(RegistryDefinition):
         default=DefaultAIProviderCredentialsSchema, description="Pydantic schema for provider credentials."
     )
     config_schema: type[BaseModel] = Field(description="Pydantic schema for provider runtime settings.")
-    integration: Any = Field(default=None, description="Provider-specific integration metadata.")
+    integration: Any = Field(default=None, description="Provider-specific integration. Implement DirectInvocationProvider to accept stateless prompts.")
     model_identifier_factory: (
         Callable[[AIProviderCredentialsSchema, str | None], list[tuple[str, str]]]
         | None

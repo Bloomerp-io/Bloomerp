@@ -627,6 +627,7 @@ export default class ForeignFieldWidget extends BaseWidget {
             }));
     }
 
+    /** Render selected records and activate their detail links inside the application shell. */
     private renderSelectedState(): void {
         if (!this.selectedContainer) return;
 
@@ -648,6 +649,16 @@ export default class ForeignFieldWidget extends BaseWidget {
 
         if (overflowSelections.length) {
             this.selectedContainer.appendChild(this.createOverflowMenu(overflowSelections));
+        }
+        if (document.getElementById('main-content')) {
+            for (const link of this.selectedContainer.querySelectorAll<HTMLAnchorElement>('a[href]')) {
+                if (link.origin !== location.origin) continue;
+                link.setAttribute('hx-boost', 'true');
+                link.setAttribute('hx-target', '#main-content');
+                link.setAttribute('hx-swap', 'innerHTML');
+                link.setAttribute('hx-push-url', 'true');
+                htmx.process(link);
+            }
         }
     }
 

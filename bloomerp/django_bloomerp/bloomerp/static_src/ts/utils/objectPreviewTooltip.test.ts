@@ -192,6 +192,49 @@ async function keepPreviewInteractive(): Promise<void> {
 }
 test('preview survives nested copy and link clicks until hover leaves', keepPreviewInteractive);
 
+/** Activate the detail link supplied by the server after the preview has been fetched. */
+test('fetched preview links navigate the main panel', async (): Promise<void> => {
+    const url = '/objects/42/';
+    const html = markup.replace('id="preview-link"', `hx-get="${url}" hx-target="#main-content" hx-push-url="true"`);
+    const f = fixture({ responseFor: async (): Promise<Response> => new Response(html) });
+    try {
+        const main = f.w.document.createElement('main');
+        main.id = 'main-content';
+        f.w.document.body.append(main);
+        const tooltip = await open(f);
+        const paths: string[] = [];
+        tooltip.addEventListener('htmx:configRequest', (event: Event): void => {
+            const { path, target } = (event as CustomEvent<{ path: string; target: HTMLElement }>).detail;
+            assert.equal(target, main);
+            paths.push(path);
+            event.preventDefault();
+        });
+        tooltip.querySelector('a')!.click();
+        assert.deepEqual(paths, [url]);
+    } finally { f.close(); }
+});
+
+test('preview details button targets the modal for the hovered record', async (): Promise<void> => {
+    const url = '/objects/42/details/';
+    const html = `${markup}<button data-preview-open-details hx-get="${url}" hx-target="#modal-body">Open details</button>`;
+    const f = fixture({ responseFor: async (): Promise<Response> => new Response(html) });
+    try {
+        const modal = f.w.document.createElement('div');
+        modal.id = 'modal-body';
+        f.w.document.body.append(modal);
+        const tooltip = await open(f);
+        const requests: string[] = [];
+        tooltip.addEventListener('htmx:configRequest', (event: Event): void => {
+            const { path, target } = (event as CustomEvent<{ path: string; target: HTMLElement }>).detail;
+            assert.equal(target, modal);
+            requests.push(path);
+            event.preventDefault();
+        });
+        tooltip.querySelector<HTMLButtonElement>('[data-preview-open-details]')!.click();
+        assert.deepEqual(requests, [url]);
+    } finally { f.close(); }
+});
+
 /** Clipboard permission failure is visible, recoverable and does not dismiss the preview. */
 async function clipboardFailure(): Promise<void> {
     const f = fixture({ rejectCopy: true });

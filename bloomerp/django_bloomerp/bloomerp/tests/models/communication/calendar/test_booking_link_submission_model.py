@@ -40,10 +40,11 @@ class TestBookingLinkSubmissionModel(CalendarFixtures, BloomerpModelTestCase):
         event.inboxes.add(self.inbox, self.team_inbox)
 
     def has_event(self, submission: BookingLinkSubmission) -> bool:
-        """Verify reverse event access, retained visitor details, and submission time."""
+        """Verify event access, visitor details, and empty answers for old-style submissions."""
         return (
             submission.calendar_event.inboxes.count() == 2
             and submission.booking_link_id == self.booking.pk
             and submission.submitted_at is not None
             and submission.name == "Visitor"
+            and submission.answers == {}
         )

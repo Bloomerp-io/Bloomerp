@@ -42,7 +42,7 @@ from bloomerp.communication.definition import (
 from bloomerp.communication.inbox_sources import InboxEventSource
 from bloomerp.utils.registry import RegistryDefinition
 
-from .inbox_source import render_inbox_conversation
+from .inbox_source import read_conversation_details, render_inbox_conversation
 
 
 class IMUnsupportedOperation(NotImplementedError):
@@ -582,6 +582,8 @@ INSTANT_MESSAGING = InboxFolderTypeDefinition(
         icon="fa fa-message",
         source_model="bloomerp.IMConversation",
         on_render=render_inbox_conversation,
+        renders_own_body=lambda item: True,
+        on_structured_read=read_conversation_details,
         on_mark_as_read=None,
     ),
 )

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { JSDOM } from 'jsdom';
+
 import { workflowFormToParameters } from './formParameters.ts';
 
 interface TestControl {
@@ -132,3 +134,42 @@ test('preserves non-checkbox parsing, multi-values, and CSRF exclusion', () => {
         globalThis.FormData = originalFormData;
     }
 });
+
+/** Preserve mapping text and reject duplicate keys before converting rows to an object. */
+function checkMappingSerialization(): void {
+    const dom = new JSDOM(`<form>
+        <textarea name="criteria" data-workflow-parameter-type="string">123</textarea>
+        <div bloomerp-component="mapping-widget" data-mapping-name="choices">
+            <input type="hidden" name="choices__present" value="1">
+            <input type="hidden" name="choices__rows" value="2">
+            <input name="choices__key_2" value="Billing-v2">
+            <textarea name="choices__value_2">123</textarea>
+            <input type="hidden" name="choices__rows" value="5">
+            <input name="choices__key_5" value="support_team">
+            <textarea name="choices__value_5">  Technical support  </textarea>
+            <input type="hidden" name="choices__rows" value="6">
+            <input name="choices__key_6">
+            <textarea name="choices__value_6"></textarea>
+            <template><input name="choices__key___prefix__"></template>
+        </div>
+    </form>`);
+    const originalFormData = globalThis.FormData;
+    globalThis.FormData = dom.window.FormData as typeof FormData;
+    try {
+        const form = dom.window.document.querySelector('form')!;
+        assert.deepEqual(workflowFormToParameters(form), {
+            criteria: '123',
+            choices: { 'Billing-v2': '123', support_team: '  Technical support  ' },
+        });
+        const key = form.querySelector<HTMLInputElement>('[name="choices__key_5"]')!;
+        key.value = 'Billing-v2';
+        assert.throws(() => workflowFormToParameters(form), /must be unique/);
+        key.value = 'Key with spaces';
+        assert.equal(workflowFormToParameters(form).choices['Key with spaces'], '  Technical support  ');
+    } finally {
+        globalThis.FormData = originalFormData;
+        dom.window.close();
+    }
+}
+
+test('stores mapping rows as a single parameter and rejects duplicate keys', checkMappingSerialization);

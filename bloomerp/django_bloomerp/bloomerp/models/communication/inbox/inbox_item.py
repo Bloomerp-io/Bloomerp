@@ -1,9 +1,12 @@
-from django.utils.translation import gettext_lazy as _
-from typing import Type
+from typing import TYPE_CHECKING, Type
 
 from django.db import models
 from django.db.models import Q
-from django.http import HttpRequest
+from django.http import Http404, HttpRequest
+from django.shortcuts import get_object_or_404
+from django.utils.translation import gettext_lazy as _
+from pydantic import JsonValue
+
 from bloomerp.communication.definition import InboxItemTypeDefinition
 from bloomerp.communication.registry import (
     INBOX_FOLDER_REGISTRY,
@@ -12,6 +15,10 @@ from bloomerp.communication.registry import (
 from bloomerp.models import BloomerpModel
 from bloomerp.models.definition import ActivityLogSettings, BloomerpModelConfig, SearchSettings
 from bloomerp.modules.communication import CommunicationModule
+
+if TYPE_CHECKING:
+    from bloomerp.models.users.user import AbstractBloomerpUser
+
 
 class InboxItem(BloomerpModel):
     class Meta:
@@ -144,6 +151,37 @@ class InboxItem(BloomerpModel):
         return self.get_inbox_item_type().on_render(
             self, request
         ) if self.get_inbox_item_type() else ""
+
+    def read_structured(self, user: "AbstractBloomerpUser") -> dict[str, JsonValue]:
+        """Return the visible item summary and optional details without marking it read.
+
+        Raise Http404 when the saved item is unavailable to the user.
+        """
+        from bloomerp.communication.utils.permissions import accessible_inbox_items
+
+        if not user.is_authenticated or not user.is_active:
+            raise Http404("Inbox item not found.")
+        item = get_object_or_404(
+            accessible_inbox_items(user).select_related("folder"), pk=self.pk
+        )
+        try:
+            definition = item.get_inbox_item_type()
+        except ValueError:
+            # A saved item can outlast the registration for its type.
+            definition = None
+        read_details = definition.on_structured_read if definition else None
+        return {
+            "id": str(item.pk),
+            "item_type": item.item_type,
+            "title": item.title,
+            "actor": item.actor,
+            "snippet": item.snippet,
+            "datetime_received": (
+                item.datetime_received.isoformat() if item.datetime_received else None
+            ),
+            "is_read": item.is_read,
+            "details": read_details(item, user) if read_details else {},
+        }
 
     def save(self, *args, **kwargs):
         should_backfill_received = self.datetime_received is None

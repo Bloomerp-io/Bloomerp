@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Callable
+from typing import TYPE_CHECKING, Any
 
 from django import forms
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.template import engines
 from pydantic import ConfigDict, Field
 
-from bloomerp.field_types.construction import FieldConstructionOption
+from bloomerp.field_types.construction import (
+    FieldConstructionOption,
+    construction_value_reference,
+)
 from bloomerp.field_types.display_options import FieldDisplayOption
 from bloomerp.lookups.definition import Lookup
 from bloomerp.utils.registry import BaseRegistry, RegistryDefinition
@@ -28,6 +32,7 @@ class FieldContext:
     application_field: ApplicationField | None = None
     attrs: Mapping[str, Any] = field(default_factory=dict)
     layout_config: Mapping[str, Any] = field(default_factory=dict)
+    form_field: forms.Field | None = None
 
 
 WidgetFactory = Callable[[FieldContext], forms.Widget]
@@ -41,14 +46,56 @@ BatchValueLoader = Callable[[Sequence[models.Model], Sequence["ApplicationField"
 
 @dataclass(frozen=True, kw_only=True)
 class FieldConstruction:
-    """Configuration for module generation and the model builder."""
+    """Configuration for constructing model fields and schema-backed inputs."""
 
     defaults: Mapping[str, Any] = field(default_factory=dict)
     options: tuple[FieldConstructionOption, ...] = ()
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
+        """Freeze constructor options in their declared order."""
         object.__setattr__(self, "options", tuple(self.options))
 
+    def get_defaults(self) -> dict[str, Any]:
+        """Combine per-option defaults with field-specific constructor defaults."""
+        return {
+            **{option.id: option.default_value for option in self.options if option.default_value is not None},
+            **self.defaults,
+        }
+
+    def resolve_settings(self, settings: Mapping[str, Any]) -> dict[str, Any]:
+        """Validate saved settings and return only declared constructor arguments."""
+        defaults = self.get_defaults()
+        options = {option.id: option for option in self.options}
+        resolved = dict(defaults)
+        for key, value in settings.items():
+            option = options.get(key)
+            if option is None:
+                if key not in self.defaults or value != construction_value_reference(defaults[key]):
+                    raise ValidationError(f"Unknown or fixed setting: {key}.")
+                continue
+            default = defaults.get(key)
+            if callable(default) and value == construction_value_reference(default):
+                continue
+            resolved[key] = option.resolve(value)
+
+        for option in self.options:
+            value = resolved.get(option.id)
+            if option.required and value in (None, "", []):
+                raise ValidationError(f"{option.label} is required.")
+            if value and any(resolved.get(other) for other in option.mutually_exclusive_with):
+                raise ValidationError(f"{option.label} conflicts with another setting.")
+            if option.id not in settings and option.id in resolved and not callable(value):
+                resolved[option.id] = option.resolve(value)
+        return resolved
+
+    def build_form_field(
+        self, model_field_cls: type[models.Field] | None, settings: Mapping[str, Any],
+    ) -> forms.Field | None:
+        """Build Django's default form field from the validated constructor settings."""
+        kwargs = self.resolve_settings(settings)
+        if model_field_cls is None:
+            return None
+        return model_field_cls(**kwargs).formfield()
 
 
 def _render_field_value(application_field: ApplicationField, instance: models.Model) -> Any:

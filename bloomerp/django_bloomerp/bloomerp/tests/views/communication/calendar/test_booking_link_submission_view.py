@@ -4,6 +4,7 @@ from unittest.mock import Mock, patch
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
+from bs4 import BeautifulSoup
 from django.contrib.contenttypes.models import ContentType
 from django.http import HttpResponse
 from django.test import TestCase, override_settings
@@ -35,6 +36,7 @@ from bloomerp.tests.base import (
 from bloomerp.tests.communication.conferencing.test_configuration import (
     conferencing_config,
 )
+from bloomerp.utils.models import get_detail_view_url
 from bloomerp.views.communication.calendar.cancel import cancel_calendar_event
 from bloomerp.widgets.booking_location_widget import CREATE_BOOKING_CONFERENCE
 
@@ -94,6 +96,12 @@ class TestBookingLinkSubmissionView(BloomerpDetailViewTestCase):
             "slot": self.start.isoformat(),
             "name": "Guest name",
             "email": "guest@example.com",
+        }
+        intake_data = {
+            **data,
+            "question-reason": "Discuss a project <script>example()</script>",
+            "question-guests": "3",
+            "question-phone": "+32 470 12 34 56",
         }
         return [
             RequestScenario(
@@ -188,6 +196,49 @@ class TestBookingLinkSubmissionView(BloomerpDetailViewTestCase):
                 ),
             ),
             RequestScenario(
+                name="Public forms show ordered questions and their required states",
+                prepare=self.add_intake_questions,
+                expected=ExpectedResult(response_validators=self.renders_intake_questions),
+            ),
+            RequestScenario(
+                name="A required intake answer is validated before any booking is written",
+                method="POST",
+                data=data,
+                prepare=self.add_intake_questions,
+                expected=ExpectedResult(response_validators=self.rejects_missing_answer),
+            ),
+            RequestScenario(
+                name="Automatic booking records typed answers for the organizer",
+                method="POST",
+                data=intake_data,
+                prepare=self.add_intake_questions,
+                follow=True,
+                expected=ExpectedResult(response_validators=[
+                    self.approved_event, self.has_typed_intake_answers, self.organizer_sees_answers,
+                ]),
+            ),
+            RequestScenario(
+                name="Manual booking retains intake answers with the pending submission",
+                method="POST",
+                data=intake_data,
+                prepare=[self.add_intake_questions, self.use_manual_approval],
+                follow=True,
+                expected=ExpectedResult(response_validators=[
+                    self.pending_submission, self.has_typed_intake_answers,
+                ]),
+            ),
+            RequestScenario(
+                name="A malformed stored public schema cannot expose a related-record picker",
+                method="POST",
+                data=data,
+                prepare=self.store_unsafe_intake_schema,
+                expected=ExpectedResult(response_validators=[
+                    self.contains_text("Booking is temporarily unavailable."),
+                    self.does_not_contain_text("Private relation field"),
+                    self.no_submission,
+                ]),
+            ),
+            RequestScenario(
                 name="Auto-approved bookings receive distinct conference links",
                 method="POST",
                 data=data,
@@ -223,6 +274,66 @@ class TestBookingLinkSubmissionView(BloomerpDetailViewTestCase):
                 expected=ExpectedResult(response_validators=self.approved_pending_meeting),
             ),
         ]
+
+    def add_intake_questions(self, _scenario: RequestScenario) -> None:
+        """Publish a required text question with optional guest count and phone number."""
+        self.booking.question_schema = [
+            {
+                "name": "reason", "type": "TextField",
+                "settings": {"blank": False, "verbose_name": "Why would you like to meet?"},
+            },
+            {"name": "guests", "type": "IntegerField", "settings": {}},
+            {"name": "phone", "type": "PhoneNumberField", "settings": {}},
+        ]
+        self.booking.save(update_fields=["question_schema"])
+
+    def store_unsafe_intake_schema(self, _scenario: RequestScenario) -> None:
+        """Simulate a stored value that bypassed normal Booking Link validation."""
+        BookingLink.objects.filter(pk=self.booking.pk).update(question_schema=[
+            {
+                "name": "private_relation", "type": "ForeignKey",
+                "settings": {"to": "bloomerp.inbox", "verbose_name": "Private relation field"},
+            }
+        ])
+
+    def renders_intake_questions(self, response: HttpResponse) -> bool:
+        """Verify public labels, controls, order, and isolation from booking fields."""
+        html = BeautifulSoup(response.content, "html.parser")
+        questions = html.select('[name^="question-"]')
+        self.assertEqual([field["name"] for field in questions], ["question-reason", "question-guests", "question-phone"])
+        self.assertEqual(questions[0].name, "textarea")
+        self.assertTrue(questions[0].has_attr("required"))
+        self.assertEqual(questions[1]["type"], "number")
+        self.assertFalse(questions[1].has_attr("required"))
+        self.assertEqual(questions[2]["type"], "tel")
+        self.assertContains(response, "Why would you like to meet?")
+        self.assertIsNotNone(html.select_one('input[name="email"]'))
+        return True
+
+    def rejects_missing_answer(self, response: HttpResponse) -> bool:
+        """Keep validation errors by the unanswered field and retain no submission."""
+        self.assertIn("This field is required.", response.context["form"].errors["question-reason"])
+        return not self.booking.submissions.exists()
+
+    def has_typed_intake_answers(self, response: HttpResponse) -> bool:
+        """Check the stored JSON object and keep it out of the public confirmation."""
+        answers = self.booking.submissions.get().answers
+        self.assertEqual(answers, {"reason": "Discuss a project <script>example()</script>", "guests": 3, "phone": "+32470123456"})
+        self.assertNotContains(response, "Discuss a project")
+        return True
+
+    def organizer_sees_answers(self, _response: HttpResponse) -> bool:
+        """Show recorded answers as escaped content in the organizer's submission layout."""
+        self.client.force_login(self.admin_user)
+        url = reverse(get_detail_view_url(BookingLinkSubmission), args=[self.booking.submissions.get().pk])
+        rendered = self.client.get(url)
+        self.assertEqual(rendered.status_code, 200)
+        answers = BeautifulSoup(rendered.content, "html.parser").select_one("[data-booking-answers]")
+        self.assertIsNotNone(answers)
+        self.assertIn("Reason", answers.get_text())
+        self.assertIn("Discuss a project <script>example()</script>", answers.get_text())
+        self.assertIsNone(answers.select_one("script"))
+        return True
 
     def disable_link(self, scenario: RequestScenario) -> None:
         """Deactivate the offering after the visitor obtained its link."""

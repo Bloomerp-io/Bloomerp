@@ -1961,6 +1961,8 @@ pre[data-text-editor-code-block] {
 .workflow-builder[data-workflow-readonly="true"] { margin: 0; }
 .workflow-builder[data-workflow-readonly="true"] #drawflow { height: clamp(20rem, 50vh, 32rem); }
 .workflow-builder[data-workflow-readonly="true"] .workflow-toolbar { display: flex; flex-wrap: wrap; gap: .5rem; right: 1rem; }
+.workflow-inbox-preview .workflow-builder,
+.workflow-inbox-preview .workflow-builder[data-workflow-readonly="true"] #drawflow { height: 100%; }
 .workflow-builder[data-workflow-readonly="true"] .node-body { display: none; }
 
 .workflow-toolbar, .workflow-selection-actions {

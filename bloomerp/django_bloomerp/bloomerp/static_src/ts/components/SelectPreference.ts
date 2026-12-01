@@ -233,7 +233,7 @@ export class SelectPreference extends BaseComponent {
     private async refreshRegion(region: HTMLElement, path: string, signal: AbortSignal): Promise<void> {
         const tabs = region.dataset.preferenceRefresh === "detail-tabs" ? getComponent(region) : null;
         const embeddedPane = tabs instanceof DetailTabs
-            ? region.closest<HTMLElement>('[data-split-view-detail-pane], [id^="drawer-detail-pane-"]')
+            ? region.closest<HTMLElement>('[data-split-view-detail-pane], [id^="drawer-detail-pane-"], #bloomerp-general-use-modal-body, #bloomerp-general-use-drawer-body')
             : null;
         const modalBody = region.closest<HTMLElement>("[data-modal-body]");
         let tabUrl: string | null = null;

@@ -1,6 +1,8 @@
 from dataclasses import dataclass
+from functools import partial
 import json
 from typing import Any, Literal
+from uuid import UUID
 
 from django.core.files.base import ContentFile
 from django.db import DatabaseError, transaction
@@ -20,6 +22,7 @@ from bloomerp.automation.serialization import (
     deserialize_workflow_value,
     serialize_workflow_value,
 )
+from bloomerp.automation.values import run_initiator_id
 from bloomerp.automation.workflow_state import ScopeKey, WorkflowRunState
 from bloomerp.celery.tasks.workflow_task import resume_workflow_async, run_workflow_async
 from bloomerp.channels.workflows.events import send_workflow_run_event
@@ -38,7 +41,13 @@ _IN_FAILED_SQL_TRANSACTION = "25P02"
 
 
 class _WorkflowPaused(Exception):
-    pass
+    """Stop graph traversal at a persisted pause checkpoint."""
+
+    def __init__(self, step: WorkflowRunStep, result: PauseResult) -> None:
+        """Carry the paused step until the run status has been saved."""
+        super().__init__()
+        self.step = step
+        self.result = result
 
 
 @dataclass(frozen=True)
@@ -54,8 +63,14 @@ def _create_workflow_run(
     workflow: Workflow,
     start_node: WorkflowNode | None,
     client_request_id: str | None,
+    *,
+    started_by_id: int | None,
+    origin_tab_id: UUID | None,
 ) -> WorkflowRun:
+    """Persist the run and its origin before dispatching any work."""
     workflow_run = WorkflowRun.objects.create(
+        started_by_id=started_by_id,
+        origin_tab_id=origin_tab_id,
         workflow=workflow,
         start_node=start_node,
         status=WorkflowRunStatus.QUEUED,
@@ -217,25 +232,17 @@ def _trace_node(
     trace.append(entry)
 
 
-def load_step_output(step: WorkflowRunStep) -> dict | Any:
-    """Loads the output of a step into python
-
-    Args:
-        step (WorkflowRunStep): the workflow run step
-
-    Raises:
-        ValueError: raises when workflow does not contain step output
-
-    Returns:
-        dict | Any: the step output
-    """
+def load_serialized_step_output(step: WorkflowRunStep) -> Any:
+    """Read the saved JSON output without resolving workflow object references."""
     if not step.output_file:
         raise ValueError("Workflow run step does not contain a stored output.")
-
     with step.output_file.open("rb") as output_file:
-        return deserialize_workflow_value(
-            json.loads(output_file.read().decode("utf-8"))
-        )
+        return json.load(output_file)
+
+
+def load_step_output(step: WorkflowRunStep) -> Any:
+    """Restore a saved step output for workflow execution."""
+    return deserialize_workflow_value(load_serialized_step_output(step))
 
 
 def _execute_workflow_state(
@@ -243,20 +250,22 @@ def _execute_workflow_state(
     workflow_run: WorkflowRun,
     state: WorkflowRunState,
     start_frames: list[WorkflowExecutionFrame],
-    related_object=None,
+    related_object: Any | None = None,
     client_request_id: str | None = None,
 ) -> WorkflowRun:
+    """Execute the pending frames in the context of the saved workflow run."""
     execution_trace: list[dict] = []
     transient_outputs = {}
     workflow_run.execution_trace = execution_trace
 
     def _execute_recursive(
         node: WorkflowNode,
-        input_data,
+        input_data: Any,
         from_node: WorkflowNode | None = None,
         from_step: WorkflowRunStep | None = None,
         scope_key: ScopeKey = (),
     ) -> None:
+        """Execute a node with its incoming value and follow its outgoing edges."""
         current_sequence = state.next_sequence
         state.next_sequence += 1
         state.current_node_id = node.id
@@ -387,7 +396,7 @@ def _execute_workflow_state(
             ),
         )
         if is_paused:
-            raise _WorkflowPaused
+            raise _WorkflowPaused(current_step, output_data)
 
         if isinstance(output_data, StopBranchResult):
             return
@@ -441,6 +450,7 @@ def _execute_workflow_state(
                 scope_key=scope_key,
             )
 
+    token = run_initiator_id.set(workflow_run.started_by_id)
     try:
         for frame in start_frames:
             _execute_recursive(
@@ -450,7 +460,7 @@ def _execute_workflow_state(
                 from_step=frame.from_step,
                 scope_key=frame.scope_key,
             )
-    except _WorkflowPaused:
+    except _WorkflowPaused as pause:
         _mark_workflow_run_finished(
             workflow_run,
             WorkflowRunStatus.PAUSED,
@@ -458,6 +468,8 @@ def _execute_workflow_state(
             client_request_id,
             finished=False,
         )
+        if pause.result.on_paused is not None:
+            transaction.on_commit(partial(pause.result.on_paused, pause.step), robust=True)
         return workflow_run
     except Exception:
         _mark_workflow_run_finished(
@@ -475,6 +487,8 @@ def _execute_workflow_state(
             completed_at=timezone.now(),
         )
         raise
+    finally:
+        run_initiator_id.reset(token)
 
     _mark_workflow_run_finished(
         workflow_run,
@@ -507,6 +521,7 @@ def run_workflow_sync(
     workflow_run: WorkflowRun | None = None,
     client_request_id: str | None = None,
 ) -> WorkflowRun | None:
+    """Execute an active workflow synchronously, reusing a queued run when supplied."""
     if start_node is not None and start_node.workflow_id != workflow.id:
         raise ValueError("Start node does not belong to the workflow.")
 
@@ -526,6 +541,7 @@ def run_workflow_sync(
             workflow,
             start_node,
             client_request_id,
+            started_by_id=None, origin_tab_id=None,
         )
     elif workflow_run.workflow_id != workflow.id:
         raise ValueError("Workflow run does not belong to the workflow.")
@@ -682,6 +698,8 @@ def run_workflow(
     trigger_data: dict,
     *,
     start_node: WorkflowNode | None = None,
+    started_by_id: int | None = None,
+    origin_tab_id: UUID | None = None,
     force: Literal["SYNC", "ASYNC"] | None = None,
     client_request_id: str | None = None,
 ) -> WorkflowRun | None:
@@ -710,6 +728,7 @@ def run_workflow(
         workflow,
         start_node,
         client_request_id,
+        started_by_id=started_by_id, origin_tab_id=origin_tab_id,
     )
     if run_asynchronously:
         try:

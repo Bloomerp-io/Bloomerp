@@ -11,7 +11,7 @@ from bloomerp.automation.schema import (
     WorkflowValueField,
     remap_schema_field_paths,
 )
-from bloomerp.automation.values import TEMPLATE_PATTERN, get_path_value, stringify_value
+from bloomerp.automation.values import TEMPLATE_PATTERN, expression_context, get_path_value, stringify_value
 from bloomerp.communication.builtins.emails.base_adapter import (
     EmailSendResult,
     EmailSendUnconfirmed,
@@ -70,7 +70,7 @@ def resolve_email_html_body(template: str, input_data: dict) -> str:
 
     def replace_reference(match: re.Match[str]) -> str:
         """Resolve one workflow reference as safe HTML text."""
-        value = get_path_value({"input": input_data}, match.group(1))
+        value = get_path_value(expression_context(input_data), match.group(1))
         return html.escape(stringify_value(value), quote=True)
 
     return TEMPLATE_PATTERN.sub(replace_reference, template)

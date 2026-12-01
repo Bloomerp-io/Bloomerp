@@ -78,6 +78,8 @@ IN_APP_NOTIFICATIONS = InboxFolderTypeDefinition(
         name_plural="Notifications",
         icon="fa fa-bell",
         on_render=SystemMessage.resolve_render,
+        renders_own_body=lambda item: SystemMessage.item_definition(item).cls.renders_own_body,
+        on_structured_read=lambda item, _user: SystemMessage.read_details(item),
         actions=[
             MARK_INBOX_ITEM_AS_READ_ACTION,
             DELETE_INBOX_ITEM_ACTION,

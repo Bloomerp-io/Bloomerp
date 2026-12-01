@@ -88,7 +88,8 @@ class ObjectActionSettings(BaseModel):
         default=None,
         description=(
             "Registered object action IDs and dropdown groups in display order. "
-            "Omit to use the registry defaults or pass an empty list to hide all record actions."
+            "Omit or set to None to include the built-in actions and registered actions matching this model. "
+            "An explicit list controls membership and order. An empty list hides all record actions."
         ),
     )
 
@@ -194,7 +195,7 @@ class ObjectActionDefinition(BaseActionDefinition[ObjectActionContext]):
     the originating dataview. Register the definition using its ID as the key.
 
     <!--START_BLOOMERP_EXAMPLE title="Show the record ID" kind="extension"-->
-    Add `example-show-record-id` to a model's object action list.
+    Models with an unset action layout include matching registered actions automatically.
 
     ```python
     from django.http import HttpResponse

@@ -226,7 +226,7 @@ def calendar_booking_links_token(context: DataviewActionContext) -> RequestToken
                 )],
                 field_permissions={
                     name: [view] for name in (
-                        "name", "email", "booking_link", "submitted_at", "requested_start", "requested_end",
+                        "name", "email", "booking_link", "submitted_at", "requested_start", "requested_end", "answers",
                     )
                 },
             )],

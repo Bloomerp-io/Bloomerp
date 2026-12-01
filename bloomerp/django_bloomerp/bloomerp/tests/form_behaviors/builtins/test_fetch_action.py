@@ -175,7 +175,18 @@ class TestFetchAction(BloomerpBehaviorActionTestCase):
         selected_result = BehaviorResult(
             values=(FieldValueUpdate(field="work_order", value=str(self.work_order.pk)),),
         )
+        draft_rows = [{"quantity": 1}, {"product": None, "quantity": 2}]
         return [
+            BehaviorActionScenario(
+                name="Leave optional product lookups empty on incomplete invoice lines",
+                context=self._context("lines", draft_rows),
+                config={
+                    **self._row_config(),
+                    "filters": self._filters("id", "{{ row.product }}"),
+                },
+                listener=self._field("work_order"), target=self._field("lines"),
+                expected_result=BehaviorResult(),
+            ),
             BehaviorActionScenario(
                 name="Select the filtered record itself into a UUID relation",
                 context=self._record_context(),

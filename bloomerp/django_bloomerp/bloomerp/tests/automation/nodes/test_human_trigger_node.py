@@ -11,8 +11,12 @@ class TestHumanTriggerNode(BloomerpWorkflowNodeTestCase):
     executor_class = HumanTrigger
 
     def get_test_scenarios(self) -> list[WorkflowNodeScenario]:
+        """Preserve raw JSON and the saved default merge when a schema is absent."""
         return [
             WorkflowNodeScenario(
-                name=""
-            )
+                name="Legacy manual trigger merges saved defaults",
+                parameters={"data": {"first_name": "Default", "last_name": "Lovelace"}},
+                trigger_data={"first_name": "Ada", "age": 31},
+                expected_output={"first_name": "Ada", "age": 31, "last_name": "Lovelace"},
+            ),
         ]

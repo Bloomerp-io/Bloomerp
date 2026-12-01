@@ -4,10 +4,14 @@ Executors return ordinary Python values for normal continuation. They return
 one of these result objects only when they need to influence workflow routing.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from bloomerp.automation.workflow_state import ScopeKey
+
+if TYPE_CHECKING:
+    from bloomerp.models.automation.workflow_run_step import WorkflowRunStep
 
 
 @dataclass(frozen=True)
@@ -38,6 +42,7 @@ class PauseResult:
     """Pause this workflow run until the current step is resumed."""
 
     output: Any
+    on_paused: Callable[["WorkflowRunStep"], None] | None = None
 
 
 @dataclass(frozen=True)

@@ -1,0 +1,25 @@
+{% load i18n %}
+<div class="ms-auto flex flex-wrap items-center gap-2">
+    {% if related_object.available and related_object.url %}
+        <a href="{{ related_object.url }}" hx-get="{{ related_object.url }}" hx-target="#main-content" hx-push-url="true"
+           class="btn btn-secondary btn-sm">{{ related_object.label }}</a>
+    {% endif %}
+    {% if run_available and workflow.run_url %}
+        <a href="{{ workflow.run_url }}" hx-get="{{ workflow.run_url }}" hx-target="#main-content"
+           hx-push-url="true" class="btn btn-secondary btn-sm">{% translate "Open workflow run" %}</a>
+    {% endif %}
+    {% if approval_step.status == "PAUSED" %}
+        <span hidden hx-get="{% url 'components_render_inbox_item' item_id=item.pk %}"
+              hx-trigger="workflow-approval-updated-{{ approval_step.pk }} from:body"
+              hx-target="#inbox-item-render-target" hx-swap="innerHTML"></span>
+        {% if can_approve %}
+            <button type="button" class="btn btn-primary btn-sm" title="{{ approval_message }}"
+                    hx-get="{% url 'components_automation_approve_workflow_continuation' workflow_run_id=workflow.workflow_run_id %}?step_id={{ approval_step.pk }}"
+                    hx-target="#bloomerp-general-use-modal-body" bloomerp-open-modal="bloomerp-general-use-modal"
+                    bloomerp-set-modal-title-for="bloomerp-general-use-modal"
+                    bloomerp-set-modal-title-to="{% translate 'Review workflow' %}" bloomerp-set-modal-size-to="lg">
+                {% translate "Review and approve" %}
+            </button>
+        {% endif %}
+    {% endif %}
+</div>

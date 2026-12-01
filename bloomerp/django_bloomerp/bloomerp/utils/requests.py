@@ -1,4 +1,5 @@
 from ipaddress import ip_address
+from uuid import UUID
 from dataclasses import dataclass
 from django.contrib import messages
 import re
@@ -19,6 +20,14 @@ from bloomerp.utils.renderer import render_field
 MODAL_CREATE_HEADER = "X-Bloomerp-Modal-Create"
 CREATE_MODAL_BODY_ID = "bloomerp-general-use-modal-body"
 CREATE_DRAWER_BODY_ID = "bloomerp-general-use-drawer-body"
+
+
+def originating_tab_id(request: HttpRequest) -> UUID | None:
+    """Read the optional browser tab identifier used for targeted notifications."""
+    try:
+        return UUID(request.headers.get("X-Bloomerp-Tab-Id", ""))
+    except ValueError:
+        return None
 
 
 def is_drawer_create(request: HttpRequest) -> bool:

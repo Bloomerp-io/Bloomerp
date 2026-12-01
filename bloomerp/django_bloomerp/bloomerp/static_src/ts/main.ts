@@ -61,6 +61,7 @@ import OneToManyFieldWidget from './components/widgets/OneToManyFieldWidget';
 import CodeEditorWidget from './components/widgets/CodeEditorWidget';
 import IconPickerWidget from './components/widgets/IconPickerWidget';
 import AddressFieldWidget from './components/widgets/AddressFieldWidget';
+import FieldSchemaEditorWidget from './components/widgets/FieldSchemaEditorWidget';
 import UiMessage from './components/UiMessage';
 import ObjectCRUDViewContainer from './components/detail_view_components/ObjectCRUDViewContainer';
 import { DetailViewCell } from './components/detail_view_components/DetailViewCell';
@@ -69,6 +70,8 @@ import DetailViewFrame from './components/detail_view_components/DetailViewFrame
 import Workflow from './components/workflows/Workflow';
 import GlobalSearch from './components/GlobalSearch';
 import SearchSection from './components/SearchSection';
+import { initTabHeader } from './utils/tabId';
+import { initWorkflowApprovals } from './components/workflows/approval';
 import { initMessagesWebsocket } from './modules/messages';
 import WorkspaceContainer from './components/workspaces/WorkspaceContainer';
 import WorkspaceTile from './components/workspaces/WorkspaceTile';
@@ -200,6 +203,7 @@ registerComponent('one-to-many-field-widget', OneToManyFieldWidget);
 registerComponent('code-editor-widget', CodeEditorWidget);
 registerComponent('icon-picker-widget', IconPickerWidget);
 registerComponent('address-field-widget', AddressFieldWidget);
+registerComponent('field-schema-editor', FieldSchemaEditorWidget);
 registerComponent('bloomerp-text-editor', BloomerpTextEditor);
 registerComponent('document-template-text-editor', DocumentTemplateTextEditor);
 
@@ -260,6 +264,8 @@ SetupAnimationListener();
 function startApplication(): void {
     setupComponentAutoInit();
     setupMermaidDisplay();
+    initTabHeader();
+    initWorkflowApprovals();
     initMessagesWebsocket();
 }
 

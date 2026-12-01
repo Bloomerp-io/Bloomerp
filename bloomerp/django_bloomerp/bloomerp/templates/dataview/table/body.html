@@ -39,7 +39,7 @@ Parameters:
                     <button
                         type="button"
                         class="group flex w-full items-center gap-1.5 rounded-sm text-left hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 dark:hover:text-primary-300 dark:focus-visible:outline-primary-300"
-                        hx-get="{{ request.path }}{% if table_sort_querystring %}?{{ table_sort_querystring }}&sort={{ field.field }}&direction={% if current_sort_field == field.field and current_sort_direction == 'asc' %}desc{% else %}asc{% endif %}{% else %}?sort={{ field.field }}&direction={% if current_sort_field == field.field and current_sort_direction == 'asc' %}desc{% else %}asc{% endif %}{% endif %}"
+                        hx-get="{{ dataview_base_url|default:request.path }}{% if table_sort_querystring %}?{{ table_sort_querystring }}&sort={{ field.field }}&direction={% if current_sort_field == field.field and current_sort_direction == 'asc' %}desc{% else %}asc{% endif %}{% else %}?sort={{ field.field }}&direction={% if current_sort_field == field.field and current_sort_direction == 'asc' %}desc{% else %}asc{% endif %}{% endif %}"
                         hx-target="closest #data-view-data-section"
                         hx-swap="innerHTML"
                     >

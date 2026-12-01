@@ -2,7 +2,9 @@
 
 from calendar import Calendar, monthrange
 from collections import Counter
+from collections.abc import Mapping
 from datetime import date, datetime, timedelta
+from typing import Any
 from urllib.parse import urlsplit
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -19,13 +21,15 @@ from django.utils.translation import gettext_lazy as _
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
+from bloomerp.forms.field_schema import SchemaField, clean_schema_values
 from bloomerp.models.communication.calendar import BookingLink, CalendarEvent
+from bloomerp.models.communication.calendar.booking_link import build_booking_questions
 from bloomerp.router import router
 from bloomerp.utils.rich_text import sanitize_html
 
 
 class BookingLinkSubmissionForm(forms.Form):
-    """Validate a visitor's chosen time and contact details."""
+    """Validate a visitor's chosen time, contact details, and intake answers."""
 
     slot = forms.ChoiceField(
         label=_("Choose a time"),
@@ -48,6 +52,36 @@ class BookingLinkSubmissionForm(forms.Form):
             attrs={"autocomplete": "email", "class": "input w-full"}
         ),
     )
+
+    def __init__(
+        self, data: Mapping[str, Any] | None = None, *, question_schema: Any = None,
+    ) -> None:
+        """Append guest fields under a separate namespace and fail closed on invalid schemas."""
+        super().__init__(data=data)
+        self.intake_available = True
+        self.answer_fields: dict[str, SchemaField] = {}
+        self.answers: dict[str, Any] = {}
+        try:
+            question_fields = build_booking_questions(question_schema)
+        except ValidationError:
+            self.intake_available = False
+            return
+        for name, question in question_fields.items():
+            field = question.field
+            field_name = f"question-{name}"
+            field.widget.attrs.setdefault(
+                "class", "select w-full" if isinstance(field.widget, forms.Select) else "input w-full"
+            )
+            self.fields[field_name] = field
+            self.answer_fields[field_name] = question
+
+    def clean(self) -> dict[str, Any]:
+        """Serialize only validated intake answers alongside the standard booking fields."""
+        cleaned = super().clean()
+        if not self.intake_available:
+            raise ValidationError(_("Booking is temporarily unavailable."))
+        self.answers = clean_schema_values(self, self.answer_fields)
+        return cleaned
 
 
 def booking_date(value: str) -> date | None:
@@ -145,7 +179,8 @@ def booking_link_submission(
             selected_day = next(iter(slots), None)
 
         form = BookingLinkSubmissionForm(
-            request.POST if request.method == "POST" else None
+            request.POST if request.method == "POST" else None,
+            question_schema=link.question_schema,
         )
         starts = {start.isoformat(): start for start in slots.get(selected_day, ())}
         labels = [
@@ -169,11 +204,15 @@ def booking_link_submission(
                     name=form.cleaned_data["name"],
                     email=form.cleaned_data["email"],
                     meeting_base_url=request.build_absolute_uri("/"),
+                    answers=form.answers,
                 )
             except BookingLink.DoesNotExist:
                 raise Http404 from None
             except ValidationError as error:
-                form.add_error("slot", error)
+                form.add_error(
+                    None if getattr(error, "code", None) == "questions_changed" else "slot",
+                    error,
+                )
             else:
                 receipt = signing.dumps(
                     {

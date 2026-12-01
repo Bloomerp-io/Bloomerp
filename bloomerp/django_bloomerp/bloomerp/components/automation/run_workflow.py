@@ -2,17 +2,22 @@ from uuid import UUID
 
 from django import forms
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
 
 from bloomerp.automation.run import run_workflow as _run_workflow
+from bloomerp.automation.triggers.human_trigger import (
+    HumanTriggerRunForm,
+    has_input_schema,
+)
 from bloomerp.models import Workflow
 from bloomerp.models.automation.workflow_run import WorkflowRunStatus
 from bloomerp.permissions.definition import BloomerpPermission
 from bloomerp.permissions.manager import UserPolicyManager
 from bloomerp.router import router
-from bloomerp.utils.requests import render_blank_form, render_page_refresh_with_message
+from bloomerp.utils.requests import originating_tab_id, render_blank_form, render_page_refresh_with_message
 from bloomerp.widgets.code_editor_widget import CodeEditorWidget
 
 
@@ -30,35 +35,41 @@ class RunWorkflowForm(forms.Form):
 )
 @login_required
 def run_workflow(request: HttpRequest, workflow_id: str) -> HttpResponse:
-    """Endpoint to run a specific workflow
-
-    Args:
-        request (HttpRequest)
-        workflow_id (str)
-
-    Returns:
-        HttpResponse: for post request, a message containing the result, for get requests.
-    """
+    """Render saved trigger inputs and start a workflow only after validating them."""
     workflow = get_object_or_404(Workflow, id=workflow_id)
 
-    if not UserPolicyManager(request.user).has_access_to_object(
-        workflow,
-        BloomerpPermission.CHANGE,
-    ):
+    permissions = UserPolicyManager(request.user)
+    if not permissions.has_access_to_object(workflow, BloomerpPermission.CHANGE):
         return HttpResponse(status=403, content="No permission to run this workflow")
 
     wants_json = request.headers.get("Accept") == "application/json"
     trigger = workflow.get_trigger()
-    sub_type = trigger.sub_type if trigger else None
-    initial_data = (trigger.parameters or {}) if trigger else {}
-
-    form = RunWorkflowForm(
-        data=request.POST if request.method == "POST" else None,
-        initial=initial_data if sub_type == "HUMAN_TRIGGER" else None,
+    is_human_trigger = trigger is not None and trigger.sub_type == "HUMAN_TRIGGER"
+    parameters = (trigger.parameters or {}) if is_human_trigger else {}
+    post_data = request.POST if request.method == "POST" else None
+    start_node_id = (
+        post_data.get("start_node_id")
+        if post_data is not None
+        else request.GET.get("start_node_id")
     )
+    schema = parameters.get("input_schema")
+    use_schema = not start_node_id and has_input_schema(schema)
+    schema_error = False
+    run_url = reverse(
+        "components_automation_run_workflow", kwargs={"workflow_id": workflow.id}
+    )
+    form: forms.Form
+    if use_schema:
+        try:
+            form = HumanTriggerRunForm(schema=schema, data=post_data)
+        except ValidationError as error:
+            schema_error = True
+            form = forms.Form(data={})
+            form.add_error(None, error)
+    else:
+        form = RunWorkflowForm(data=post_data, initial=parameters)
 
     if request.method == "POST" and form.is_valid():
-        start_node_id = request.POST.get("start_node_id")
         start_node = (
             get_object_or_404(workflow.nodes, pk=start_node_id)
             if start_node_id
@@ -90,9 +101,11 @@ def run_workflow(request: HttpRequest, workflow_id: str) -> HttpResponse:
 
         result = _run_workflow(
             workflow,
-            form.cleaned_data.get("data", {}),
+            form.cleaned_data if use_schema else form.cleaned_data.get("data", {}),
             start_node=start_node,
             client_request_id=client_request_id,
+            started_by_id=request.user.pk,
+            origin_tab_id=originating_tab_id(request),
         )
         if result is None:
             if wants_json:
@@ -128,11 +141,19 @@ def run_workflow(request: HttpRequest, workflow_id: str) -> HttpResponse:
     return render_blank_form(
         request,
         form,
-        reverse(
-            "components_automation_run_workflow",
-            kwargs={"workflow_id": workflow.id},
-        ),
+        run_url,
         submit_label="Run workflow",
-        button_attrs={"bloomerp-close-modal": "bloomerp-general-use-modal"},
-        text="Run this workflow by giving the trigger data.",
+        button_attrs=(
+            {"disabled": "disabled"}
+            if schema_error
+            else {}
+            if use_schema
+            else {"bloomerp-close-modal": "bloomerp-general-use-modal"}
+        ),
+        hidden_args={"start_node_id": start_node_id} if start_node_id else {},
+        text=(
+            "Provide the inputs for this workflow."
+            if use_schema
+            else "Run this workflow by giving the trigger data."
+        ),
     )

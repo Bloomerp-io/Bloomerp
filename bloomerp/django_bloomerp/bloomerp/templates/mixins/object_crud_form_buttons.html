@@ -1,0 +1,29 @@
+{% load i18n %}
+{# The change tracker toggles the history controls on create and the entire toolbar on detail. #}
+<div class="flex gap-3{% if not layout_is_create %} hidden{% endif %}" {% if not layout_is_create %}id="object-crud-container-buttons"{% endif %}>
+    <div class="flex gap-3{% if layout_is_create %} hidden{% endif %}" {% if layout_is_create %}id="object-crud-container-buttons"{% endif %}>
+        <button type="button" class="btn btn-sm btn-secondary" id="object-crud-container-back-button">
+            <i class="fa fa-arrow-left"></i>
+            {% blocktrans trimmed %}
+                Back
+            {% endblocktrans %}
+        </button>
+        <button type="button" class="btn btn-sm btn-secondary" id="object-crud-container-reset-button">
+            <i class="fa fa-rotate-left"></i>
+            {% blocktrans trimmed %}
+                Reset
+            {% endblocktrans %}
+        </button>
+    </div>
+    <c-ui.shortcut_tooltip
+        shortcut="mod+s"
+        action="click"
+        position="bottom">
+        <button type="submit" class="btn btn-sm btn-primary" id="object-crud-container-save-button">
+            <i class="fa fa-save"></i>
+            {% blocktrans trimmed %}
+                Save
+            {% endblocktrans %}
+        </button>
+    </c-ui.shortcut_tooltip>
+</div>

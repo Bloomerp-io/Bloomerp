@@ -12,6 +12,7 @@ from django.utils.safestring import mark_safe
 from django.utils.translation import gettext_noop
 from django_htmx.http import trigger_client_event
 
+from bloomerp.utils.requests import originating_tab_id
 from bloomerp.actions.definition import ObjectActionContext, ObjectActionDefinition
 from bloomerp.permissions.definition import BloomerpPermission
 
@@ -150,6 +151,8 @@ def workflow_trigger_action(
             trigger.workflow,
             trigger_data={"event": "object_action", "instance": context.object},
             start_node=trigger,
+            started_by_id=context.request.user.pk,
+            origin_tab_id=originating_tab_id(context.request),
         )
         if result is None:
             raise Http404("Workflow is no longer active.")

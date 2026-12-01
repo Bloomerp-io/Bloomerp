@@ -1,0 +1,13 @@
+{% load i18n crispy_forms_tags %}
+{% url 'components_automation_approve_workflow_continuation' workflow_run_id=workflow_run.pk as review_url %}
+<form id="{{ modal_id }}-review-form" class="p-4" method="post" action="{{ review_url }}" hx-post="{{ review_url }}"
+      hx-target="#{{ modal_id }}-body" hx-swap="innerHTML">
+    {% csrf_token %}
+    <input type="hidden" name="step_id" value="{{ step.pk }}">
+    {% if message %}<p class="mb-2 text-sm">{{ message }}</p>{% endif %}
+    {{ form|crispy }}
+</form>
+<div hx-swap-oob="innerHTML:#{{ modal_id }}-footer">
+    <button type="submit" form="{{ modal_id }}-review-form" class="btn btn-primary btn-sm">{% translate "Approve and continue" %}</button>
+    <button type="submit" form="{{ modal_id }}-review-form" name="cancel" value="true" class="btn btn-secondary btn-sm">{% translate "Cancel workflow run" %}</button>
+</div>

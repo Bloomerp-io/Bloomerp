@@ -127,6 +127,7 @@ class TestObjectPreviewComponent(BloomerpComponentTestCase):
     def _readonly_values(self, response: HttpResponse) -> bool:
         """Verify field renderers produce rich text and related links, never widgets."""
         soup = BeautifulSoup(response.content, "html.parser")
+        self.assertIsNone(soup.select_one("[data-object-action-id]"))
         self.assertFalse(soup.select("input, select, textarea, [contenteditable], [bloomerp-component]"))
         self.assertEqual(soup.select_one("[data-preview-value] strong").text, "description")
         related = soup.select_one(f'[data-preview-field="{self.fields["country"].pk}"] a')
@@ -166,7 +167,7 @@ class TestObjectPreviewComponent(BloomerpComponentTestCase):
         soup = BeautifulSoup(response.content, "html.parser")
         self.assertIn(str(self.customer), soup.get_text())
         self.assertIn("You do not have direct access to this object.", soup.get_text())
-        self.assertFalse(soup.select("[data-preview-field], [data-preview-copy]"))
+        self.assertFalse(soup.select("[data-preview-field], [data-preview-copy], [data-preview-open-details]"))
         self.assertNotIn("Preview description", soup.get_text())
         return True
 

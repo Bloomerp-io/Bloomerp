@@ -23,7 +23,7 @@ export function buildModalShell(element: HTMLElement): void {
     const container = document.createElement('div');
     container.id = `${element.id}-container`;
     container.dataset.modalContainer = '';
-    container.className = 'bg-white rounded-xl shadow-xl max-h-full overflow-hidden w-full flex flex-col transform transition-all duration-200 ease-out scale-95 opacity-0';
+    container.className = 'relative bg-white rounded-xl shadow-xl max-h-full overflow-hidden w-full flex flex-col transform transition duration-200 ease-out scale-95 opacity-0';
     container.tabIndex = -1;
     container.setAttribute('role', 'dialog');
     container.setAttribute('aria-label', element.dataset.modalTitle || 'Modal');
@@ -36,17 +36,20 @@ export function buildModalShell(element: HTMLElement): void {
         title.textContent = element.dataset.modalTitle || 'Modal';
         container.setAttribute('aria-labelledby', title.id);
         header.appendChild(title);
+        const controls = document.createElement('div');
+        controls.className = 'flex shrink-0 space-x-2';
+        const move = buildModalButton(element.id, 'data-modal-move', t('Move dialog (drag or use arrow keys)'), 'fa-arrows-up-down-left-right');
+        move.classList.add('touch-none', 'cursor-grab', 'active:cursor-grabbing');
+        controls.appendChild(move);
         if (element.dataset.modalClosable !== 'false') {
-            const controls = document.createElement('div');
-            controls.className = 'flex space-x-2';
             const fullscreen = buildModalButton(element.id, 'bloomerp-full-screen-modal', t('Toggle fullscreen'), 'fa-expand', 'mod+shift+space', 'bottom');
             fullscreen.setAttribute('data-shortcut-capture', '');
             controls.append(
                 fullscreen,
                 buildModalButton(element.id, 'bloomerp-close-modal', t('Close'), 'fa-times', 'mod+shift+,'),
             );
-            header.appendChild(controls);
         }
+        header.appendChild(controls);
         container.appendChild(header);
     }
     const body = document.createElement('div');
@@ -55,9 +58,15 @@ export function buildModalShell(element: HTMLElement): void {
     body.className = `min-h-0 overflow-y-auto ${element.dataset.modalBodyClass || ''}`;
     if (content) body.append(...Array.from(content.childNodes));
     container.appendChild(body);
-    if (element.dataset.modalShowFooter === 'true') {
+    const shared = (element.dataset.modalInstanceOf || element.id) === 'bloomerp-general-use-modal';
+    if (element.dataset.modalShowFooter === 'true' || shared) {
         const footer = document.createElement('div');
+        footer.id = `${element.id}-footer`;
         footer.className = `flex items-center justify-end space-x-3 p-3 border-t border-gray-200 ${element.dataset.modalFooterClass || ''}`;
+        if (shared) {
+            footer.dataset.modalActionFooter = '';
+            footer.classList.add('empty:hidden');
+        }
         if (footerContent) footer.append(...Array.from(footerContent.childNodes));
         container.appendChild(footer);
     }
@@ -66,16 +75,7 @@ export function buildModalShell(element: HTMLElement): void {
 }
 
 /** Create an accessible shell control without inserting interpolated HTML. */
-function buildModalButton(id: string, attribute: string, label: string, icon: string, shortcut: string, position: 'left' | 'bottom' = 'left'): HTMLElement {
-    const wrapper = document.createElement('div');
-    wrapper.setAttribute('bloomerp-component', 'shortcut-tooltip');
-    wrapper.dataset.shortcut = shortcut;
-    wrapper.dataset.action = 'click';
-    wrapper.dataset.position = position;
-    if (position === 'bottom') {
-        wrapper.className = '[&>[data-shortcut-tooltip]]:left-auto [&>[data-shortcut-tooltip]]:right-0 [&>[data-shortcut-tooltip]]:translate-x-0 [&>[data-shortcut-tooltip]>div:last-child]:left-auto [&>[data-shortcut-tooltip]>div:last-child]:right-1 [&>[data-shortcut-tooltip]>div:last-child]:translate-x-0';
-    }
-    wrapper.dataset.text = label;
+function buildModalButton(id: string, attribute: string, label: string, icon: string, shortcut: string = '', position: 'left' | 'bottom' = 'left'): HTMLElement {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'icon-button';
@@ -86,6 +86,16 @@ function buildModalButton(id: string, attribute: string, label: string, icon: st
     glyph.className = `fas ${icon}`;
     glyph.setAttribute('aria-hidden', 'true');
     button.appendChild(glyph);
+    if (!shortcut) return button;
+    const wrapper = document.createElement('div');
+    wrapper.setAttribute('bloomerp-component', 'shortcut-tooltip');
+    wrapper.dataset.shortcut = shortcut;
+    wrapper.dataset.action = 'click';
+    wrapper.dataset.position = position;
+    if (position === 'bottom') {
+        wrapper.className = '[&>[data-shortcut-tooltip]]:left-auto [&>[data-shortcut-tooltip]]:right-0 [&>[data-shortcut-tooltip]]:translate-x-0 [&>[data-shortcut-tooltip]>div:last-child]:left-auto [&>[data-shortcut-tooltip]>div:last-child]:right-1 [&>[data-shortcut-tooltip]>div:last-child]:translate-x-0';
+    }
+    wrapper.dataset.text = label;
     wrapper.appendChild(button);
     return wrapper;
 }

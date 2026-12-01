@@ -10,6 +10,7 @@ from bloomerp.communication.definition import (
 )
 from bloomerp.communication.builtins.emails.actions import (
     query_emails,
+    read_email_details,
     render_email,
     delete_email,
     mark_email_as_read,
@@ -88,6 +89,7 @@ EMAIL = InboxFolderTypeDefinition(
         name_plural="Emails",
         icon="fa fa-envelope",
         on_render=render_email,
+        on_structured_read=lambda item, _user: read_email_details(item),
         on_delete=delete_email,
         on_mark_as_read=mark_email_as_read,
         actions=[

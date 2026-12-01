@@ -1,5 +1,6 @@
 from unittest.mock import Mock, patch
 
+from bs4 import BeautifulSoup
 from django.http import HttpResponse
 from django.test import RequestFactory, SimpleTestCase, TestCase
 from django.utils import timezone
@@ -216,14 +217,22 @@ class TestWorkflowInboxRendering(BloomerpComponentTestCase):
         scenario.view_kwargs = {"item_id": str(self.item.pk)}
 
     def approval_resolves(self, response: HttpResponse) -> bool:
-        """Show the prompt and review action only while the saved step is paused."""
-        self.assertContains(response, "Please check the purchase total.")
+        """Keep review and navigation controls in the canvas toolbar while approval is pending."""
+        toolbar = BeautifulSoup(response.content, "html.parser").select_one(".workflow-toolbar")
+        self.assertIsNotNone(toolbar.select_one(f'button[hx-get*="step_id={self.step.pk}"]'))
+        self.assertIsNotNone(toolbar.select_one(f'a[hx-get="{self.run.get_absolute_url()}"]'))
+        self.assertNotIn("Please check the purchase total.", toolbar.get_text())
         self.assertContains(response, "Approval required")
         self.assertContains(response, f"step_id={self.step.pk}")
+        self.assertContains(response, f'workflow-approval-updated-{self.step.pk} from:body')
+        self.assertContains(response, 'hx-target="#inbox-item-render-target"')
+        self.assertContains(response, f'hx-get="{self.run.get_absolute_url()}"')
+        self.assertContains(response, 'hx-push-url="true"')
         self.step.status = "COMPLETED"
         self.step.save(update_fields=["status"])
         resolved = self.client.get(reverse(self.view_name, kwargs={"item_id": self.item.pk}))
-        self.assertContains(resolved, "This approval has already been handled")
+        self.assertContains(resolved, "Approval handled")
+        self.assertNotContains(resolved, "This approval has already been handled")
         self.assertNotContains(resolved, f"step_id={self.step.pk}")
         return True
 

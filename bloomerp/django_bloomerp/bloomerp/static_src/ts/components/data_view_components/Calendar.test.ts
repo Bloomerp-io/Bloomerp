@@ -499,6 +499,57 @@ function drawerPresentation(): void {
 }
 test('drawer openers set body classes and width independently', drawerPresentation);
 
+/** Exercise captured dragging and keyboard movement on the real shared modal shell. */
+async function draggableModal(): Promise<void> {
+    const f = fixture('month');
+    try {
+        const { document } = f.w;
+        document.body.insertAdjacentHTML('beforeend', `<button id="open-move" bloomerp-open-modal="movable">Open</button>
+            <div id="movable" bloomerp-component="modal"></div>`);
+        f.w.CalendarFixture.getComponent(document.getElementById('movable')!);
+        const opener = document.getElementById('open-move')!;
+        opener.click();
+        const panel = document.getElementById('movable-container')!;
+        const handle = panel.querySelector<HTMLButtonElement>('[data-modal-move]')!;
+        const fullscreen = panel.querySelector<HTMLButtonElement>('[bloomerp-full-screen-modal]')!;
+        // jsdom provides neither pointer capture nor layout.
+        let captured = 0;
+        handle.setPointerCapture = (id: number): void => { captured = id; };
+        panel.getBoundingClientRect = (): DOMRect => new f.w.DOMRect(
+            100 + (parseFloat(panel.style.left) || 0), 50 + (parseFloat(panel.style.top) || 0), 400, 200,
+        );
+        /** Dispatch pointer coordinates while simulating capture delivery to the handle. */
+        function pointer(type: string, x: number, y: number): void {
+            const event = new f.w.MouseEvent(type, { bubbles: true, clientX: x, clientY: y });
+            handle.dispatchEvent(Object.assign(event, { pointerId: 7, isPrimary: true }));
+        }
+        pointer('pointerdown', 320, 80);
+        assert.equal(captured, 7);
+        pointer('pointermove', 360, 100);
+        assert.equal(panel.style.left, '40px');
+        assert.equal(panel.style.top, '20px');
+        pointer('pointermove', -1000, -1000);
+        assert.equal(panel.style.left, '-100px');
+        assert.equal(panel.style.top, '-50px');
+        pointer('lostpointercapture', 0, 0);
+        pointer('pointermove', 100, 100);
+        assert.equal(panel.style.left, '-100px');
+        handle.dispatchEvent(new f.w.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+        assert.equal(panel.style.left, '-84px');
+        fullscreen.click();
+        assert.equal(panel.style.left, '');
+        assert.equal(handle.disabled, true);
+        fullscreen.click();
+        assert.equal(handle.disabled, false);
+        handle.dispatchEvent(new f.w.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+        panel.querySelector<HTMLButtonElement>('[bloomerp-close-modal]')!.click();
+        await new Promise<void>((resolve): void => { f.w.setTimeout(resolve, 220); });
+        opener.click();
+        assert.equal(panel.style.top, '');
+    } finally { f.dom.window.close(); }
+}
+test('modal move handle drags within the viewport and resets on fullscreen or reopen', draggableModal);
+
 /** Check that a modal opener owns its body classes for one opening. */
 function modalPresentation(): void {
     const f = fixture('month');
@@ -536,6 +587,45 @@ function modalPresentation(): void {
     }
 }
 test('modal openers replace their body classes and restore the default padding', modalPresentation);
+
+/** Exercise out-of-band footer controls through the shared shell and native form association. */
+function confirmationFooter(): void {
+    const f = fixture('month');
+    try {
+        const { document } = f.w;
+        Object.assign(f.w, { CSS: { escape: String } });
+        const id = 'bloomerp-general-use-modal';
+        document.body.insertAdjacentHTML('beforeend', `<button id="open-confirm" bloomerp-open-modal="${id}"></button>
+            <div id="${id}" bloomerp-component="modal"></div>`);
+        f.w.CalendarFixture.getComponent(document.getElementById(id)!);
+        document.getElementById('open-confirm')!.click();
+        const body = document.getElementById(`${id}-body`)!;
+        const footer = document.getElementById(`${id}-footer`)!;
+        f.w.CalendarFixture.htmx.swap(body, `<form id="bloomerp-confirm-action">Proceed?</form>
+            <div hx-swap-oob="innerHTML:#${id}-footer">
+                <button type="submit" form="bloomerp-confirm-action">Post</button>
+                <button type="button" bloomerp-close-modal="${id}">Cancel</button>
+            </div>`, { swapStyle: 'innerHTML' });
+        const form = body.querySelector('form')!;
+        let submissions = 0;
+        /** Count native submissions without navigating away from the fixture. */
+        function countSubmission(event: Event): void {
+            event.preventDefault();
+            submissions++;
+        }
+        form.addEventListener('submit', countSubmission);
+        assert.equal(body.querySelector('button'), null);
+        footer.querySelector<HTMLButtonElement>('[type="submit"]')!.click();
+        assert.equal(submissions, 1);
+        footer.querySelector<HTMLButtonElement>('[type="button"]')!.click();
+        assert.equal(submissions, 1);
+        document.getElementById('open-confirm')!.click();
+        assert.equal(footer.childNodes.length, 0);
+    } finally {
+        f.dom.window.close();
+    }
+}
+test('confirmation footer submits its body form, cancels and clears on reuse', confirmationFooter);
 
 /** Forward the live selection and filters while preserving the action header. */
 function toolbarSelection(): void {

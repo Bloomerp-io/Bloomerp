@@ -1,20 +1,27 @@
 import json
+from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 from bs4 import BeautifulSoup
 from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
+from django.core.files import File
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import HttpResponse
 from django.test import RequestFactory
 from django.urls import reverse
 
-from bloomerp.models import FileNode
-from bloomerp.actions import OBJECT_ACTION_REGISTRY, ObjectActionDefinition
+from bloomerp.actions import (
+    OBJECT_ACTION_REGISTRY,
+    ObjectActionDefinition,
+    confirm_action_factory,
+    file_picker_action_factory,
+)
 from bloomerp.actions.builtins import modal_action_attrs
 from bloomerp.actions.definition import ObjectActionContext, ObjectActionGroup
 from bloomerp.actions.shortcuts import FormActionContext, form_action_factory
+from bloomerp.models import FileNode
 from bloomerp.models.definition import DetailViewSettings
 from bloomerp.templatetags.bloomerp import render_object_action
 from bloomerp.tests.base import (
@@ -22,12 +29,9 @@ from bloomerp.tests.base import (
     ExpectedResult,
     RequestScenario,
 )
-
-
 from bloomerp.tests.views.communication.voip.admin_fixtures import (
     VoIPAdministrationFixtures,
 )
-from unittest.mock import patch
 
 
 class TestActionsExecuteComponent(
@@ -48,7 +52,40 @@ class TestActionsExecuteComponent(
             "action_id": "view_file",
         }
         form_kwargs = {**kwargs, "action_id": "record-form"}
+        confirm_kwargs = {**kwargs, "action_id": "confirm-file"}
+        picker_kwargs = {**kwargs, "action_id": "pick-file"}
         return [
+            RequestScenario(
+                name="File picker handles a record upload and shows a success notice",
+                method="POST", user=self.admin_user, view_kwargs=picker_kwargs,
+                data={"file": SimpleUploadedFile("report.txt", b"record upload")},
+                prepare=self.prepare_file_picker,
+                expected=ExpectedResult(response_validators=self.check_file_picker_success),
+            ),
+            RequestScenario(
+                name="File picker requires a file",
+                method="POST", user=self.admin_user, view_kwargs=picker_kwargs,
+                prepare=self.prepare_file_picker,
+                expected=ExpectedResult(status_code=400, response_validators=self.check_file_picker_not_called),
+            ),
+            RequestScenario(
+                name="Single-file picker rejects a multipart batch before running the handler",
+                method="POST", user=self.admin_user, view_kwargs=picker_kwargs,
+                data={"file": [SimpleUploadedFile("one.txt", b"one"), SimpleUploadedFile("two.txt", b"two")]},
+                prepare=self.prepare_file_picker,
+                expected=ExpectedResult(status_code=400, response_validators=self.check_file_picker_not_called),
+            ),
+            RequestScenario(
+                name="Object confirmation returns the handler's custom response",
+                method="POST", user=self.admin_user, view_kwargs=confirm_kwargs,
+                prepare=self.prepare_file_confirmation,
+                expected=ExpectedResult(status_code=202, response_validators=self.contains_text(str(file.pk))),
+            ),
+            RequestScenario(
+                name="Direct confirmation POST rechecks visibility",
+                method="POST", user=self.admin_user, view_kwargs=confirm_kwargs, headers={"X-Hide-Action": "true"},
+                prepare=self.prepare_file_confirmation, expected=ExpectedResult(status_code=403),
+            ),
             RequestScenario(
                 name="Object form GET opens a modal form that submits to its record route",
                 user=self.admin_user,
@@ -141,6 +178,54 @@ class TestActionsExecuteComponent(
                 expected=ExpectedResult(status_code=404),
             ),
         ]
+
+    def prepare_file_picker(self, scenario: RequestScenario) -> None:
+        """Install the picker as an object action and verify the rendered upload control."""
+        self.file_picker_object_id = str(scenario.view_kwargs["object_id"])
+        self.file_picker_calls: list[tuple[str, str, bytes]] = []
+        action = file_picker_action_factory(
+            id="pick-file", action_type="object",
+            handler=self.handle_file_picker, success_message="File received",
+        )
+        self.enterContext(patch.dict(OBJECT_ACTION_REGISTRY._registry, {action.id: action}))
+        self.enterContext(patch.object(
+            FileNode.bloomerp_config, "detail_view_settings", DetailViewSettings(actions=[action.id]),
+        ))
+        request = RequestFactory().get("/")
+        request.user = self.admin_user
+        markup = render_object_action(action, FileNode.objects.get(pk=self.file_picker_object_id), request)
+        button = BeautifulSoup(markup, "html.parser").button
+        self.assertEqual(button["hx-post"], reverse(self.view_name, kwargs=scenario.view_kwargs))
+        self.assertEqual(button["hx-trigger"], "bloomerp:files-selected")
+        self.assertEqual(button["hx-encoding"], "multipart/form-data")
+        self.assertEqual(button["hx-target"], "#main-content")
+        self.assertEqual(button.get_text(strip=True), "Choose file")
+
+    def handle_file_picker(self, context: ObjectActionContext, file: File) -> None:
+        """Capture the authorized record and uploaded bytes supplied to the handler."""
+        self.file_picker_calls.append((str(context.object.pk), file.name, file.read()))
+
+    def check_file_picker_success(self, response: HttpResponse) -> bool:
+        """Check that the receipt appears without replacing the main panel."""
+        self.assertEqual(self.file_picker_calls, [(self.file_picker_object_id, "report.txt", b"record upload")])
+        self.assertEqual(response["HX-Retarget"], "#object-actions-target")
+        return self.contains_text('data-message-text="File received"')(response)
+
+    def check_file_picker_not_called(self, _response: HttpResponse) -> bool:
+        """Confirm an invalid upload never reaches the handler."""
+        return self.file_picker_calls == []
+
+    def prepare_file_confirmation(self, _scenario: RequestScenario) -> None:
+        """Register a file confirmation whose handler owns the HTTP response."""
+        action = confirm_action_factory(
+            id="confirm-file", action_type="object", models=FileNode, label="Confirm file",
+            on_confirm=lambda context: HttpResponse(str(context.object.pk), status=202),
+            is_visible=lambda context: "X-Hide-Action" not in context.request.headers,
+        )
+        self.enterContext(patch.dict(OBJECT_ACTION_REGISTRY._registry, {action.id: action}))
+        self.enterContext(patch.object(
+            FileNode.bloomerp_config, "detail_view_settings", DetailViewSettings(actions=[action.id]),
+        ))
 
     def prepare_object_form_action(self, scenario: RequestScenario) -> None:
         """Register a model-scoped modal form action on the example file."""

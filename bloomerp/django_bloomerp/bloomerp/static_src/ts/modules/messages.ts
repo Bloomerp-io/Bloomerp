@@ -113,6 +113,9 @@ export const initMessagesWebsocket = (): void => {
     function onMessage(event: MessageEvent<string>): void {
         try {
             const data = JSON.parse(event.data) as MessagePayload;
+            if (data.action) {
+                document.dispatchEvent(new CustomEvent('bloomerp:notification-action', { detail: data }));
+            }
             if (data.action === 'conferencing.session.changed') {
                 document.dispatchEvent(new CustomEvent('im:call-changed', { detail: data }));
             } else if (data.action === 'im.message.created' || data.action === 'im.read.updated' || data.action === 'im.group.updated') {

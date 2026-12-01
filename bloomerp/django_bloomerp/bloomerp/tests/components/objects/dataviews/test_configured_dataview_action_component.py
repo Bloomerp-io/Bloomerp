@@ -5,33 +5,45 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from bs4 import BeautifulSoup
 from django import forms
 from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.contrib.contenttypes.models import ContentType
+from django.core.files import File
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import HttpResponse, JsonResponse
 from django.template.loader import render_to_string
 from django.test import override_settings
 from django.urls import reverse
+from django.utils.html import format_html
 
-from bloomerp.models.access_control.policy import Policy
-from bloomerp.models.communication.calendar import CalendarEvent
-from bloomerp.models.communication.inbox.inbox import Inbox
-from bloomerp.models.project_management.todo import Todo
-from bloomerp.actions import DATAVIEW_ACTION_REGISTRY, DataviewActionDefinition
+from bloomerp.actions import (
+    DATAVIEW_ACTION_REGISTRY,
+    OBJECT_ACTION_REGISTRY,
+    DataviewActionDefinition,
+    confirm_action_factory,
+    file_picker_action_factory,
+    object_detail_action_factory,
+    redirect_action_factory,
+)
 from bloomerp.actions.builtins import modal_action_attrs
 from bloomerp.actions.definition import DataviewActionContext, DataviewActionGroup
 from bloomerp.actions.registry import DATAVIEW_ACTION_GROUPS
 from bloomerp.actions.shortcuts import FormActionContext, form_action_factory
 from bloomerp.dataviews.table.config import TableDataView
+from bloomerp.models.access_control.policy import Policy
+from bloomerp.models.communication.calendar import CalendarEvent
+from bloomerp.models.communication.inbox.inbox import Inbox
 from bloomerp.models.definition import BloomerpModelConfig, ModelViewSettings
+from bloomerp.models.project_management.todo import Todo
 from bloomerp.permissions.manager import ensure_model_permissions
-from bloomerp.tokens import DataviewToken, RequestToken
 from bloomerp.tests.base import (
     BloomerpComponentTestCase,
     ExpectedResult,
     RequestScenario,
 )
+from bloomerp.tokens import REQUEST_TOKEN_HEADER, DataviewToken, RequestToken
 
 
 class DataviewActionTestForm(forms.Form):
@@ -52,6 +64,28 @@ class TestConfiguredDataviewActionComponent(BloomerpComponentTestCase):
             "action_id": "create-all-access-policy",
         }
         return [
+            RequestScenario(
+                name="Multiple uploads use the authorized dataview selection and return the handler response",
+                method="POST", user=self.admin_user, prepare=self.prepare_file_picker,
+                expected=ExpectedResult(status_code=202, response_validators=self.check_file_picker_response),
+            ),
+            RequestScenario(
+                name="Confirmation posts the filtered selection from the shared modal footer",
+                user=self.admin_user, prepare=self.prepare_confirmation,
+                expected=ExpectedResult(response_validators=self.confirm_selected_customer),
+            ),
+            RequestScenario(
+                name="Toolbar and row detail shortcuts navigate to their authorized destination",
+                view_name="components_dataview", user=self.admin_user,
+                prepare=self.prepare_detail_shortcuts,
+                expected=ExpectedResult(response_validators=self.detail_shortcuts_open_record),
+            ),
+            RequestScenario(
+                name="Access to the source dataview cannot reveal an inaccessible destination",
+                view_name="components_dataview", user=self.normal_user,
+                prepare=self.prepare_detail_shortcuts,
+                expected=ExpectedResult(response_validators=self.does_not_contain_text("Open destination")),
+            ),
             RequestScenario(
                 name="Policy Quick create opens a dataview action form",
                 user=self.admin_user,
@@ -271,6 +305,137 @@ class TestConfiguredDataviewActionComponent(BloomerpComponentTestCase):
             ),
         ]
 
+    def prepare_confirmation(self, scenario: RequestScenario) -> None:
+        """Register a contextual confirmation and pass selected rows in its opening GET."""
+        self.prepare_context_action(scenario)
+        scenario.query_params.update(scenario.data)
+        scenario.query_params["_action_render_id"] = "customers"
+        scenario.data = None
+        self.confirmed_ids = []
+        action = confirm_action_factory(
+            id="context", action_type="dataview", label="Review", on_confirm=self.confirm_customers,
+            text=lambda context: format_html("Review <strong>{}</strong> record?", len(context.selected_ids)),
+            confirmation_message=lambda context: f"Reviewed {len(context.selected_ids)}",
+        )
+        self.enterContext(patch.dict(DATAVIEW_ACTION_REGISTRY._registry, {action.id: action}))
+
+    def confirm_customers(self, context: DataviewActionContext) -> None:
+        """Record the accessible selection delivered by the confirmation POST."""
+        self.confirmed_ids.extend(context.selected_ids)
+
+    def confirm_selected_customer(self, response: HttpResponse) -> bool:
+        """Submit the rendered form and check that its close, toast and refresh reach the source."""
+        self.assertEqual(self.confirmed_ids, [])
+        html = BeautifulSoup(response.content, "html.parser")
+        form = html.select_one("form")
+        self.assertEqual(form.strong.get_text(), "1")
+        self.assertIsNone(form.button)
+        footer = html.find(attrs={"hx-swap-oob": "innerHTML:#bloomerp-general-use-modal-footer"})
+        self.assertEqual(footer.select_one('[type="submit"]')["form"], form["id"])
+        self.assertEqual(footer.select_one('[type="submit"]').get_text(), "Review")
+        self.assertEqual(footer.select_one('[type="button"]')["bloomerp-close-modal"], "bloomerp-general-use-modal")
+        result = self.client.post(form["hx-post"], data=json.loads(form["hx-vals"]))
+        self.assertEqual(result.status_code, 204)
+        self.assertEqual(self.confirmed_ids, [str(self.selected.pk)])
+        events = json.loads(result["HX-Trigger"])
+        self.assertEqual(events["bloomerp:close-modal"], {
+            "modalId": "bloomerp-general-use-modal", "result": "saved",
+            "messages": [{"text": "Reviewed 1", "type": "success"}],
+        })
+        self.assertEqual(events["bloomerp:dataview-refresh"]["renderId"], "customers")
+        return True
+
+    def prepare_detail_shortcuts(self, scenario: RequestScenario) -> None:
+        """Configure a related Todo as the destination of a customer toolbar and row action."""
+        self.prepare_read_only_toolbar(scenario)
+        customer = self.create_customer("Detail", "Shortcut", 30)
+        self.shortcut_customer_id = customer.pk
+        self.destination = Todo.objects.create(title="Shortcut destination")
+        toolbar = object_detail_action_factory(
+            id="toolbar-detail", action_type="dataview", models=self.CustomerModel,
+            object_resolver=lambda context: self.destination, label="Open destination", target="main",
+            request_token=lambda context: RequestToken(),
+        )
+        row = object_detail_action_factory(
+            id="row-detail", action_type="object", models=self.CustomerModel,
+            object_resolver=lambda context: self.destination, label="Open destination", target="drawer",
+            is_visible=lambda context: context.object.pk == customer.pk, size="lg",
+        )
+        redirect = redirect_action_factory(
+            id="customer-list", action_type="dataview", label="Customer list",
+            url_resolver=lambda context: f"{self.destination.get_absolute_url()}?source={context.content_type.pk}",
+            request_token=RequestToken(),
+        )
+        modal = object_detail_action_factory(
+            id="modal-detail", action_type="object", models=self.CustomerModel,
+            object_resolver=lambda context: self.destination, label="Open destination",
+        )
+        record_link = redirect_action_factory(
+            id="customer-summary", action_type="object", label="Customer summary",
+            url_resolver=lambda context: f"{self.destination.get_absolute_url()}?customer={context.object.pk}",
+            request_token=lambda context: RequestToken() if context.object.pk == customer.pk else None,
+        )
+        plain_link = redirect_action_factory(
+            id="plain-link", action_type="dataview", label="Plain link",
+            url_resolver=lambda context: self.destination.get_absolute_url() + "?plain=1",
+        )
+        toolbar_actions = {action.id: action for action in (toolbar, redirect, plain_link)}
+        self.enterContext(patch.dict(DATAVIEW_ACTION_REGISTRY._registry, toolbar_actions))
+        row_actions = {action.id: action for action in (row, modal, record_link)}
+        self.enterContext(patch.dict(OBJECT_ACTION_REGISTRY._registry, row_actions))
+        config = BloomerpModelConfig(model_view_settings=ModelViewSettings(
+            dataview_actions=list(toolbar_actions), actions=list(row_actions),
+        ))
+        self.enterContext(patch.object(self.CustomerModel, "bloomerp_config", config))
+
+    def detail_shortcuts_open_record(self, response: HttpResponse) -> bool:
+        """Follow the toolbar button with its issued header and verify the row's drawer attributes."""
+        page = BeautifulSoup(response.content, "html.parser")
+        url = self.destination.get_absolute_url()
+        toolbar = page.select_one(f'[hx-get="{url}"][hx-target="#main-content"]')
+        self.assertIsNotNone(toolbar)
+        self.assertEqual(toolbar["hx-push-url"], "true")
+        self.assertNotIn("data-dataview-action", toolbar.attrs)
+        headers = json.loads(toolbar["hx-headers"])
+        detail = self.client.get(url, headers={**headers, "HX-Request": "true", "HX-Target": "main-content"})
+        self.assertContains(detail, "Shortcut destination")
+        self.assertContains(detail, f'data-request-context-id="{headers[REQUEST_TOKEN_HEADER]}"')
+        source_id = ContentType.objects.get_for_model(self.CustomerModel).pk
+        redirect = page.select_one(f'[hx-get="{url}?source={source_id}"]')
+        record_link = page.select_one(f'[hx-get="{url}?customer={self.shortcut_customer_id}"]')
+        for link in (redirect, record_link):
+            self.assertEqual(link["hx-target"], "#main-content")
+            self.assertEqual(link["hx-push-url"], "true")
+            self.assertNotIn("data-dataview-action", link.attrs)
+            headers = json.loads(link["hx-headers"])
+            self.assertNotIn(headers[REQUEST_TOKEN_HEADER], link["hx-get"])
+            detail = self.client.get(link["hx-get"], headers={**headers, "HX-Request": "true", "HX-Target": "main-content"})
+            self.assertContains(detail, f'data-request-context-id="{headers[REQUEST_TOKEN_HEADER]}"')
+        self.assertNotIn("hx-headers", page.select_one(f'[hx-get="{url}?plain=1"]').attrs)
+        row = page.select_one('[data-object-action-id="row-detail"]')
+        self.assertIsNotNone(row)
+        self.assertEqual(row["hx-target"], "#bloomerp-general-use-drawer-body")
+        self.assertEqual(row["hx-push-url"], "false")
+        self.assertEqual(row["bloomerp-set-drawer-size-to"], "lg")
+        self.assertEqual(row["hx-get"], url)
+        for target, button in (("drawer", row), ("modal", page.select_one('[data-object-action-id="modal-detail"]'))):
+            with self.subTest(target=target):
+                shell = f"bloomerp-general-use-{target}"
+                target_id = f"{shell}-detail-content"
+                self.assertEqual(button["hx-target"], f"#{shell}-body")
+                overlay = self.client.get(button["hx-get"], headers={"HX-Request": "true", "HX-Target": f"{shell}-body"})
+                frame = BeautifulSoup(overlay.content, "html.parser")
+                tab = frame.select_one('[data-tab-link][hx-get]')
+                self.assertEqual(tab["hx-target"], f"#{target_id}")
+                self.assertEqual(tab["hx-push-url"], "false")
+                self.assertIsNone(frame.select_one("#htmx-addendum"))
+                self.assertEqual(frame.select_one(f"#{target_id} form[hx-post]")["hx-target"], f"#{target_id}")
+                tab_content = self.client.get(tab["hx-get"], headers={"HX-Request": "true", "HX-Target": target_id})
+                self.assertEqual(tab_content.status_code, 200)
+                self.assertNotContains(tab_content, "data-detail-view-grid")
+                self.assertNotContains(tab_content, 'id="htmx-addendum"')
+        return True
+
     def prepare_quick_create_policy(self, scenario: RequestScenario) -> None:
         """Submit a named all-access Todo policy through the registered action."""
         ensure_model_permissions(Todo)
@@ -318,6 +483,31 @@ class TestConfiguredDataviewActionComponent(BloomerpComponentTestCase):
             target="drawer",
         )
         self.enterContext(patch.dict(DATAVIEW_ACTION_REGISTRY._registry, {action.id: action}))
+
+    def prepare_file_picker(self, scenario: RequestScenario) -> None:
+        """Configure a multi-file action on the filtered dataview fixture."""
+        self.prepare_context_action(scenario)
+        self.file_picker_calls: list[tuple[str, bytes, list[str]]] = []
+        scenario.data["file"] = [SimpleUploadedFile("one.txt", b"one"), SimpleUploadedFile("two.txt", b"two")]
+        action = file_picker_action_factory(
+            id="context", action_type="dataview", label="Pick files",
+            allow_multiple=True, handler=self.handle_file_picker,
+        )
+        self.enterContext(patch.dict(DATAVIEW_ACTION_REGISTRY._registry, {action.id: action}))
+
+    def handle_file_picker(self, context: DataviewActionContext, file: File) -> HttpResponse | None:
+        """Capture each file and return a custom response for the first upload."""
+        self.file_picker_calls.append((file.name, file.read(), context.selected_ids))
+        if file.name == "one.txt":
+            return HttpResponse("Upload received", status=202)
+        return None
+
+    def check_file_picker_response(self, response: HttpResponse) -> bool:
+        """Check input order, filtered selection, and preservation of the custom response."""
+        selected_ids = [str(self.selected.pk)]
+        self.assertEqual(self.file_picker_calls, [("one.txt", b"one", selected_ids), ("two.txt", b"two", selected_ids)])
+        self.assertNotIn("HX-Retarget", response)
+        return response.content == b"Upload received"
 
     def prepare_invalid_form_action(self, scenario: RequestScenario) -> None:
         """Submit without the required field while keeping the original context."""

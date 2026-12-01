@@ -1,27 +1,28 @@
-from bloomerp.field_types.utils.form_field_factories import form
+from django import forms
+from django.db import models
+
+from bloomerp.field_types.builtins.display import standard_display_options
+from bloomerp.field_types.construction import (
+    AUTO_NOW_ADD_FIELD_OPTION,
+    AUTO_NOW_FIELD_OPTION,
+    COMMON_FIELD_OPTIONS,
+)
 from bloomerp.field_types.lookups import (
     DATE_LOOKUPS,
     NUMERIC_LOOKUPS,
     TIME_LOOKUPS,
     WEEK_LOOKUPS,
 )
-from bloomerp.field_types.construction import (
-    AUTO_NOW_ADD_FIELD_OPTION,
-    AUTO_NOW_FIELD_OPTION,
-    COMMON_FIELD_OPTIONS,
-)
-from bloomerp.field_types.utils.widget_factories import widget
-from bloomerp.form_fields.week_field import WeekFormField
-from bloomerp.model_fields.week_field import WeekField
-from bloomerp.widgets.week_widget import WeekWidget
-from django import forms
-from django.db import models
 from bloomerp.field_types.registry import (
     FieldConstruction,
     FieldTypeDefinition,
     FieldTypeRegistry,
 )
-from bloomerp.field_types.builtins.display import standard_display_options
+from bloomerp.field_types.utils.form_field_factories import form
+from bloomerp.field_types.utils.widget_factories import widget
+from bloomerp.form_fields.week_field import WeekFormField
+from bloomerp.model_fields.week_field import WeekField
+from bloomerp.widgets.week_widget import WeekWidget
 
 DATE_FIELD = FieldTypeDefinition(
     form_factory=form(forms.DateField),
@@ -94,7 +95,7 @@ TIME_FIELD = FieldTypeDefinition(
     model_field_cls=models.TimeField,
     label="Time Field",
     lookups=tuple(TIME_LOOKUPS),
-    construction=FieldConstruction(defaults={}, options=tuple(COMMON_FIELD_OPTIONS)),
+    construction=FieldConstruction(options=COMMON_FIELD_OPTIONS),
     widget_factory=widget(forms.widgets.TimeInput, attrs={}),
     display_options=standard_display_options,
 )
@@ -107,7 +108,7 @@ DURATION_FIELD = FieldTypeDefinition(
     model_field_cls=models.DurationField,
     label="Duration Field",
     lookups=tuple(NUMERIC_LOOKUPS),
-    construction=FieldConstruction(defaults={}, options=tuple(COMMON_FIELD_OPTIONS)),
+    construction=FieldConstruction(options=COMMON_FIELD_OPTIONS),
     display_options=standard_display_options,
 )
 

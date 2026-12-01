@@ -1,0 +1,10 @@
+{% load i18n %}
+<form id="bloomerp-confirm-action" method="post" action="{{ url }}" hx-post="{{ url }}"
+      hx-target="#bloomerp-general-use-modal-body" hx-swap="innerHTML"{{ form_attrs }}>
+    {% csrf_token %}
+    <p>{{ question }}</p>
+</form>
+<div hx-swap-oob="innerHTML:#bloomerp-general-use-modal-footer">
+    <button type="submit" form="bloomerp-confirm-action" class="btn btn-primary">{{ submit_label }}</button>
+    <button type="button" class="btn btn-secondary" bloomerp-close-modal="bloomerp-general-use-modal">{% translate "Cancel" %}</button>
+</div>
