@@ -111,7 +111,7 @@ UUID_FIELD = FieldTypeDefinition(
     model_field_cls=models.UUIDField,
     label="UUID Field",
     lookups=(lookups.EQUALS, lookups.VALUES_IN, lookups.IS_NULL),
-    construction=FieldConstruction(defaults={}, options=tuple(COMMON_FIELD_OPTIONS)),
+    construction=FieldConstruction(options=COMMON_FIELD_OPTIONS),
     display_options=standard_display_options,
 )
 

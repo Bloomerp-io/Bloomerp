@@ -90,9 +90,9 @@ async function fixture(popover: boolean = true, options: FixtureOptions = {}): P
     virtualConsole.on('jsdomError', captureError);
     virtualConsole.on('error', captureError);
     const selectedAttributes = options.initiallySelected
-        ? `data-selected-ids='["3"]' data-selected-labels='["Original owner"]'` : '';
+        ? `data-selected-ids='["3"]' data-selected-labels='["Original owner"]' data-selected-urls='["/owners/3/"]'` : '';
     const dom = new JSDOM(`<!doctype html><body><button id="outside">Outside</button>
-        <form><div id="container" bloomerp-component="object-crud-view-container">
+        <main id="main-content"><form><div id="container" bloomerp-component="object-crud-view-container">
             <div id="panel" data-dropdown-panel data-layout-row data-row-columns="1"><div data-layout-grid>
                 <div id="cell" bloomerp-component="detail-view-value" data-field-name="owner" data-application-field-id="owner">
                     <div data-layout-item-body>
@@ -107,7 +107,7 @@ async function fixture(popover: boolean = true, options: FixtureOptions = {}): P
                 <button type="button" id="object-crud-container-back-button">Undo</button>
                 <button type="button" id="object-crud-container-reset-button">Reset</button>
             </div>
-        </div></form></body>`, {
+        </div></form></main></body>`, {
         url: 'https://fixture.test', runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole,
     });
     const w = dom.window as FixtureWindow;
@@ -161,6 +161,27 @@ function dispose(f: Fixture): void {
     f.component.destroy();
     f.dom.window.close();
 }
+
+/** Follow the selected foreign key through HTMX while retaining native modified clicks. */
+test('selected record links navigate the main panel', async (): Promise<void> => {
+    const f = await fixture(false, { initiallySelected: true });
+    try {
+        const link = f.widget.querySelector<HTMLAnchorElement>('.foreign-field-selected a')!;
+        const paths: string[] = [];
+        f.w.document.body.addEventListener('htmx:configRequest', (event: Event): void => {
+            const { path, target } = (event as CustomEvent<{ path: string; target: HTMLElement }>).detail;
+            assert.equal(target.id, 'main-content');
+            paths.push(path);
+            event.preventDefault();
+        });
+        const modified = new f.w.MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true });
+        assert.equal(link.dispatchEvent(modified), true);
+        assert.deepEqual(paths, []);
+        link.click();
+        assert.deepEqual(paths, ['/owners/3/']);
+        assert.equal(link.getAttribute('hx-push-url'), 'true');
+    } finally { dispose(f); }
+});
 
 /** Keep numeric ContentType IDs selected when the filter editor restores a Django widget. */
 test('filter editor restores numeric relation IDs and preserves their rendered labels', async (): Promise<void> => {

@@ -1,20 +1,22 @@
-from bloomerp.field_types.utils.form_field_factories import form
-from bloomerp.field_types.lookups import BOOLEAN_LOOKUPS
+from django import forms
+from django.db import models
+
+from bloomerp.field_types.builtins.display import standard_display_options
 from bloomerp.field_types.construction import (
     BLANK_FIELD_OPTION,
     DEFAULT_FIELD_OPTION,
     HELP_TEXT_FIELD_OPTION,
     NULL_FIELD_OPTION,
 )
-from django import forms
-from django.db import models
+from bloomerp.field_types.lookups import BOOLEAN_LOOKUPS
 from bloomerp.field_types.registry import (
     FieldConstruction,
     FieldTypeDefinition,
     FieldTypeRegistry,
 )
-from bloomerp.field_types.builtins.display import standard_display_options
+from bloomerp.field_types.utils.form_field_factories import form
 from bloomerp.field_types.utils.widget_factories import widget
+
 
 BOOLEAN_FIELD = FieldTypeDefinition(
     form_factory=form(forms.BooleanField),

@@ -1,18 +1,19 @@
-from bloomerp.field_types.utils.form_field_factories import form
 from django import forms
-from bloomerp.field_types.lookups import NUMERIC_LOOKUPS
+from django.db import models
+
+from bloomerp.field_types.builtins.display import standard_display_options
 from bloomerp.field_types.construction import (
     COMMON_FIELD_OPTIONS,
     DECIMAL_PLACES_FIELD_OPTION,
     MAX_DIGITS_FIELD_OPTION,
 )
-from django.db import models
+from bloomerp.field_types.lookups import NUMERIC_LOOKUPS
 from bloomerp.field_types.registry import (
     FieldConstruction,
     FieldTypeDefinition,
     FieldTypeRegistry,
 )
-from bloomerp.field_types.builtins.display import standard_display_options
+from bloomerp.field_types.utils.form_field_factories import form
 
 AUTO_FIELD = FieldTypeDefinition(
     form_factory=form(forms.IntegerField),
@@ -52,7 +53,7 @@ INTEGER_FIELD = FieldTypeDefinition(
     model_field_cls=models.IntegerField,
     label="Integer Field",
     lookups=tuple(NUMERIC_LOOKUPS),
-    construction=FieldConstruction(defaults={}, options=tuple(COMMON_FIELD_OPTIONS)),
+    construction=FieldConstruction(options=COMMON_FIELD_OPTIONS),
     display_options=standard_display_options,
 )
 FLOAT_FIELD = FieldTypeDefinition(
@@ -63,7 +64,7 @@ FLOAT_FIELD = FieldTypeDefinition(
     model_field_cls=models.FloatField,
     label="Float Field",
     lookups=tuple(NUMERIC_LOOKUPS),
-    construction=FieldConstruction(defaults={}, options=tuple(COMMON_FIELD_OPTIONS)),
+    construction=FieldConstruction(options=COMMON_FIELD_OPTIONS),
     display_options=standard_display_options,
 )
 DECIMAL_FIELD = FieldTypeDefinition(
@@ -92,7 +93,7 @@ POSITIVE_INTEGER_FIELD = FieldTypeDefinition(
     model_field_cls=models.PositiveIntegerField,
     label="Positive Integer Field",
     lookups=tuple(NUMERIC_LOOKUPS),
-    construction=FieldConstruction(defaults={}, options=tuple(COMMON_FIELD_OPTIONS)),
+    construction=FieldConstruction(options=COMMON_FIELD_OPTIONS),
     display_options=standard_display_options,
 )
 POSITIVE_SMALL_INTEGER_FIELD = FieldTypeDefinition(
@@ -103,7 +104,7 @@ POSITIVE_SMALL_INTEGER_FIELD = FieldTypeDefinition(
     model_field_cls=models.PositiveSmallIntegerField,
     label="Positive Small Integer Field",
     lookups=tuple(NUMERIC_LOOKUPS),
-    construction=FieldConstruction(defaults={}, options=tuple(COMMON_FIELD_OPTIONS)),
+    construction=FieldConstruction(options=COMMON_FIELD_OPTIONS),
     display_options=standard_display_options,
 )
 BIG_INTEGER_FIELD = FieldTypeDefinition(
@@ -114,7 +115,7 @@ BIG_INTEGER_FIELD = FieldTypeDefinition(
     model_field_cls=models.BigIntegerField,
     label="Big Integer Field",
     lookups=tuple(NUMERIC_LOOKUPS),
-    construction=FieldConstruction(defaults={}, options=tuple(COMMON_FIELD_OPTIONS)),
+    construction=FieldConstruction(options=COMMON_FIELD_OPTIONS),
     display_options=standard_display_options,
 )
 SMALL_INTEGER_FIELD = FieldTypeDefinition(
@@ -125,7 +126,7 @@ SMALL_INTEGER_FIELD = FieldTypeDefinition(
     model_field_cls=models.SmallIntegerField,
     label="Small Integer Field",
     lookups=tuple(NUMERIC_LOOKUPS),
-    construction=FieldConstruction(defaults={}, options=tuple(COMMON_FIELD_OPTIONS)),
+    construction=FieldConstruction(options=COMMON_FIELD_OPTIONS),
     display_options=standard_display_options,
 )
 

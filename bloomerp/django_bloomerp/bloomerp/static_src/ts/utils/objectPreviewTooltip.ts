@@ -1,3 +1,6 @@
+import htmx from 'htmx.org';
+import { fetchFromComponent } from './requestContext';
+
 type ObjectPreviewTooltipOptions = {
     element: HTMLElement;
     objectId: string;
@@ -86,13 +89,15 @@ class ObjectPreviewTooltipManager {
         this.tooltipContentEl = null;
     }
 
-    private getPreviewKey(contentTypeId: string, objectId: string): string {
-        return `${contentTypeId}:${objectId}`;
+    /** Scope cached actions to the request context that authorized them. */
+    private getPreviewKey(anchor: HTMLElement, contentTypeId: string, objectId: string): string {
+        const scope = anchor.closest<HTMLElement>('[data-request-context-id]')?.dataset.requestContextId ?? '';
+        return `${contentTypeId}:${objectId}:${scope}`;
     }
 
     /** Reuse a visible preview while positioning it at the currently hovered value. */
     private scheduleShow(anchor: HTMLElement, objectId: string, contentTypeId: string): void {
-        const previewKey = this.getPreviewKey(contentTypeId, objectId);
+        const previewKey = this.getPreviewKey(anchor, contentTypeId, objectId);
         const tooltipVisible = !!this.tooltipEl && !this.tooltipEl.classList.contains("hidden");
         if (this.activePreviewKey === previewKey && (this.showTimer !== null || tooltipVisible)) {
             this.activeAnchor = anchor;
@@ -117,7 +122,7 @@ class ObjectPreviewTooltipManager {
             this.hideTimer = null;
         }
 
-        const previewKey = this.getPreviewKey(contentTypeId, objectId);
+        const previewKey = this.getPreviewKey(anchor, contentTypeId, objectId);
         const tooltip = this.ensureTooltip();
         this.activePreviewKey = previewKey;
         this.activeAnchor = anchor;
@@ -135,7 +140,7 @@ class ObjectPreviewTooltipManager {
         const previewUrl = `/components/object-preview/${contentTypeId}/${encodeURIComponent(objectId)}/`;
 
         try {
-            const response = await fetch(previewUrl, {
+            const response = await fetchFromComponent(anchor, previewUrl, {
                 credentials: "same-origin",
                 headers: { "X-Requested-With": "XMLHttpRequest" },
             });
@@ -152,6 +157,13 @@ class ObjectPreviewTooltipManager {
 
             if (this.tooltipContentEl) {
                 this.tooltipContentEl.innerHTML = html;
+                const openDetails = this.tooltipContentEl.querySelector<HTMLButtonElement>('[data-preview-open-details]');
+                if (openDetails) htmx.process(openDetails);
+                if (document.getElementById('main-content')) {
+                    for (const link of this.tooltipContentEl.querySelectorAll<HTMLAnchorElement>('a[hx-get][hx-target="#main-content"]')) {
+                        htmx.process(link);
+                    }
+                }
             }
             this.loadedPreviewKey = previewKey;
             this.positionTooltip(activeAnchor);
@@ -195,6 +207,7 @@ class ObjectPreviewTooltipManager {
         });
 
         tooltip.addEventListener("click", this.copyValue);
+        tooltip.addEventListener("htmx:beforeRequest", (): void => this.hide());
 
         document.body.appendChild(tooltip);
         this.tooltipEl = tooltip;

@@ -19,6 +19,7 @@ ports.
 | `description` | `str` | Required | Summary of the node's behavior. |
 | `executor_cls` | `Optional[Type[BaseExecutor]]` | `None` | Executor class that provides configuration, data contracts, ports, and execution. |
 | `icon` | `Optional[str]` | `None` | Icon shown beside the node. |
+| `output_port_keys_parameter` | `str \| None` | `None` | Configuration mapping whose keys identify the node's output ports. |
 
 ### Register an action that extracts a title
 
@@ -150,7 +151,7 @@ Triggered on a defined schedule
 
 **ID** `HUMAN_TRIGGER`
 
-Triggered by a human. Used for testing purposes.
+Starts a workflow manually with optional input fields.
 
 | Field | Value |
 | --- | --- |
@@ -278,6 +279,17 @@ Generate a pdf from a document template
 | `type` | `ACTION` |
 | `icon` | `fa fa-file-pdf` |
 
+## Generate Text
+
+**ID** `GENERATE_TEXT`
+
+Generate text with a configured AI model.
+
+| Field | Value |
+| --- | --- |
+| `type` | `ACTION` |
+| `icon` | `fa-solid fa-wand-magic-sparkles` |
+
 ## SQL Query
 
 **ID** `SQL_QUERY`
@@ -321,6 +333,18 @@ Pauses the workflow for a certain amount of seconds
 | --- | --- |
 | `type` | `ACTION` |
 | `icon` | `fa-solid fa-clock` |
+
+## AI Decision
+
+**ID** `AI_DECISION`
+
+Choose a branch using the configured prompt and choices.
+
+| Field | Value |
+| --- | --- |
+| `type` | `FLOW` |
+| `icon` | `fa-solid fa-code-branch` |
+| `output_port_keys_parameter` | `choices` |
 
 ## If Condition
 

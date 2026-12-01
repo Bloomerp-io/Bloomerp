@@ -108,7 +108,7 @@
 					<c-ui.shortcut_tooltip shortcut="mod+shift+y" action="click" position="left"
 						text="{% translate 'Toggle detail sidebar' %}" wrapper_class="hidden h-full items-stretch xl:flex">
 						<button type="button" data-resizable-div-toggle hidden
-							aria-controls="resizable-div-detail-aside" aria-expanded="false"
+							aria-controls="resizable-div-{{ detail_aside_id|default:'detail-aside' }}" aria-expanded="false"
 							aria-label="{{ open_detail_sidebar_label }}"
 							data-expand-label="{{ open_detail_sidebar_label }}" data-collapse-label="{% translate 'Close detail sidebar' %}"
 								class="group/sidebar-toggle btn btn-sm detail-tab-control border-0 border-l border-gray-200 {{ tab_button_class }}">
@@ -136,7 +136,7 @@
 	</section>
 
 	<!--Side section-->
-	<c-ui.resizable_div id="detail-aside" start_width="22rem" fit_to_main_bottom="true" force_open="{% if highlight_comment_id %}true{% endif %}" force_close="{% if detail_sidebar_force_close %}true{% endif %}" class="w-full border-t border-gray-200 transition-none duration-250 ease-out xl:h-full xl:min-h-0 xl:self-stretch xl:-ml-px xl:w-[22rem] xl:border-0 motion-safe:data-[animate-width]:transition-[width,flex-basis,max-width]">
+	<c-ui.resizable_div id="{{ detail_aside_id|default:'detail-aside' }}" start_width="22rem" fit_to_main_bottom="true" force_open="{% if highlight_comment_id %}true{% endif %}" force_close="{% if detail_sidebar_force_close %}true{% endif %}" class="w-full border-t border-gray-200 transition-none duration-250 ease-out xl:h-full xl:min-h-0 xl:self-stretch xl:-ml-px xl:w-[22rem] xl:border-0 motion-safe:data-[animate-width]:transition-[width,flex-basis,max-width]">
 		<aside class="xl:h-full xl:min-h-0">
 			<div class="relative flex flex-col overflow-hidden border-r border-gray-200 bg-white xl:h-full xl:min-h-0" data-resizable-div-panel>
 				<div class="pointer-events-none absolute left-0 top-0 z-40 h-full w-px bg-gray-200"></div>
@@ -162,12 +162,12 @@
 					<div
 						data-detail-sidebar-loader
 						hx-get="{{ detail_sidebar_url }}"
-						hx-target="#object-sidesection" 
+						hx-target="find [data-detail-sidebar-content]"
 						hx-trigger="load"
 						hx-swap="innerHTML"
 						class="mt-8 flex animate-fade-in flex-col overflow-hidden border-t border-gray-200 pt-4 xl:min-h-0 xl:flex-1"
 						>
-						<div id="object-sidesection" class="xl:min-h-0 xl:flex-1 xl:overflow-hidden">
+						<div id="{{ detail_sidebar_id|default:'object-sidesection' }}" data-detail-sidebar-content class="xl:min-h-0 xl:flex-1 xl:overflow-hidden">
 							<!-- Activity log will load here -->
 							<div class="text-center text-gray-500">
 								Loading activity...

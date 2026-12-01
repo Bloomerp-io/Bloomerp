@@ -1,5 +1,8 @@
-from rest_framework import serializers
+from typing import Any
+
+from django.core.exceptions import ValidationError
 from django.db import transaction
+from rest_framework import serializers
 
 from bloomerp.automation.registry import WORKFLOW_NODE_REGISTRY
 from bloomerp.models.automation.workflow import Workflow
@@ -61,7 +64,8 @@ class WorkflowNodeSerializer(serializers.Serializer):
             raise serializers.ValidationError("Node parameters must be an object.")
         return value
 
-    def validate(self, attrs):
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        """Check registered node types and validate subtype-specific configuration."""
         definition = WORKFLOW_NODE_REGISTRY.get(attrs.get("sub_type"))
         if definition is None:
             raise serializers.ValidationError(
@@ -76,6 +80,17 @@ class WorkflowNodeSerializer(serializers.Serializer):
                     )
                 }
             )
+        parameters = attrs["parameters"]
+        validators = definition.executor_cls.parameter_validators if definition.executor_cls else {}
+        for field, validator in validators.items():
+            if field not in parameters:
+                continue
+            try:
+                validator(parameters[field])
+            except ValidationError as error:
+                raise serializers.ValidationError(
+                    {"parameters": {field: error.messages}}
+                ) from error
         return attrs
 
 

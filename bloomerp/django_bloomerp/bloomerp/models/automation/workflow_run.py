@@ -1,6 +1,7 @@
 import json
 from typing import TYPE_CHECKING, Any
 
+from django.conf import settings
 from django.core.files.base import ContentFile
 from django.db import connection, models
 from django.db.models import Max, Min
@@ -418,6 +419,11 @@ class WorkflowRun(
         editable=False,
         verbose_name=_("Finished At"),
     )
+    started_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        editable=False, related_name="+", verbose_name=_("Started by"),
+    )
+    origin_tab_id = models.UUIDField(null=True, editable=False)
     start_node = models.ForeignKey(
         "WorkflowNode",
         null=True,

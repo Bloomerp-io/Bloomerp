@@ -20,7 +20,7 @@ provider options in the settings schema.
 | `runtime_factory` | `Callable[[AgentRuntimeConfig], AgentRuntime]` | Required | Callback that constructs a runtime for validated configuration. |
 | `credentials_schema` | `type[AIProviderCredentialsSchema]` | `DefaultAIProviderCredentialsSchema` | Pydantic schema for provider credentials. |
 | `config_schema` | `type[pydantic.main.BaseModel]` | Required | Pydantic schema for provider runtime settings. |
-| `integration` | `Any` | `None` | Provider-specific integration metadata. |
+| `integration` | `Any` | `None` | Provider-specific integration. Implement DirectInvocationProvider to accept stateless prompts. |
 | `model_identifier_factory` | `Callable[[AIProviderCredentialsSchema, str \| None], list[tuple[str, str]]] \| None` | `None` | Optional callback that discovers selectable model identifiers. |
 | `model_modalities_factory` | `Callable[[str, AIProviderCredentialsSchema, str \| None], ModelModalities \| None] \| None` | `None` | Optional callback that discovers the selected model's supported modalities. |
 

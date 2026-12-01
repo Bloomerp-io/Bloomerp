@@ -1,27 +1,102 @@
-from dataclasses import dataclass, field as dataclass_field
-from typing import Any, Callable, Literal
+from __future__ import annotations
 
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from dataclasses import field as dataclass_field
+from math import isfinite
+from typing import Any, Literal
+
+from django.apps import apps
+from django.core.exceptions import ValidationError
 from django.db import models
-from typing import Optional
-from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    from bloomerp.models import ApplicationField
 
 @dataclass
 class FieldConstructionOption:
     id: str
     label: str
-    primitive_input_type: Literal['text', 'number', 'bool', 'list', 'model', 'choices', 'callable']
-    description: Optional[str] = None
+    primitive_input_type: Literal[
+        "text", "number", "bool", "list", "model", "choices", "callable"
+    ]
+    description: str | None = None
     required: bool = False
     default_value: Any = None
     choices: list[str] | None = None  # valid values when primitive_input_type='choices'
     mutually_exclusive_with: list[str] = dataclass_field(default_factory=list)
     python_type: Any = Any
+    choice_values: Mapping[str, Any] = dataclass_field(default_factory=dict)
 
     def __hash__(self) -> int:
         return hash(self.id)
+
+    def resolve(self, value: Any) -> Any:
+        """Validate a serialized construction option and resolve its registered value."""
+        kind = self.primitive_input_type
+        if self.choices is not None:
+            if not isinstance(value, str) or value not in self.choices:
+                raise ValidationError(
+                    f"{self.label} must be one of the available choices."
+                )
+            return self.choice_values.get(value, value)
+        if kind == "model":
+            return resolve_construction_model(value)
+        if kind == "callable":
+            raise ValidationError(f"{self.label} must use a registered callable.")
+        if (
+            (kind == "bool" and not isinstance(value, bool))
+            or (
+                kind == "number"
+                and not _is_construction_number(value, self.python_type)
+            )
+            or (
+                kind == "text"
+                and self.python_type is str
+                and not isinstance(value, str)
+            )
+            or (kind in ("list", "choices") and not isinstance(value, list))
+        ):
+            raise ValidationError(f"{self.label} has an invalid value.")
+        if kind == "choices" and not all(
+            isinstance(item, (list, tuple))
+            and len(item) == 2
+            and isinstance(item[0], (str, int, float))
+            and isinstance(item[1], str)
+            for item in value
+        ):
+            raise ValidationError(f"{self.label} must contain value and label pairs.")
+        return value
+
+
+def _is_construction_number(value: Any, python_type: Any) -> bool:
+    """Distinguish JSON numbers and whole numbers from booleans."""
+    return type(value) is int or (
+        python_type is not int and type(value) is float and isfinite(value)
+    )
+
+
+def resolve_construction_model(reference: Any) -> type[models.Model]:
+    """Resolve an installed Django model from a trusted class or portable model label."""
+    if isinstance(reference, type) and issubclass(reference, models.Model):
+        return reference
+    if isinstance(reference, str):
+        try:
+            return apps.get_model(reference)
+        except (LookupError, ValueError):
+            pass
+    raise ValidationError("Select an installed related model.")
+
+
+def construction_value_reference(value: Any) -> Any:
+    """Represent model and callable objects without evaluating user-supplied paths."""
+    if isinstance(value, type) and issubclass(value, models.Model):
+        return value._meta.label_lower
+    if (
+        callable(value)
+        and hasattr(value, "__module__")
+        and hasattr(value, "__qualname__")
+    ):
+        return f"{value.__module__}.{value.__qualname__}"
+    return value
 
 
 NULL_FIELD_OPTION = FieldConstructionOption(
@@ -158,6 +233,14 @@ TO_FIELD_OPTION = FieldConstructionOption(
     python_type=type[models.Model] | str,
 )
 
+ON_DELETE_CHOICES = {
+    "CASCADE": models.CASCADE,
+    "PROTECT": models.PROTECT,
+    "SET_NULL": models.SET_NULL,
+    "SET_DEFAULT": models.SET_DEFAULT,
+    "DO_NOTHING": models.DO_NOTHING,
+}
+
 ON_DELETE_FIELD_OPTION = FieldConstructionOption(
     id="on_delete",
     label="On Delete Behaviour",
@@ -165,8 +248,9 @@ ON_DELETE_FIELD_OPTION = FieldConstructionOption(
     description="What happens to this object when the related object is deleted.",
     required=True,
     default_value="CASCADE",
-    choices=["CASCADE", "PROTECT", "SET_NULL", "SET_DEFAULT", "DO_NOTHING"],
+    choices=list(ON_DELETE_CHOICES),
     python_type=Callable[..., Any],
+    choice_values=ON_DELETE_CHOICES,
 )
 
 CHOICES_FIELD_OPTION = FieldConstructionOption(

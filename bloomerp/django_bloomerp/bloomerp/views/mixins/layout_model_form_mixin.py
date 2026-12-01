@@ -40,6 +40,7 @@ from bloomerp.views.mixins.application_field_layout_form_mixin import (
     ApplicationFieldLayoutFormMixin,
 )
 from bloomerp.views.mixins.layout_mixin import ChangeContext, LayoutBinding
+from bloomerp.views.mixins.htmx_mixin import embedded_detail_content_id
 
 
 class LayoutModelFormMixin(ApplicationFieldLayoutFormMixin, ABC):
@@ -158,14 +159,7 @@ class LayoutModelFormMixin(ApplicationFieldLayoutFormMixin, ABC):
             return "#main-content"
 
         htmx_target = getattr(getattr(self.request, "htmx", None), "target", None)
-        if (htmx_target or "").startswith("drawer-detail-"):
-            return "#" + htmx_target.replace("drawer-detail-pane-", "drawer-detail-content-", 1)
-        if htmx_target == "data-table-detail-pane":
-            return "#split-view-detail-content"
-        if htmx_target == "split-view-detail-content":
-            return "#split-view-detail-content"
-
-        return "#detail-view-content"
+        return "#" + (embedded_detail_content_id(htmx_target) or "detail-view-content")
 
     def get_form_hx_push_url(self) -> bool:
         return self.is_create_layout()

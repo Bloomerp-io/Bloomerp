@@ -2,7 +2,7 @@
 
 import uuid
 from datetime import UTC, date, datetime, timedelta
-from typing import TYPE_CHECKING, ClassVar, cast
+from typing import TYPE_CHECKING, Any, ClassVar, cast
 from zoneinfo import ZoneInfo
 
 from django import forms
@@ -26,6 +26,11 @@ from bloomerp.field_types.utils.widget_factories import widget
 from bloomerp.form_fields.booking_availability_field import BookingAvailabilityField
 from bloomerp.form_fields.booking_email_account_field import BookingEmailAccountField
 from bloomerp.form_fields.booking_location_field import BookingLocationField
+from bloomerp.forms.field_schema import (
+    SchemaField,
+    build_schema_fields,
+    supports_field_input,
+)
 from bloomerp.models.definition import (
     BloomerpModelConfig,
     DetailViewSettings,
@@ -38,6 +43,7 @@ from bloomerp.models.definition import (
 from bloomerp.widgets.booking_availability_widget import BookingAvailabilityWidget
 from bloomerp.widgets.booking_email_account_widget import BookingEmailAccountWidget
 from bloomerp.widgets.booking_location_widget import BookingLocationWidget
+from bloomerp.widgets.field_schema_editor_widget import FieldSchemaEditorWidget
 
 from .base import CalendarModel
 from .validators import validate_calendar_timezone
@@ -46,6 +52,19 @@ if TYPE_CHECKING:
     from .booking_link_submission import BookingLinkSubmission
 
 COPY_BOOKING_LINK_ACTION = "share_booking_link"
+BOOKING_RESERVED_FIELD_NAMES = frozenset({"name", "email", "slot", "day"})
+
+
+def build_booking_questions(schema: Any) -> dict[str, SchemaField]:
+    """Build public intake fields without allowing keys owned by the booking form."""
+    return build_schema_fields(
+        schema, use_registered_widgets=False, reserved_names=BOOKING_RESERVED_FIELD_NAMES
+    )
+
+
+def validate_booking_question_schema(schema: Any) -> None:
+    """Validate all saved questions using the same builder as the public form."""
+    build_booking_questions(schema)
 
 
 def booking_link_settings_rows() -> list[LayoutRow]:
@@ -70,6 +89,11 @@ def booking_link_settings_rows() -> list[LayoutRow]:
                 LayoutItem(id="timezone"),
                 LayoutItem(id="availability_hours", colspan=2),
             ],
+        ),
+        LayoutRow(
+            columns=1,
+            title=gettext_noop("Intake questions"),
+            items=[LayoutItem(id="question_schema")],
         ),
         LayoutRow(
             columns=1,
@@ -195,6 +219,12 @@ class BookingLink(CalendarModel):
                 field="email_message",
                 widget_factory=widget(forms.Textarea, attrs={"rows": 4}),
             ),
+            FieldSettings(
+                field="question_schema",
+                widget_factory=widget(
+                    FieldSchemaEditorWidget, field_type_filter=supports_field_input
+                ),
+            ),
         ],
         model_view_settings=ModelViewSettings(
             embedded_queryset_scope=scope_embedded_booking_links,
@@ -245,6 +275,13 @@ class BookingLink(CalendarModel):
     )
     title = models.CharField(_("Title"), max_length=255)
     description = models.TextField(_("Description"), blank=True)
+    question_schema = models.JSONField(
+        _("Intake questions"),
+        default=list,
+        blank=True,
+        validators=[validate_booking_question_schema],
+        help_text=_("Optional questions visitors answer when booking."),
+    )
     location = models.CharField(_("Location"), max_length=255, blank=True)
     meeting_duration_minutes = models.PositiveIntegerField(
         _("Meeting duration in minutes"),
@@ -464,10 +501,16 @@ class BookingLink(CalendarModel):
 
     @transaction.atomic
     def submit_slot(
-        self, *, start: datetime, name: str, email: str, meeting_base_url: str
+        self, *, start: datetime, name: str, email: str, meeting_base_url: str,
+        answers: dict[str, Any] | None = None,
     ) -> "tuple[BookingLinkSubmission | None, bool]":
         """Record the request and confirm it immediately if configured to do so."""
         link, inbox_ids = self.lock_scheduling_scope(active_only=True)
+        if answers is not None and link.question_schema != self.question_schema:
+            raise ValidationError(
+                _("The booking questions changed. Reload this page and review them before submitting."),
+                code="questions_changed",
+            )
         end = start + timedelta(minutes=link.meeting_duration_minutes)
         link.require_available_slot(start, end, inbox_ids)
         if not link.auto_approve:
@@ -476,11 +519,12 @@ class BookingLink(CalendarModel):
             ).exists():
                 return None, False
             pending = link.submissions.create(
-                name=name, email=email, requested_start=start, requested_end=end
+                name=name, email=email, requested_start=start, requested_end=end,
+                answers=answers or {},
             )
             return pending, False
 
-        submission = link.submissions.create(name=name, email=email)
+        submission = link.submissions.create(name=name, email=email, answers=answers or {})
         submission.create_confirmed_event(
             link=link, start=start, end=end, inbox_ids=inbox_ids,
             meeting_base_url=meeting_base_url,

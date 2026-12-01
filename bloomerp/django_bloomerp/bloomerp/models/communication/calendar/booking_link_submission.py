@@ -1,22 +1,25 @@
 """Visitor booking details retained independently of the resulting shared event."""
 
+import json
 import logging
 from datetime import datetime
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
+from django import forms
 from django.core.exceptions import (
     ImproperlyConfigured,
     PermissionDenied,
     ValidationError,
 )
 from django.db import models, transaction
+from django.forms.renderers import BaseRenderer
 from django.http import HttpRequest, HttpResponse
 from django.template.defaultfilters import urlize
 from django.utils import formats, timezone
 from django.utils.html import format_html, format_html_join, linebreaks, strip_tags
-from django.utils.safestring import mark_safe
+from django.utils.safestring import SafeString, mark_safe
 from django.utils.translation import gettext, gettext_noop
 from django.utils.translation import gettext_lazy as _
 from django_htmx.http import trigger_client_event
@@ -24,10 +27,12 @@ from django_htmx.http import trigger_client_event
 from bloomerp.actions import OBJECT_ACTION_REGISTRY, ObjectActionDefinition
 from bloomerp.actions.definition import ObjectActionContext
 from bloomerp.dataviews.table.config import TableDataView
+from bloomerp.field_types.utils.widget_factories import widget
 from bloomerp.models.definition import (
     BloomerpModelConfig,
     DetailViewSettings,
     FieldLayout,
+    FieldSettings,
     LayoutItem,
     LayoutRow,
     ModelViewSettings,
@@ -90,11 +95,39 @@ def approve_booking_action(context: ObjectActionContext) -> HttpResponse:
     )
 
 
+class BookingAnswersWidget(forms.Widget):
+    """Render saved intake answers as a read-only list in the submission layout."""
+
+    def render(
+        self, name: str, value: Any, attrs: dict[str, Any] | None = None,
+        renderer: BaseRenderer | None = None,
+    ) -> SafeString:
+        """Display recorded keys and values without emitting editable form controls."""
+        answers = json.loads(value) if isinstance(value, str) else value
+        if not isinstance(answers, dict) or not answers:
+            return mark_safe("")
+        rows = format_html_join(
+            "",
+            '<div><dt class="font-medium">{}</dt><dd class="whitespace-pre-wrap">{}</dd></div>',
+            (
+                (key.replace("_", " ").capitalize(), "—" if answer in (None, "") else answer)
+                for key, answer in answers.items()
+            ),
+        )
+        return format_html('<dl class="space-y-2" data-booking-answers>{}</dl>', rows)
+
+
 class BookingLinkSubmission(CalendarModel):
     """Record visitor details and retain proposed times for manual approval."""
 
     bloomerp_config = BloomerpModelConfig(
         module="communication",
+        field_settings=[
+            FieldSettings(
+                field="answers",
+                widget_factory=widget(BookingAnswersWidget),
+            ),
+        ],
         model_view_settings=ModelViewSettings(
             embedded_queryset_scope=scope_booking_link_submissions,
             default_dataviews=[
@@ -125,6 +158,7 @@ class BookingLinkSubmission(CalendarModel):
                                 LayoutItem(id="requested_end"),
                             ],
                         ),
+                        LayoutRow(columns=1, items=[LayoutItem(id="answers")]),
                     ]
                 )
             ]
@@ -139,6 +173,7 @@ class BookingLinkSubmission(CalendarModel):
     )
     name = models.CharField(_("Name"), max_length=255)
     email = models.EmailField(_("Email"))
+    answers = models.JSONField(_("Intake answers"), default=dict, blank=True, editable=False)
     submitted_at = models.DateTimeField(_("Submitted at"), default=timezone.now)
     requested_start = models.DateTimeField(_("Requested start"), null=True, blank=True)
     requested_end = models.DateTimeField(_("Requested end"), null=True, blank=True)

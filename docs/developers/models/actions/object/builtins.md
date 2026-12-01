@@ -31,7 +31,7 @@ the originating dataview. Register the definition using its ID as the key.
 
 ### Show the record ID
 
-Add `example-show-record-id` to a model's object action list.
+Models with an unset action layout include matching registered actions automatically.
 
 ```python
 from django.http import HttpResponse

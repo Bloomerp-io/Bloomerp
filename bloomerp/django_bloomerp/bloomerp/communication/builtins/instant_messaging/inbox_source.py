@@ -6,11 +6,14 @@ from uuid import UUID
 from django.db import transaction
 from django.db.models import QuerySet
 from django.http import HttpRequest
+from django.shortcuts import get_object_or_404
+from pydantic import JsonValue
 
 if TYPE_CHECKING:
     from bloomerp.communication.inbox_sources import InboxSourceExecutionResult
     from bloomerp.models.communication.inbox.inbox_folder import InboxFolder
     from bloomerp.models.communication.inbox.inbox_item import InboxItem
+    from bloomerp.models.users.user import AbstractBloomerpUser
 
 
 def render_inbox_conversation(item: "InboxItem", request: HttpRequest) -> str:
@@ -20,6 +23,35 @@ def render_inbox_conversation(item: "InboxItem", request: HttpRequest) -> str:
     )
 
     return render_conversation(request, UUID(item.related_item_id)).content.decode()
+
+
+def read_conversation_details(
+    item: "InboxItem", user: "AbstractBloomerpUser"
+) -> dict[str, JsonValue]:
+    """Read the 20 most recent visible root messages in conversation order."""
+    from .access import IMAccessManager
+    from .presentation import participant_label
+
+    chat = get_object_or_404(
+        IMAccessManager(user).get_conversations(), pk=item.related_item_id
+    )
+    messages = (
+        chat.messages.filter(thread_root__isnull=True, deleted_at__isnull=True)
+        .select_related("sender__user", "sender__identity")
+        .order_by("-sequence")[:20]
+    )
+    return {
+        "conversation_id": str(chat.pk),
+        "recent_messages": [
+            {
+                "id": str(message.pk),
+                "author": participant_label(message.sender),
+                "body_text": message.body,
+                "sent_at": (message.sent_at or message.datetime_created).isoformat(),
+            }
+            for message in reversed(messages)
+        ],
+    }
 
 
 def resolve_conversation_folders(

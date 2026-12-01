@@ -13,6 +13,25 @@ from typing import Any
 from bloomerp.views.mixins.get_preference_mixin import GetPreferenceMixin
 
 
+OVERLAY_DETAIL_TARGETS = {
+    f"bloomerp-general-use-{overlay}-body": f"bloomerp-general-use-{overlay}-detail-content"
+    for overlay in ("modal", "drawer")
+}
+
+
+def embedded_detail_content_id(target: str | None) -> str | None:
+    """Return the tab and save target belonging to an embedded detail frame."""
+    if target in OVERLAY_DETAIL_TARGETS:
+        return OVERLAY_DETAIL_TARGETS[target]
+    if target in OVERLAY_DETAIL_TARGETS.values():
+        return target
+    if target and target.startswith("drawer-detail-"):
+        return target.replace("drawer-detail-pane-", "drawer-detail-content-", 1)
+    if target in {"data-table-detail-pane", "split-view-detail-content"}:
+        return "split-view-detail-content"
+    return None
+
+
 class HtmxMixin(GetPreferenceMixin):
     """Choose the full page or fragment template for the current request.
 
@@ -166,23 +185,22 @@ class HtmxMixin(GetPreferenceMixin):
 
         base_template_name = self.template_name
         htmx_target = getattr(self.request.htmx, 'target', None)
-        embedded_detail_view = bool(self.request.htmx) and (
-            htmx_target in {'data-table-detail-pane', 'split-view-detail-content'}
-            or (htmx_target or '').startswith('drawer-detail-')
-        )
-        context['embedded_detail_view'] = embedded_detail_view
-        context['detail_content_id'] = (
-            (htmx_target.replace('drawer-detail-pane-', 'drawer-detail-content-', 1)
-             if htmx_target.startswith('drawer-') else 'split-view-detail-content')
-            if embedded_detail_view else self.htmx_detail_target
-        )
-        context['detail_push_url'] = 'false' if embedded_detail_view else 'true'
-
         # Check if we should add the detail view layout
         if isinstance(self.is_detail_view, bool):
             is_detail_request = self.is_detail_view
         else:
             is_detail_request = isinstance(self, DetailView) or isinstance(self, UpdateView)
+
+        content_id = embedded_detail_content_id(htmx_target) if self.request.htmx else None
+        if content_id in OVERLAY_DETAIL_TARGETS.values():
+            if is_detail_request:
+                context["detail_aside_id"] = f"{content_id}-aside"
+                context["detail_sidebar_id"] = f"{content_id}-sidebar"
+            else:
+                content_id = None
+        context['embedded_detail_view'] = content_id is not None
+        context['detail_content_id'] = content_id or self.htmx_detail_target
+        context['detail_push_url'] = 'false' if content_id else 'true'
         
         # ---------------------
         # NORMAL REQUEST
@@ -208,8 +226,8 @@ class HtmxMixin(GetPreferenceMixin):
         else:
             htmx_target = getattr(self.request.htmx, 'target', None)
 
-            if not self.should_include_htmx_addendum():
-                if is_detail_request and (htmx_target == 'data-table-detail-pane' or (htmx_target or '').startswith('drawer-detail-pane-')):
+            if content_id or not self.should_include_htmx_addendum():
+                if is_detail_request and content_id and htmx_target != content_id:
                     context['include_detail_content'] = base_template_name
                     context['template_name'] = self.base_detail_template
                     self.template_name = self.base_detail_template

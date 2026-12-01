@@ -4,6 +4,7 @@
 import json
 from unittest.mock import patch
 
+from bs4 import BeautifulSoup
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.test import RequestFactory
@@ -42,6 +43,18 @@ class TestBookingLinkModel(CalendarFixtures, BloomerpModelTestCase):
                     preparation=self.prepare,
                     create_args=self.legacy_schedule_args,
                     create_validators=self.unchanged_legacy_schedule_is_preserved,
+                ),
+                ModelScenario(
+                    name="Persist and reopen public questions in the booking configuration editor",
+                    preparation=self.prepare,
+                    create_args=self.booking_with_questions,
+                    create_validators=self.reopens_question_editor,
+                ),
+                ModelScenario(
+                    name="Reject a related record question in a public booking form",
+                    preparation=self.prepare,
+                    create_args=self.booking_with_internal_question,
+                    expected_exceptions=[ExpectedModelException("create", ValidationError)],
                 ),
                 ModelScenario(
                     name="Zero duration",
@@ -83,6 +96,41 @@ class TestBookingLinkModel(CalendarFixtures, BloomerpModelTestCase):
             ]
         )
         return scenarios
+
+    def booking_with_questions(self) -> dict[str, object]:
+        """Configure a public question with a label and required answer."""
+        return self.booking_args(question_schema=[
+            {"name": "reason", "type": "TextField", "settings": {"blank": False}},
+        ])
+
+    def booking_with_internal_question(self) -> dict[str, object]:
+        """Attempt to add a model selector to an unauthenticated form."""
+        return self.booking_args(question_schema=[
+            {"name": "record", "type": "ForeignKey", "settings": {"to": "bloomerp.inbox"}},
+        ])
+
+    def reopens_question_editor(self, booking: BookingLink) -> bool:
+        """Restore the saved rows through the normal field settings and support clearing them."""
+        ApplicationField.objects.get_or_create(
+            content_type=ContentType.objects.get_for_model(BookingLink),
+            field="question_schema",
+            defaults={"field_type": "JSONField"},
+        )
+        form_class = bloomerp_modelform_factory(BookingLink, fields=["question_schema"])
+        form = form_class(instance=booking)
+        editor = BeautifulSoup(str(form["question_schema"]), "html.parser").select_one(
+            '[bloomerp-component="field-schema-editor"]'
+        )
+        self.assertIsNotNone(editor)
+        self.assertEqual(json.loads(editor.select_one("[data-schema-value]")["value"]), booking.question_schema)
+        catalog = json.loads(editor["data-schema-catalog"])
+        available_types = {definition["id"] for definition in catalog["types"]}
+        self.assertIn("PhoneNumberField", available_types)
+        self.assertNotIn("ForeignKey", available_types)
+        self.assertEqual(catalog["models"], [])
+        bound = form_class(instance=booking, data={"question_schema": "[]"})
+        self.assertTrue(bound.is_valid(), bound.errors)
+        return bound.save().question_schema == []
 
     def prepare_email_account(self) -> None:
         """Add a sender to the existing booking model fixtures."""

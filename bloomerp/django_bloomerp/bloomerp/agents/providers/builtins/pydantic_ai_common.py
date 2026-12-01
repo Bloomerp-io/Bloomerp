@@ -1,13 +1,27 @@
 """Validated model controls shared by built-in PydanticAI providers."""
 
-from collections.abc import Callable
+import asyncio
+import mimetypes
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Literal
+from os import PathLike
+from typing import Literal, cast
 
 import httpx
-from pydantic import Field
+from asgiref.sync import async_to_sync, sync_to_async
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.utils.translation import gettext_lazy as _
+from pydantic import BaseModel, Field
+from pydantic_ai import Agent
+from pydantic_ai.exceptions import UnexpectedModelBehavior
+from pydantic_ai.messages import BinaryContent
+from pydantic_ai.settings import ModelSettings
+from pydantic_ai.usage import UsageLimits
 from pydantic_ai.models import Model
 
+from bloomerp.agents.definition import ModelModalities
+from bloomerp.agents.providers.definition import InvalidAgentOutput, InvocationFile
 from bloomerp.agents.runtime import (
     AgentRuntimeCredentials,
     AgentRuntimePayload,
@@ -80,3 +94,106 @@ class PydanticAIProvider:
 
     factory: ModelFactory
     settings_schema: type[PydanticAISettings] = PydanticAISettings
+
+    def invoke[OutputT: BaseModel](
+        self,
+        request: AgentRuntimeRunRequest,
+        credentials: AgentRuntimeCredentials,
+        input_text: str,
+        files: Sequence[InvocationFile],
+        output_schema: type[OutputT] | None,
+    ) -> str | OutputT:
+        """Invoke this provider's model with the configured budgets and response schema."""
+        from bloomerp.agents.runtimes.pydantic_ai import create_model, supports_attachment
+
+        config = request.config
+
+        def build_file_prompt(model: Model) -> list[str | BinaryContent]:
+            """Read bounded, supported files while preserving each stream's position."""
+            modalities = config.modalities or ModelModalities()
+            remaining = getattr(
+                settings, "BLOOMERP_AGENT_UPLOAD_MAX_BYTES", 20 * 1024 * 1024
+            )
+            prompt: list[str | BinaryContent] = [input_text] if input_text else []
+            for file in files:
+                path = file if isinstance(file, (str, PathLike)) else None
+                name = path if path is not None else getattr(file, "name", None)
+                media_type = (
+                    (getattr(file, "content_type", None) or "")
+                    .split(";", 1)[0]
+                    .strip()
+                    .lower()
+                )
+                if not media_type or media_type == "application/octet-stream":
+                    media_type = (
+                        mimetypes.guess_type(name)[0]
+                        if isinstance(name, (str, PathLike))
+                        else None
+                    )
+                if (
+                    not media_type
+                    or not modalities.accepts_attachment(media_type)
+                    or not supports_attachment(model, media_type)
+                ):
+                    raise ValidationError(
+                        _("This AI agent cannot accept %(type)s files.")
+                        % {
+                            "type": media_type or _("unknown"),
+                        }
+                    )
+                if isinstance(file, (str, PathLike)):
+                    with open(file, "rb") as source:
+                        data = source.read(remaining + 1)
+                else:
+                    position = file.tell()
+                    try:
+                        file.seek(0)
+                        data = file.read(remaining + 1)
+                    finally:
+                        file.seek(position)
+                if not isinstance(data, bytes) or not data:
+                    raise ValidationError(_("Pass a non-empty binary file."))
+                if len(data) > remaining:
+                    raise ValidationError(
+                        _("The files exceed the agent attachment size limit.")
+                    )
+                prompt.append(BinaryContent(data=data, media_type=media_type))
+                remaining -= len(data)
+            return prompt
+
+        async def run_prompt() -> str | OutputT:
+            """Run the prompt with a scoped HTTP client and the configured budgets."""
+            timeout = config.request_timeout_seconds
+            async with (
+                asyncio.timeout(request.budgets.max_duration_seconds),
+                httpx.AsyncClient(timeout=timeout) as client,
+            ):
+                model = create_model(request, credentials, client)
+                prompt = (
+                    await sync_to_async(build_file_prompt)(model)
+                    if files
+                    else input_text
+                )
+                agent: Agent[None, str | OutputT] = Agent(
+                    model,
+                    instructions=config.instructions,
+                    output_type=str if output_schema is None else output_schema,
+                    model_settings=cast(
+                        ModelSettings, {**config.parameters, "timeout": timeout}
+                    ),
+                    instrument=False,
+                )
+                result = await agent.run(
+                    prompt,
+                    usage_limits=UsageLimits(
+                        total_tokens_limit=request.budgets.max_tokens,
+                    ),
+                )
+                return result.output
+
+        try:
+            return async_to_sync(run_prompt)()
+        except UnexpectedModelBehavior as error:
+            if output_schema is None:
+                raise
+            raise InvalidAgentOutput(str(error)) from error

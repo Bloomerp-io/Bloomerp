@@ -53,7 +53,7 @@ def render_contact(context: ObjectActionContext, page_context: Mapping[str, Any]
 
 SIDEBAR_BUTTON_ATTRS = {
     "class": "btn btn-secondary btn-sm",
-    "hx-target": "#object-sidesection",
+    "hx-target": "next [data-detail-sidebar-content]",
     "hx-animation": True,
 }
 

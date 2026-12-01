@@ -1,9 +1,22 @@
-{% load bloomerp %}
+{% load bloomerp i18n %}
 
 <div class="w-[28rem] max-w-[min(28rem,calc(100vw-2rem))] rounded-2xl border border-gray-200 bg-white shadow-xl">
-    <div class="border-b border-gray-100 px-4 py-3">
-        <div class="truncate text-sm font-semibold text-gray-900">{{ object }}</div>
-        <div class="text-xs uppercase tracking-[0.12em] text-gray-500">{{ object_verbose_name }}</div>
+    <div class="border-b border-gray-100 px-4 py-3"
+         {% if context_headers %}data-request-context-id="{{ context_id }}" hx-headers="{{ context_headers }}"{% endif %}>
+        <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+                <div class="truncate text-sm font-semibold text-gray-900">{{ object }}</div>
+                <div class="text-xs uppercase tracking-[0.12em] text-gray-500">{{ object_verbose_name }}</div>
+            </div>
+            {% if detail_modal_attrs %}
+                {% translate "Open details in a modal" as open_details_label %}
+                <button type="button" class="icon-button shrink-0" title="{{ open_details_label }}"
+                        aria-label="{{ open_details_label }}" aria-haspopup="dialog" data-preview-open-details
+                        bloomerp-set-modal-body-class-to="p-0"{{ detail_modal_attrs }}>
+                    <i class="fa-solid fa-expand" aria-hidden="true"></i>
+                </button>
+            {% endif %}
+        </div>
     </div>
 
     <div class="max-h-80 overflow-auto px-4 py-3">

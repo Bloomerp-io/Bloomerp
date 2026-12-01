@@ -5,6 +5,7 @@ from typing import Any
 from django.contrib.auth import get_user_model
 from django.db.models import Q, QuerySet
 
+from bloomerp.automation.actions.human_in_the_loop import configured_approver_ids, instant_approver_id
 from bloomerp.communication.inbox_sources import (
     InboxSourceDelivery,
     InboxSourceExecutionResult,
@@ -18,12 +19,12 @@ from bloomerp.models.communication.inbox.inbox_folder import InboxFolder
 
 
 def resolve(*, instance: WorkflowRunStep, **kwargs: Any) -> QuerySet[InboxFolder]:
-    """Deliver approval requests to configured approvers and the workflow creator."""
-    parameters = instance.node.parameters or {}
+    """Include the run initiator among inbox recipients when instant approval is enabled."""
     users = get_user_model().objects.filter(
-        Q(pk__in=parameters.get("approver_users", []))
-        | Q(groups__in=parameters.get("approver_groups", []))
+        Q(pk__in=configured_approver_ids(instance, "approver_users"))
+        | Q(groups__in=configured_approver_ids(instance, "approver_groups"))
         | Q(pk=instance.node.workflow.created_by_id)
+        | Q(pk=instant_approver_id(instance))
     ).distinct()
     return InboxFolder.get_folders_by_users_and_type(
         users=list(users),

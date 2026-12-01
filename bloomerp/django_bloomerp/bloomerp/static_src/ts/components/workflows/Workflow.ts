@@ -1,3 +1,4 @@
+import { tabId } from '../../utils/tabId';
 import getGeneralModal from "@/utils/modals";
 import getSdk from "@/sdk/getSdk";
 import type { CustomWorkflowsSaveInput } from "@/sdk/sdk";
@@ -46,6 +47,7 @@ interface WorkflowNodeDefinition {
     description: string;
     icon: string;
     outputPorts: WorkflowOutputPort[];
+    outputPortKeysParameter?: string;
 }
 
 interface WorkflowOutputPort {
@@ -131,12 +133,13 @@ function stringifyConfigValue(value: any): string {
     return truncate(String(value), 56);
 }
 
+/** Read declared ports while allowing a draft to declare zero ports. */
 function parseOutputPorts(value: string | null): WorkflowOutputPort[] {
     const fallback = [{ id: 'default', label: 'Output', max_connections: null }];
     if (!value) return fallback;
     try {
         const ports = JSON.parse(value);
-        return Array.isArray(ports) && ports.length ? ports : fallback;
+        return Array.isArray(ports) ? ports : fallback;
     } catch {
         return fallback;
     }
@@ -458,6 +461,7 @@ export default class Workflow extends BaseComponent {
         return [...ids.values()];
     }
 
+    /** Read each registered node’s configuration and port declarations. */
     private buildNodeDefinitions(): void {
         this.nodeDefinitions.clear();
         this.element.querySelectorAll<HTMLElement>('[data-node-subtype-id]').forEach((el) => {
@@ -472,6 +476,7 @@ export default class Workflow extends BaseComponent {
                 subTypeName: el.getAttribute('data-node-subtype-name') || subTypeId,
                 description: el.getAttribute('data-node-subtype-description') || '',
                 icon: el.getAttribute('data-node-subtype-icon') || 'fa-solid fa-circle-nodes',
+                outputPortKeysParameter: el.dataset.outputPortKeysParameter,
                 outputPorts: parseOutputPorts(el.getAttribute('data-node-output-ports')),
             });
         });
@@ -534,6 +539,7 @@ export default class Workflow extends BaseComponent {
         });
     }
 
+    /** Match the saved ports while retaining connections by their public port IDs. */
     private syncNodeOutputPorts(nodeId: number, ports: WorkflowOutputPort[]): void {
         const node = this.drawflow.getNodeFromId(nodeId);
         if (!node) return;
@@ -573,7 +579,7 @@ export default class Workflow extends BaseComponent {
             }
         }
 
-        const targetCount = Math.max(1, ports.length);
+        const targetCount = ports.length;
         let currentCount = Object.keys(node.outputs || {}).length;
         while (currentCount < targetCount) {
             this.drawflow.addNodeOutput(nodeId);
@@ -617,6 +623,7 @@ export default class Workflow extends BaseComponent {
         this.decorateNodeOutputPorts(nodeId, ports);
     }
 
+    /** Restore nodes and connections from the saved graph. */
     private importSavedWorkflow(): void {
         const workflowJson = this.element?.getAttribute('data-workflow-json') || '';
         if (!workflowJson) return;
@@ -647,14 +654,14 @@ export default class Workflow extends BaseComponent {
                 nodeName: node.name || '',
                 nodeDefinition: definition,
                 parameters: node.parameters || {},
-                outputPorts: node.output_ports || definition?.outputPorts || [],
+                outputPorts: node.output_ports || definition?.outputPorts || parseOutputPorts(null),
             };
             const inputs = node.type === 'TRIGGER' ? 0 : 1;
             
             const addedNodeId = Number(this.drawflow.addNode(
                 node.type,
                 inputs,
-                Math.max(1, nodeData.outputPorts.length),
+                nodeData.outputPorts.length,
                 toCanvasPosition(node.pos_x, WORKFLOW_CANVAS_OFFSET_X),
                 toCanvasPosition(node.pos_y, WORKFLOW_CANVAS_OFFSET_Y),
                 `${node.type}-${drawflowId}`,
@@ -1149,11 +1156,24 @@ export default class Workflow extends BaseComponent {
         });
     }
 
+    /** Save pending edits before opening the run form for the persisted workflow. */
     private async openRunWorkflowForm(): Promise<void> {
         if (this.runMode !== 'editing') return;
 
         const runUrl = this.element.dataset.workflowRunUrl;
         if (!runUrl) return;
+
+        const pendingConfig = this.pendingNodeConfigForm;
+        if (pendingConfig) {
+            if (this.nodeConfigAutosaveTimer) window.clearTimeout(this.nodeConfigAutosaveTimer);
+            this.nodeConfigAutosaveTimer = null;
+            this.pendingNodeConfigForm = null;
+            this.refreshNodeConfigFormOnNextSave = false;
+            if (!(await this.saveNodeConfigForm(pendingConfig))) {
+                showMessage('Save the node configuration successfully before running the workflow.', MessageType.ERROR);
+                return;
+            }
+        }
 
         const saved = await this.flushAutosave();
         if (!saved) {
@@ -1183,12 +1203,15 @@ export default class Workflow extends BaseComponent {
         modal.open();
     }
 
+    /** Submit input values and keep the form open until the workflow starts. */
     private async startWorkflowRun(form: HTMLFormElement): Promise<void> {
         const runUrl = this.element.dataset.workflowRunUrl;
         if (!runUrl || this.runMode !== 'editing') return;
 
         const submitButton = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+        if (submitButton?.disabled) return;
         if (submitButton) submitButton.disabled = true;
+        form.querySelector('[data-workflow-run-errors]')?.remove();
 
         try {
             await this.ensureWorkflowRunSocket();
@@ -1197,22 +1220,27 @@ export default class Workflow extends BaseComponent {
             formData.set('client_request_id', clientRequestId);
             this.pendingClientRequestId = clientRequestId;
             this.enterRunMode();
-            getGeneralModal().close();
 
             const response = await fetch(runUrl, {
                 method: 'POST',
                 credentials: 'same-origin',
-                headers: { 'Accept': 'application/json' },
+                headers: { 'Accept': 'application/json', 'X-Bloomerp-Tab-Id': tabId },
                 body: formData,
             });
             const result = response.headers.get('content-type')?.includes('application/json')
                 ? await response.json()
                 : null;
             if (!response.ok) {
+                if (response.status === 400 && result?.errors) {
+                    this.returnToEditor();
+                    this.renderWorkflowRunErrors(form, result.errors);
+                    return;
+                }
                 throw new Error(this.workflowRunErrorMessage(result));
             }
             if (this.pendingClientRequestId !== clientRequestId) return;
 
+            getGeneralModal().close();
             const adoptedFromResponse = this.currentRunId === null;
             this.currentRunId ??= Number(result.workflow_run_id);
             if (adoptedFromResponse) {
@@ -1231,6 +1259,31 @@ export default class Workflow extends BaseComponent {
         }
     }
 
+    /** Display server errors alongside the preserved inputs using their field labels. */
+    private renderWorkflowRunErrors(
+        form: HTMLFormElement,
+        errors: Record<string, Array<string | { message: string }>>,
+    ): void {
+        const list = document.createElement('ul');
+        list.dataset.workflowRunErrors = '';
+        list.className = 'mb-3 list-disc pl-5 text-sm text-danger-dark';
+        list.setAttribute('role', 'alert');
+        for (const [name, messages] of Object.entries(errors)) {
+            const field = form.elements.namedItem(`input-${name}`) || form.elements.namedItem(name);
+            const label = field instanceof HTMLElement && field.id
+                ? form.querySelector(`label[for="${CSS.escape(field.id)}"]`)?.textContent?.trim()
+                : null;
+            for (const message of messages) {
+                const item = document.createElement('li');
+                const text = typeof message === 'string' ? message : message.message;
+                item.textContent = label ? `${label} ${text}` : text;
+                list.append(item);
+            }
+        }
+        form.prepend(list);
+    }
+
+    /** Read a workflow error from the existing JSON response format. */
     private workflowRunErrorMessage(result: any): string {
         const errors = result?.errors;
         if (!errors || typeof errors !== 'object') return 'Unable to start workflow run.';
@@ -1526,8 +1579,13 @@ export default class Workflow extends BaseComponent {
         }
 
         for (const { node, drawflowId: fromDrawflowId } of normalizedNodes) {
+            const portKeysParameter = node.data?.nodeDefinition?.outputPortKeysParameter;
             const outputs = node.outputs || {};
             for (const [outputClass, output] of Object.entries(outputs) as Array<[string, any]>) {
+                const outputPort = this.outputPortForClass(node.data?.outputPorts || [], outputClass).id;
+                if (portKeysParameter && !Object.prototype.hasOwnProperty.call(
+                    node.data.parameters?.[portKeysParameter] ?? {}, outputPort,
+                )) continue;
                 for (const connection of output.connections || []) {
                     const toDrawflowId = normalizeDrawflowId(connection.node);
                     if (toDrawflowId === null) continue;
@@ -1540,10 +1598,7 @@ export default class Workflow extends BaseComponent {
                         from_node: clientIdByDrawflowId.get(fromDrawflowId) || buildWorkflowClientId(fromDrawflowId),
                         to_node: clientIdByDrawflowId.get(toDrawflowId) || buildWorkflowClientId(toDrawflowId),
                         name: edgeMetadata?.name || null,
-                        output_port: this.outputPortForClass(
-                            node.data?.outputPorts || [],
-                            outputClass,
-                        ).id,
+                        output_port: outputPort,
                     });
                 }
             }
@@ -1712,7 +1767,7 @@ export default class Workflow extends BaseComponent {
      * @param nodeType the id of the node type
      * @param nodeSubType the id of the node subtype
      */
-    private addNode(nodeType: string, nodeSubType: string) {
+    private addNode(nodeType: string, nodeSubType: string): void {
         const coordinates = this.getViewportCenterCoordinates();
         let numberOfInputs = 1;
         const definition = this.getNodeDefinition(nodeType, nodeSubType);
@@ -1728,7 +1783,7 @@ export default class Workflow extends BaseComponent {
         const addedNodeId = Number(this.drawflow.addNode(
             nodeType,
             numberOfInputs,
-            Math.max(1, outputPorts.length),
+            outputPorts.length,
             coordinates.x,
             coordinates.y,
             `${nodeType}-${this.nodeId}`,
@@ -1931,9 +1986,10 @@ export default class Workflow extends BaseComponent {
         const form = container.querySelector<HTMLFormElement>('form[data-workflow-node-config-form="true"]');
         if (!form) return;
 
-        /** Save field edits and the serialized value from embedded filter editors. */
+        /** Save field edits after compound editors apply their current values. */
         const scheduleSave = (event: Event): void => {
             const target = event.target;
+            if (target instanceof Element && target.closest('[bloomerp-component="mapping-widget"]')) return;
             if (target instanceof Element && target.closest('[bloomerp-component="unified-filter-container"]')
                 && !target.matches('input[data-widget-output][data-track-form-value]')) return;
             this.scheduleNodeConfigSave(
@@ -1969,10 +2025,11 @@ export default class Workflow extends BaseComponent {
         if (!(target instanceof Element)) return true;
 
         return !target.closest(
-            '[bloomerp-component="code-editor-widget"], [bloomerp-component="unified-filter-container"], [bloomerp-component="policy-content-editor"]',
+            '[bloomerp-component="code-editor-widget"], [bloomerp-component="unified-filter-container"], [bloomerp-component="policy-content-editor"], [bloomerp-component="field-schema-editor"]',
         );
     }
 
+    /** Persist the current configuration before opening the other editor. */
     private async switchNodeConfigEditMode(form: HTMLFormElement, editMode: 'form' | 'json'): Promise<void> {
         const drawflowNodeId = this.editingNodeId;
         if (!drawflowNodeId) return;
@@ -1985,7 +2042,10 @@ export default class Workflow extends BaseComponent {
             window.clearTimeout(this.nodeConfigAutosaveTimer);
             this.nodeConfigAutosaveTimer = null;
         }
-        await this.saveWorkflow();
+        if (!(await this.saveWorkflow())) {
+            this.setNodeConfigStatus(form, 'Changes could not be saved. Check the configuration.');
+            return;
+        }
 
         const persistedNodeData = this.drawflow.getNodeFromId(drawflowNodeId);
         if (!persistedNodeData) return;
@@ -2015,23 +2075,30 @@ export default class Workflow extends BaseComponent {
         }, 600);
     }
 
-    private async saveNodeConfigForm(form: HTMLFormElement, refreshForm: boolean = false): Promise<void> {
+    /** Save node configuration and refresh its editor after a successful response. */
+    private async saveNodeConfigForm(form: HTMLFormElement, refreshForm: boolean = false): Promise<boolean> {
         const currentVersion = ++this.nodeConfigSaveVersion;
         const drawflowNodeId = this.editingNodeId;
-        if (!drawflowNodeId) return;
+        if (!drawflowNodeId) return false;
 
         const updatedData = this.updateNodeConfigFromForm(drawflowNodeId, form);
-        if (!updatedData) return;
+        if (!updatedData) return false;
 
         this.setNodeConfigStatus(form, 'Saving changes...');
-        await this.saveWorkflow();
+        if (!(await this.saveWorkflow())) {
+            if (currentVersion === this.nodeConfigSaveVersion) {
+                this.setNodeConfigStatus(form, 'Changes could not be saved. Check the configuration.');
+            }
+            return false;
+        }
 
         const persistedNodeData = this.drawflow.getNodeFromId(drawflowNodeId);
         const workflowNodeId = persistedNodeData?.data?.workflowNodeId;
-        if (!workflowNodeId || currentVersion !== this.nodeConfigSaveVersion) return;
+        if (!workflowNodeId || currentVersion !== this.nodeConfigSaveVersion) return true;
 
         await this.refreshNodeSchemaPanel(form, workflowNodeId, refreshForm);
         this.setNodeConfigStatus(form, 'All changes saved.');
+        return true;
     }
 
     private updateNodeConfigFromForm(drawflowNodeId: number, form: HTMLFormElement): any | null {
@@ -2104,6 +2171,7 @@ export default class Workflow extends BaseComponent {
         }
     }
 
+    /** Read editable parameters and display errors without applying invalid configuration. */
     private formToParameters(form: HTMLFormElement): Record<string, any> | null {
         if (form.dataset.editMode === 'json') {
             const input = form.querySelector<HTMLTextAreaElement | HTMLInputElement>('[name="parameters"]');
@@ -2123,6 +2191,18 @@ export default class Workflow extends BaseComponent {
             }
         }
 
-        return workflowFormToParameters(form);
+        const schemaControls = form.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+            '[bloomerp-component="field-schema-editor"] :is(input, select, textarea)',
+        );
+        if (Array.from(schemaControls).some((control) => !control.validity.valid)) {
+            this.setNodeConfigStatus(form, 'Complete the input schema fields and settings before saving.');
+            return null;
+        }
+        try {
+            return workflowFormToParameters(form);
+        } catch (error) {
+            this.setNodeConfigStatus(form, error instanceof Error ? error.message : 'Check the configuration.');
+            return null;
+        }
     }
 }

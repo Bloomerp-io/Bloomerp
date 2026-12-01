@@ -228,7 +228,7 @@ Submit a form
 
 **Template** `views/generic/detail/create_user_for_object.html`
 
-This view is registered on 49 routes. The table shows one example per route type.
+This view is registered on 50 routes. The table shows one example per route type.
 
 | Route type | URL pattern | Reverse name | Model | Module |
 | --- | --- | --- | --- | --- |

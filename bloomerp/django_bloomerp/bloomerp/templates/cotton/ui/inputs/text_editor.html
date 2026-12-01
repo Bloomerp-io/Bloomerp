@@ -16,7 +16,10 @@ prepare their variable context, then call insert to preserve the original select
 
 <div 
     bloomerp-component="{{ component_name }}"
-    class="relative rounded-xl {% if not height %}{% if compact %}min-h-36{% elif not editor_rows %}min-h-72{% endif %}{% endif %} {% if has_border %}border border-gray-300 {% if not disabled %}focus-within:border-primary focus-within:ring-1 focus-within:ring-primary{% endif %}{% endif %} {% if disabled %}bg-gray-100 cursor-not-allowed{% endif %} {{ class|default:'' }}"
+    class="relative rounded-xl {% if not height %}{% if compact %}min-h-36{% elif not editor_rows %}min-h-72{% endif %}{% endif %}
+        {% if has_border %}border border-gray-300{% endif %}
+        {% if not disabled %}{% if has_border or 'input' in class.split and not compact %}focus-within:border-primary focus-within:ring-1 focus-within:ring-primary{% endif %}{% endif %}
+        {% if disabled %}bg-gray-100 cursor-not-allowed{% endif %} {{ class|default:'' }}"
     data-reference-search-url="{% url 'components_objects_references' %}"
     data-reference-upload-url="{% url 'api_assistant_file_upload' %}"
     data-reference-serve-url="{% url 'api_files_serve' %}"

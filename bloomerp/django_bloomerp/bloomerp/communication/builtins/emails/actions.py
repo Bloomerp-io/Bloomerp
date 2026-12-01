@@ -7,6 +7,7 @@ from django.http import Http404, HttpRequest
 from django.shortcuts import get_object_or_404
 from django.template.loader import render_to_string
 from django.urls import reverse
+from pydantic import JsonValue
 
 from bloomerp.communication.builtins.emails.base_adapter import (
     BloomerpEmail,
@@ -21,6 +22,7 @@ from bloomerp.communication.builtins.emails.mailboxes import (
 )
 from bloomerp.communication.builtins.emails.registry import EMAIL_PROVIDER_REGISTRY
 from bloomerp.models.communication.email_account import EmailAccount
+from bloomerp.utils.rich_text import format_content
 
 if TYPE_CHECKING:
     from bloomerp.communication.builtins.emails.base_adapter import BaseEmailAdapter
@@ -153,6 +155,24 @@ def fetch_email_content(inbox_item: "InboxItem") -> str:
         close = getattr(adapter, "close", None)
         if callable(close):
             close()
+
+
+def read_email_details(inbox_item: "InboxItem") -> dict[str, JsonValue]:
+    """Read the email body as plain text with recipients and attachment descriptors."""
+    metadata = inbox_item.raw_meta_data or {}
+    return {
+        "body_text": format_content(fetch_email_content(inbox_item), "plain"),
+        "to": metadata.get("to") or [],
+        "cc": metadata.get("cc") or [],
+        "attachments": [
+            {
+                "filename": attachment.get("filename"),
+                "content_type": attachment.get("content_type"),
+                "size": attachment.get("size"),
+            }
+            for attachment in metadata.get("attachments") or []
+        ],
+    }
 
 
 def fetch_email_attachment(

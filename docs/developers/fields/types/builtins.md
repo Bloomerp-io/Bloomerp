@@ -18,12 +18,12 @@ lookup alias lets Python code retrieve the same registered definition.
 | `icon` | `str` | `'fa-solid fa-table-columns'` | Icon used in the field picker. |
 | `model_field_cls` | `type[Field] \| None` | `None` | Django field class associated with this type. |
 | `construction` | `FieldConstruction \| None` | `None` | Constructor defaults and options used by the model builder. |
-| `batch_value_loader` | `Optional[Callable[[Sequence[Model], Sequence[Any]], NoneType]]` | `None` | Callback that preloads field values for a group of records. |
-| `widget_factory` | `Optional[Callable[[FieldContext], Widget]]` | `None` | Callback that builds the field's editor widget. |
-| `form_factory` | `Optional[Callable[[FieldContext, Field \| None], Field \| None]]` | `None` | Callback that builds or updates the Django form field. |
-| `render_value` | `Callable[[Any, Model], Any]` | `_render_field_value` | Callback that formats a value for display. |
+| `batch_value_loader` | `Callable[Sequence[Model], Sequence[Any], None] \| None` | `None` | Callback that preloads field values for a group of records. |
+| `widget_factory` | `Callable[[FieldContext], Widget] \| None` | `None` | Callback that builds the field's editor widget. |
+| `form_factory` | `Callable[[FieldContext, Field \| None], Field \| None] \| None` | `None` | Callback that builds or updates the Django form field. |
+| `render_value` | `Callable[Any, Model, Any]` | `_render_field_value` | Callback that formats a value for display. |
 | `lookups` | `tuple[LookupDefinition \| BoundLookup, ...]` | `()` | Filter operators enabled for this field type. |
-| `display_options` | `Optional[Callable[[Any], tuple[FieldDisplayOption, ...]]]` | `None` | Callback that lists display options for an application field. |
+| `display_options` | `Callable[Any, tuple[FieldDisplayOption, ...]] \| None` | `None` | Callback that lists display options for an application field. |
 
 ### Register a field for warehouse codes
 

@@ -6,7 +6,7 @@ See the [built-in reference](builtins.md) for the definition fields and availabl
 
 ## Show the record ID
 
-Add `example-show-record-id` to a model's object action list.
+Models with an unset action layout include matching registered actions automatically.
 
 ```python
 from django.http import HttpResponse

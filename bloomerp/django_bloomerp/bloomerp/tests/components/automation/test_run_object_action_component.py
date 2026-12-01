@@ -260,6 +260,7 @@ class TestRunObjectActionComponent(BloomerpComponentTestCase):
         """Confirm that the selected trigger started one successful workflow run."""
         self.assertContains(response, "Workflow started.")
         run = self.workflow.runs.get()
+        self.assertEqual(run.started_by_id, response.wsgi_request.user.pk)
         self.assertEqual(run.start_node_id, self.trigger.pk)
         self.assertEqual(run.status, WorkflowRunStatus.SUCCEEDED)
         return True
@@ -275,6 +276,7 @@ class TestRunObjectActionComponent(BloomerpComponentTestCase):
     def has_queued_workflow(self, response: HttpResponse) -> bool:
         """Confirm a queued action shows the notice without triggering a refresh."""
         self.assertContains(response, "Workflow started.")
+        self.assertEqual(self.workflow.runs.get().started_by_id, response.wsgi_request.user.pk)
         self.assertEqual(self.workflow.runs.get().status, WorkflowRunStatus.QUEUED)
         return "HX-Trigger-After-Swap" not in response.headers
 

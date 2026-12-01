@@ -1,6 +1,7 @@
 import re
 
 from django.contrib.contenttypes.models import ContentType
+from django.test import override_settings
 from playwright.sync_api import Response, expect
 
 from bloomerp.models.automation.workflow import Workflow
@@ -403,3 +404,44 @@ class TestObjectActionTriggerPolicyE2E(e2e.BloomerpE2ETestCase):
                 }],
             },
         })
+
+
+@override_settings(SESSION_ENGINE="django.contrib.sessions.backends.signed_cookies")
+class TestWorkflowPortRemovalE2E(e2e.BloomerpE2ETestCase):
+    """Check that the canvas reconciles configured ports by their declared IDs."""
+
+    def get_test_scenarios(self) -> list[e2e.E2ERequestScenario]:
+        """Remove a connected output while keeping the adjacent branch connected."""
+        return [e2e.E2ERequestScenario(
+            name="Remove a connected port from a draft",
+            user=self.admin_user,
+            prepare=self.prepare_branches,
+            url=lambda: f"/automation/workflows/{self.workflow.pk}/builder/",
+            actions=[e2e.E2EAction(execute=self.remove_branch)],
+        )]
+
+    def prepare_branches(self) -> None:
+        """Connect two choices to distinct destinations before opening the editor."""
+        self.workflow = Workflow.objects.create(name="Edit output ports")
+        self.decision = WorkflowNode.objects.create(
+            workflow=self.workflow, type="FLOW", sub_type="AI_DECISION",
+            name="Route request", parameters={"choices": {"one": "First", "two": "Second"}},
+        )
+        for index, key in enumerate(("one", "two")):
+            target = WorkflowNode.objects.create(
+                workflow=self.workflow, type="ACTION", sub_type="SEND_USER_MESSAGE",
+                name=key, pos_x=300, pos_y=index * 150,
+            )
+            self.workflow.connect_nodes(self.decision, target, output_port=key)
+
+    def remove_branch(self) -> None:
+        """Apply the edit and check both the persisted edge and the reopened canvas."""
+        canvas = self.page.locator("#drawflow")
+        canvas.locator(".drawflow-node").filter(has_text="Route request").dblclick()
+        form = self.page.locator('form[data-workflow-node-config-form="true"]')
+        form.locator("[data-mapping-remove]").first.click()
+        form.locator("[data-mapping-apply]").click()
+        expect(form.locator("[data-workflow-node-config-status]")).to_have_text("All changes saved.")
+        self.assertEqual(list(self.decision.outgoing_edges.values_list("output_port", "to_node__name")), [("two", "two")])
+        self.page.reload()
+        expect(canvas.locator(".connection")).to_have_count(1)

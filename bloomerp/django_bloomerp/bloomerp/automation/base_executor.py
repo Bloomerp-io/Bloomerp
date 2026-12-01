@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, Type
 
 from django import forms
@@ -18,6 +19,8 @@ class BaseExecutor:
     config_form : Type[forms.Form] = None
     input_requirement = WorkflowInputRequirement(value_type="any")
     output_schema = WorkflowIOSchema(value_type="any")
+    # Validate configured draft fields without requiring a complete execution form.
+    parameter_validators: dict[str, Callable[[Any], Any]] = {}
     output_ports: tuple[WorkflowNodeOutputPort, ...] = ()
 
     def __init__(self, parameters: dict):

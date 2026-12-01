@@ -22,7 +22,7 @@ export function workflowFormToParameters(form: HTMLFormElement): Record<string, 
     const parameters: Record<string, any> = {};
     const internalControlNames = new Set(
         Array.from(form.querySelectorAll<HTMLElement>(
-            '[data-policy-editor-target] [name], [bloomerp-component="unified-filter-container"] .filter-value-editor [name]',
+            '[data-policy-editor-target] [name], [bloomerp-component="unified-filter-container"] .filter-value-editor [name], [bloomerp-component="mapping-widget"] [name]',
         ), (control) => control.getAttribute('name')),
     );
     const stringFieldNames = new Set(
@@ -40,8 +40,16 @@ export function workflowFormToParameters(form: HTMLFormElement): Record<string, 
         )).map((field) => field.getAttribute('name') || field.dataset.fieldName || ''),
     );
 
+    const clearedRelations = new Set(Array.from(form.querySelectorAll<HTMLInputElement>(
+        '[data-is-m2m="true"] input[data-empty-value="true"][name]',
+    ), (input) => input.name));
+
     formData.forEach((value, key) => {
         if (key === 'csrfmiddlewaretoken' || checkboxValues.has(key) || internalControlNames.has(key)) return;
+        if (value === '' && clearedRelations.has(key)) {
+            parameters[key] ??= [];
+            return;
+        }
         const parsedValue = stringFieldNames.has(key) ? String(value) : parseWorkflowFormValue(String(value));
 
         if (!(key in parameters)) {
@@ -59,5 +67,24 @@ export function workflowFormToParameters(form: HTMLFormElement): Record<string, 
         parameters[name] = checked;
     });
 
+    for (const widget of form.querySelectorAll<HTMLElement>('[bloomerp-component="mapping-widget"][data-mapping-name]')) {
+        const name = widget.dataset.mappingName;
+        if (name) parameters[name] = readTextMapping(formData, name);
+    }
+
     return parameters;
+}
+
+/** Collect text mapping rows without overwriting duplicate keys. */
+function readTextMapping(formData: FormData, name: string): Record<string, string> {
+    const entries = new Map<string, string>();
+    for (const index of formData.getAll(`${name}__rows`)) {
+        const key = String(formData.get(`${name}__key_${index}`) ?? '');
+        const value = String(formData.get(`${name}__value_${index}`) ?? '');
+        if (!key && !value) continue;
+        if (!key) throw new Error('Enter a key for each mapping row.');
+        if (entries.has(key)) throw new Error(`The mapping key “${key}” must be unique.`);
+        entries.set(key, value);
+    }
+    return Object.fromEntries(entries);
 }

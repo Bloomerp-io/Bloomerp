@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from django.http import HttpRequest
+from pydantic import JsonValue
 
 from bloomerp.utils.base_type_definition import BaseTypeDefinition
 
@@ -27,6 +28,13 @@ class SystemMessageItemData:
 
 
 class BaseSystemMessageType(ABC):
+    renders_own_body = False
+
+    @classmethod
+    def read_details(cls, item: InboxItem) -> dict[str, JsonValue]:
+        """Return structured fields contributed by this notification type."""
+        return {}
+
     @classmethod
     @abstractmethod
     def build_item_data(cls, data: dict) -> SystemMessageItemData:
@@ -101,16 +109,25 @@ class SystemMessage(BaseTypeDefinition):
         return resolved.value
 
     @classmethod
+    def item_definition(cls, item: InboxItem) -> SystemMessageDefinition:
+        """Resolve the saved notification type, including legacy general messages."""
+        key = (item.raw_meta_data or {}).get("system_message_type")
+        return (cls.from_key(key) or cls.GENERAL).value
+
+    @classmethod
     def resolve_render(
         cls,
         item: InboxItem,
         request: HttpRequest | None = None,
     ) -> str:
-        """Render the item's registered notification type, including legacy general messages."""
-        raw_meta_data = item.raw_meta_data or {}
-        message_type = raw_meta_data.get("system_message_type") or "general"
-        definition = cls.from_key(message_type) or cls.GENERAL
-        return definition.value.cls.render(item, request=request)
+        """Render the item's registered notification type."""
+        return cls.item_definition(item).cls.render(item, request=request)
+
+    @classmethod
+    def read_details(cls, item: InboxItem) -> dict[str, JsonValue]:
+        """Project the saved notification according to its registered subtype."""
+        definition = cls.item_definition(item)
+        return {"system_message_type": definition.key, **definition.cls.read_details(item)}
 
     @classmethod
     def create_item(

@@ -5,14 +5,15 @@ from bs4 import BeautifulSoup
 from django.contrib.contenttypes.models import ContentType
 from django.http import HttpResponse
 
-from bloomerp.models.project_management.todo import Todo
-from bloomerp.tests.utils.workflow_node_rendering import WorkflowNodeReadScenarios
+from bloomerp.models.agents import AIAgent
 from bloomerp.models.automation import Workflow, WorkflowNode
+from bloomerp.models.project_management.todo import Todo
 from bloomerp.tests.base import (
     BloomerpComponentTestCase,
     ExpectedResult,
     RequestScenario,
 )
+from bloomerp.tests.utils.workflow_node_rendering import WorkflowNodeReadScenarios
 
 
 class TestRenderWorkflowNodeComponent(WorkflowNodeReadScenarios, BloomerpComponentTestCase):
@@ -51,10 +52,48 @@ class TestRenderWorkflowNodeComponent(WorkflowNodeReadScenarios, BloomerpCompone
                 "required_policy": {"global_permissions": ["view_todo"], "access_rules": []},
             },
         )
+        self.visible_agent = self.create_picker_agent(
+            "Visible text agent", self.normal_user.pk
+        )
+        self.private_agent = self.create_picker_agent(
+            "Private text agent", self.admin_user.pk
+        )
+        self.generate_text_node = WorkflowNode.objects.create(
+            workflow=self.visible_workflow,
+            type="ACTION",
+            sub_type="GENERATE_TEXT",
+            parameters={
+                "agent_id": str(self.visible_agent.pk),
+                "prompt": "Summarize {{ input.message }}.",
+                "system_context": "Use short sentences.",
+            },
+        )
+
+    @staticmethod
+    def create_picker_agent(name: str, owner_id: int) -> AIAgent:
+        """Create a configured agent associated with its creator."""
+        agent = AIAgent(
+            name=name,
+            created_by_id=owner_id,
+            provider="openai",
+            model_identifier="offline",
+        )
+        agent.set_credentials({"api_key": "test-key"})
+        agent.save()
+        return agent
 
     def get_test_scenarios(self) -> list[RequestScenario]:
         """Cover rendering behavior and parent workflow authorization."""
         return self.node_read_scenarios() + [
+            RequestScenario(
+                name="show configured AI models regardless of personal agent grants",
+                user=self.normal_user,
+                query_params={"node_id": self.generate_text_node.pk},
+                prepare=self.grant_visible_workflow,
+                expected=ExpectedResult(
+                    response_validators=self.renders_generate_text_picker
+                ),
+            ),
             RequestScenario(
                 name="restore the object action label, filters and policy for the selected model",
                 user=self.admin_user,
@@ -96,6 +135,29 @@ class TestRenderWorkflowNodeComponent(WorkflowNodeReadScenarios, BloomerpCompone
                 ),
             ),
         ]
+
+    def renders_generate_text_picker(self, response: HttpResponse) -> bool:
+        """Verify the editor restores the selected model, prompt, and system context."""
+        markup = BeautifulSoup(response.content, "html.parser")
+        options = markup.select('select[name="agent_id"] option')
+        self.assertEqual(
+            [(option["value"], option.has_attr("selected")) for option in options],
+            [
+                ("", False),
+                (str(self.private_agent.pk), False),
+                (str(self.visible_agent.pk), True),
+            ],
+        )
+        self.assertEqual(
+            markup.select_one('textarea[name="prompt"]').get_text().strip(),
+            "Summarize {{ input.message }}.",
+        )
+        self.assertTrue(response.context["form"].fields["prompt"].required)
+        self.assertEqual(
+            markup.select_one('textarea[name="system_context"]').get_text().strip(),
+            "Use short sentences.",
+        )
+        return True
 
     def restores_object_action_configuration(self, response: HttpResponse) -> bool:
         """Check that the model-scoped editors and the action label restore their values."""

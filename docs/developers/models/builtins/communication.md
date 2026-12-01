@@ -61,6 +61,7 @@ Configure a booking offering without inferring attendees from inboxes.
 | `organizing_inbox` | `ForeignKey` to `bloomerp.Inbox` | `organizing_inbox_id` | No | — |
 | `title` | `CharField` | `title` | No | — |
 | `description` | `TextField` | `description` | No | — |
+| `question_schema` | `JSONField` | `question_schema` | No | Optional questions visitors answer when booking. |
 | `location` | `CharField` | `location` | No | — |
 | `meeting_duration_minutes` | `PositiveIntegerField` | `meeting_duration_minutes` | No | — |
 | `availability_hours` | `JSONField` | `availability_hours` | No | — |
@@ -93,6 +94,7 @@ Record visitor details and retain proposed times for manual approval.
 | `booking_link` | `ForeignKey` to `bloomerp.BookingLink` | `booking_link_id` | No | — |
 | `name` | `CharField` | `name` | No | — |
 | `email` | `EmailField` | `email` | No | — |
+| `answers` | `JSONField` | `answers` | No | — |
 | `submitted_at` | `DateTimeField` | `submitted_at` | No | — |
 | `requested_start` | `DateTimeField` | `requested_start` | Yes | — |
 | `requested_end` | `DateTimeField` | `requested_end` | Yes | — |

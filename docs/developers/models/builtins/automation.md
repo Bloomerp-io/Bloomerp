@@ -67,6 +67,8 @@ Each workflow can have differnent nodes.
 | `status` | `CharField` | `status` | No | — |
 | `started_at` | `DateTimeField` | `started_at` | Yes | — |
 | `finished_at` | `DateTimeField` | `finished_at` | Yes | — |
+| `started_by` | `ForeignKey` to `bloomerp.User` | `started_by_id` | Yes | — |
+| `origin_tab_id` | `UUIDField` | `origin_tab_id` | Yes | — |
 | `start_node` | `ForeignKey` to `bloomerp.WorkflowNode` | `start_node_id` | Yes | — |
 
 ## WorkflowRunStep

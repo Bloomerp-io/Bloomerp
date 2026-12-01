@@ -23,4 +23,11 @@ __all__ = [
     "DataviewActionDefinition",
     "DATAVIEW_ACTION_REGISTRY",
     "OBJECT_ACTION_REGISTRY",
+    "form_action_factory",
+    "dataview_action_factory",
+    "create_object_action_factory",
+    "object_detail_action_factory",
+    "confirm_action_factory",
+    "redirect_action_factory",
+    "file_picker_action_factory",
 ]

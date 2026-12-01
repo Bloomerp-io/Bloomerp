@@ -47,6 +47,10 @@ def render_inbox_item(request: HttpRequest, item_id: str) -> HttpResponse:
         "components/communication/render_inbox_item.html",
         {
             "content": content,
+            "renders_own_body": bool(
+                content and inbox_item_type.renders_own_body
+                and inbox_item_type.renders_own_body(inbox_item)
+            ),
             "error_message": error_message,
             "item": inbox_item,
             "primary_actions": [action for action in actions if action.is_primary_action],

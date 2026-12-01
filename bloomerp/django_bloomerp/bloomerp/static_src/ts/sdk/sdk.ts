@@ -697,6 +697,7 @@ export interface BookingLink {
   object_labels: unknown;
   organizing_inbox: number;
   public_token: string;
+  question_schema: unknown;
   target_inboxes: Array<number>;
   timezone: string;
   title: string;
@@ -704,7 +705,7 @@ export interface BookingLink {
 }
 
 export type BookingLinkId = string;
-export type BookingLinkFieldName = "active" | "auto_approve" | "availability_hours" | "created_by" | "datetime_created" | "datetime_updated" | "description" | "email_account" | "email_message" | "id" | "location" | "meeting_duration_minutes" | "object_labels" | "organizing_inbox" | "public_token" | "target_inboxes" | "timezone" | "title" | "updated_by";
+export type BookingLinkFieldName = "active" | "auto_approve" | "availability_hours" | "created_by" | "datetime_created" | "datetime_updated" | "description" | "email_account" | "email_message" | "id" | "location" | "meeting_duration_minutes" | "object_labels" | "organizing_inbox" | "public_token" | "question_schema" | "target_inboxes" | "timezone" | "title" | "updated_by";
 
 export interface BookingLinkCreate {
   active?: boolean;
@@ -717,6 +718,7 @@ export interface BookingLinkCreate {
   location?: string;
   meeting_duration_minutes: number;
   organizing_inbox: number;
+  question_schema?: unknown;
   target_inboxes?: Array<number>;
   timezone?: string;
   title: string;
@@ -742,6 +744,7 @@ export const bookingLinksFields: Record<BookingLinkFieldName, BloomerpFieldMetad
   "object_labels": {"name": "object_labels", "title": "Object labels", "fieldType": "BloomerpLabelsField", "dbFieldType": null, "nullable": false, "many": false, "relatedModel": null, "editable": false, "requiredOnCreate": false, "tsType": "unknown", "choices": null},
   "organizing_inbox": {"name": "organizing_inbox", "title": "Organizing inbox", "fieldType": "ForeignKey", "dbFieldType": "bigint", "nullable": false, "many": false, "relatedModel": "Inbox", "editable": true, "requiredOnCreate": true, "tsType": "number", "choices": null},
   "public_token": {"name": "public_token", "title": "Public Token", "fieldType": "UUIDField", "dbFieldType": "char(32)", "nullable": false, "many": false, "relatedModel": null, "editable": false, "requiredOnCreate": false, "tsType": "string", "choices": null},
+  "question_schema": {"name": "question_schema", "title": "Question Schema", "fieldType": "JSONField", "dbFieldType": null, "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "unknown", "choices": null},
   "target_inboxes": {"name": "target_inboxes", "title": "Destination inboxes", "fieldType": "ManyToManyField", "dbFieldType": null, "nullable": false, "many": true, "relatedModel": "Inbox", "editable": true, "requiredOnCreate": false, "tsType": "Array<number>", "choices": null},
   "timezone": {"name": "timezone", "title": "Availability timezone", "fieldType": "CharField", "dbFieldType": "varchar(255)", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "string", "choices": null},
   "title": {"name": "title", "title": "Title", "fieldType": "CharField", "dbFieldType": "varchar(255)", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": true, "tsType": "string", "choices": null},
@@ -758,6 +761,7 @@ export class BookingLinkApi extends ModelApi<BookingLink, BookingLinkId, Booking
 }
 
 export interface BookingLinkSubmission {
+  answers: unknown;
   booking_link: string;
   created_by: number | null;
   datetime_created: string;
@@ -773,7 +777,7 @@ export interface BookingLinkSubmission {
 }
 
 export type BookingLinkSubmissionId = string;
-export type BookingLinkSubmissionFieldName = "booking_link" | "created_by" | "datetime_created" | "datetime_updated" | "email" | "id" | "name" | "object_labels" | "requested_end" | "requested_start" | "submitted_at" | "updated_by";
+export type BookingLinkSubmissionFieldName = "answers" | "booking_link" | "created_by" | "datetime_created" | "datetime_updated" | "email" | "id" | "name" | "object_labels" | "requested_end" | "requested_start" | "submitted_at" | "updated_by";
 
 export interface BookingLinkSubmissionCreate {
   booking_link: string;
@@ -790,6 +794,7 @@ export type BookingLinkSubmissionUpdate = Partial<BookingLinkSubmissionCreate>;
 export type BookingLinkSubmissionQuery = Partial<Record<BookingLinkSubmissionFieldName | `${BookingLinkSubmissionFieldName}__${string}`, QueryValue | QueryValue[]>>;
 
 export const bookingLinkSubmissionsFields: Record<BookingLinkSubmissionFieldName, BloomerpFieldMetadata> = {
+  "answers": {"name": "answers", "title": "Answers", "fieldType": "JSONField", "dbFieldType": null, "nullable": false, "many": false, "relatedModel": null, "editable": false, "requiredOnCreate": false, "tsType": "unknown", "choices": null},
   "booking_link": {"name": "booking_link", "title": "Booking link", "fieldType": "ForeignKey", "dbFieldType": "char(32)", "nullable": false, "many": false, "relatedModel": "BookingLink", "editable": true, "requiredOnCreate": true, "tsType": "string", "choices": null},
   "created_by": {"name": "created_by", "title": "Created By", "fieldType": "UserField", "dbFieldType": "bigint", "nullable": true, "many": false, "relatedModel": "User", "editable": true, "requiredOnCreate": false, "tsType": "number | null", "choices": null},
   "datetime_created": {"name": "datetime_created", "title": "Datetime Created", "fieldType": "DateTimeField", "dbFieldType": "datetime", "nullable": false, "many": false, "relatedModel": null, "editable": false, "requiredOnCreate": false, "tsType": "string", "choices": null},
@@ -3005,7 +3010,7 @@ export const workflowNodesFields: Record<WorkflowNodeFieldName, BloomerpFieldMet
   "parameters": {"name": "parameters", "title": "Parameters", "fieldType": "JSONField", "dbFieldType": "text", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "unknown", "choices": null},
   "pos_x": {"name": "pos_x", "title": "Pos X", "fieldType": "IntegerField", "dbFieldType": "integer", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "number", "choices": null},
   "pos_y": {"name": "pos_y", "title": "Pos Y", "fieldType": "IntegerField", "dbFieldType": "integer", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "number", "choices": null},
-  "sub_type": {"name": "sub_type", "title": "Sub Type", "fieldType": "CharField", "dbFieldType": "varchar(100)", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": true, "tsType": "string", "choices": [{"value": "ON_OBJECT_CREATE", "label": "On Object Create"}, {"value": "ON_OBJECT_UPDATE", "label": "On Object Update"}, {"value": "ON_OBJECT_CREATE_OR_UPDATE", "label": "On Object Create or Update"}, {"value": "ON_OBJECT_DELETE", "label": "On Object Deletion"}, {"value": "SCHEDULE", "label": "On Schedule"}, {"value": "HUMAN_TRIGGER", "label": "Human Trigger"}, {"value": "SEND_EMAIL", "label": "Send Email"}, {"value": "GET_OBJECT", "label": "Get Object"}, {"value": "CREATE_OBJECT", "label": "Create Object"}, {"value": "UPDATE_OBJECT", "label": "Update Object"}, {"value": "DELETE_OBJECT", "label": "Delete Object"}, {"value": "ENRICH_DATA", "label": "Enrich Data"}, {"value": "EXTRACT_FIELD", "label": "Extract Field"}, {"value": "CALL_API", "label": "Call API"}, {"value": "LIST_OBJECTS", "label": "List Objects"}, {"value": "SEND_USER_MESSAGE", "label": "Send User Message"}, {"value": "GENERATE_PDF", "label": "Generate PDF"}, {"value": "SQL_QUERY", "label": "SQL Query"}, {"value": "COMPUTE", "label": "Compute"}, {"value": "HUMAN_IN_THE_LOOP", "label": "Human in the Loop"}, {"value": "WAIT", "label": "Wait"}, {"value": "IF_CONDITION", "label": "If Condition"}, {"value": "FILTER_OBJECTS", "label": "Filter Objects"}, {"value": "FOR_EACH", "label": "For Each"}, {"value": "COLLECT", "label": "Collect"}, {"value": "MERGE_BRANCHES", "label": "Merge Branches"}, {"value": "OBJECT_IF_CONDITION", "label": "Object If Condition"}, {"value": "RUN_WORKFLOW", "label": "Run workflow"}, {"value": "LIST_COUNT_CONDITION", "label": "List count condition"}, {"value": "OBJECT_ACTION", "label": "Object Action Trigger"}]},
+  "sub_type": {"name": "sub_type", "title": "Sub Type", "fieldType": "CharField", "dbFieldType": "varchar(100)", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": true, "tsType": "string", "choices": [{"value": "ON_OBJECT_CREATE", "label": "On Object Create"}, {"value": "ON_OBJECT_UPDATE", "label": "On Object Update"}, {"value": "ON_OBJECT_CREATE_OR_UPDATE", "label": "On Object Create or Update"}, {"value": "ON_OBJECT_DELETE", "label": "On Object Deletion"}, {"value": "SCHEDULE", "label": "On Schedule"}, {"value": "HUMAN_TRIGGER", "label": "Human Trigger"}, {"value": "SEND_EMAIL", "label": "Send Email"}, {"value": "GET_OBJECT", "label": "Get Object"}, {"value": "CREATE_OBJECT", "label": "Create Object"}, {"value": "UPDATE_OBJECT", "label": "Update Object"}, {"value": "DELETE_OBJECT", "label": "Delete Object"}, {"value": "ENRICH_DATA", "label": "Enrich Data"}, {"value": "EXTRACT_FIELD", "label": "Extract Field"}, {"value": "CALL_API", "label": "Call API"}, {"value": "LIST_OBJECTS", "label": "List Objects"}, {"value": "SEND_USER_MESSAGE", "label": "Send User Message"}, {"value": "GENERATE_PDF", "label": "Generate PDF"}, {"value": "GENERATE_TEXT", "label": "Generate Text"}, {"value": "SQL_QUERY", "label": "SQL Query"}, {"value": "COMPUTE", "label": "Compute"}, {"value": "HUMAN_IN_THE_LOOP", "label": "Human in the Loop"}, {"value": "WAIT", "label": "Wait"}, {"value": "AI_DECISION", "label": "AI Decision"}, {"value": "IF_CONDITION", "label": "If Condition"}, {"value": "FILTER_OBJECTS", "label": "Filter Objects"}, {"value": "FOR_EACH", "label": "For Each"}, {"value": "COLLECT", "label": "Collect"}, {"value": "MERGE_BRANCHES", "label": "Merge Branches"}, {"value": "OBJECT_IF_CONDITION", "label": "Object If Condition"}, {"value": "RUN_WORKFLOW", "label": "Run workflow"}, {"value": "LIST_COUNT_CONDITION", "label": "List count condition"}, {"value": "OBJECT_ACTION", "label": "Object Action Trigger"}]},
   "type": {"name": "type", "title": "Type", "fieldType": "CharField", "dbFieldType": "varchar(32)", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": true, "tsType": "string", "choices": [{"value": "TRIGGER", "label": "Trigger"}, {"value": "ACTION", "label": "Action"}, {"value": "FLOW", "label": "Flow"}]},
   "updated_by": {"name": "updated_by", "title": "Updated By", "fieldType": "UserField", "dbFieldType": "bigint", "nullable": true, "many": false, "relatedModel": "User", "editable": true, "requiredOnCreate": false, "tsType": "number | null", "choices": null},
   "workflow": {"name": "workflow", "title": "Workflow", "fieldType": "ForeignKey", "dbFieldType": "bigint", "nullable": false, "many": false, "relatedModel": "Workflow", "editable": true, "requiredOnCreate": true, "tsType": "number", "choices": null},
@@ -3025,14 +3030,16 @@ export interface WorkflowRun {
   datetime_updated: string;
   finished_at: string;
   id: number;
+  origin_tab_id: string;
   start_node: number | null;
   started_at: string;
+  started_by: number | null;
   status: string;
   workflow: number;
 }
 
 export type WorkflowRunId = number;
-export type WorkflowRunFieldName = "datetime_created" | "datetime_updated" | "finished_at" | "id" | "start_node" | "started_at" | "status" | "workflow";
+export type WorkflowRunFieldName = "datetime_created" | "datetime_updated" | "finished_at" | "id" | "origin_tab_id" | "start_node" | "started_at" | "started_by" | "status" | "workflow";
 
 export interface WorkflowRunCreate {
 }
@@ -3045,8 +3052,10 @@ export const workflowRunsFields: Record<WorkflowRunFieldName, BloomerpFieldMetad
   "datetime_updated": {"name": "datetime_updated", "title": "Datetime Updated", "fieldType": "DateTimeField", "dbFieldType": "datetime", "nullable": false, "many": false, "relatedModel": null, "editable": false, "requiredOnCreate": false, "tsType": "string", "choices": null},
   "finished_at": {"name": "finished_at", "title": "Finished At", "fieldType": "DateTimeField", "dbFieldType": "datetime", "nullable": true, "many": false, "relatedModel": null, "editable": false, "requiredOnCreate": false, "tsType": "string", "choices": null},
   "id": {"name": "id", "title": "ID", "fieldType": "BigAutoField", "dbFieldType": "integer", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "number", "choices": null},
+  "origin_tab_id": {"name": "origin_tab_id", "title": "Origin Tab Id", "fieldType": "UUIDField", "dbFieldType": null, "nullable": true, "many": false, "relatedModel": null, "editable": false, "requiredOnCreate": false, "tsType": "string", "choices": null},
   "start_node": {"name": "start_node", "title": "Start Node", "fieldType": "ForeignKey", "dbFieldType": "bigint", "nullable": true, "many": false, "relatedModel": "WorkflowNode", "editable": false, "requiredOnCreate": false, "tsType": "number | null", "choices": null},
   "started_at": {"name": "started_at", "title": "Started At", "fieldType": "DateTimeField", "dbFieldType": "datetime", "nullable": true, "many": false, "relatedModel": null, "editable": false, "requiredOnCreate": false, "tsType": "string", "choices": null},
+  "started_by": {"name": "started_by", "title": "Started By", "fieldType": "ForeignKey", "dbFieldType": null, "nullable": true, "many": false, "relatedModel": "User", "editable": false, "requiredOnCreate": false, "tsType": "number | null", "choices": null},
   "status": {"name": "status", "title": "Status", "fieldType": "CharField", "dbFieldType": "varchar(20)", "nullable": false, "many": false, "relatedModel": null, "editable": false, "requiredOnCreate": false, "tsType": "string", "choices": [{"value": "QUEUED", "label": "Queued"}, {"value": "RUNNING", "label": "Running"}, {"value": "PAUSED", "label": "Paused"}, {"value": "SUCCEEDED", "label": "Succeeded"}, {"value": "FAILED", "label": "Failed"}, {"value": "CANCELLED", "label": "Cancelled"}]},
   "workflow": {"name": "workflow", "title": "Workflow", "fieldType": "ForeignKey", "dbFieldType": "bigint", "nullable": false, "many": false, "relatedModel": "Workflow", "editable": false, "requiredOnCreate": false, "tsType": "number", "choices": null},
 } as const;

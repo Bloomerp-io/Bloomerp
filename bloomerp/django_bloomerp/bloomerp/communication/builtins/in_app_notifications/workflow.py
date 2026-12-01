@@ -10,6 +10,7 @@ from django.http import HttpRequest
 from django.template.loader import render_to_string
 from django.utils import timezone
 from django.utils.formats import date_format
+from pydantic import JsonValue
 
 from bloomerp.communication.builtins.in_app_notifications.base import (
     BaseSystemMessageType,
@@ -145,6 +146,8 @@ def _format_duration(seconds: float) -> str:
 
 
 class WorkflowSystemMessage(BaseSystemMessageType):
+    renders_own_body = True
+
     @classmethod
     def build_item_data(cls, data: dict) -> SystemMessageItemData:
         """Persist a workflow result that remains readable after run cleanup."""
@@ -209,6 +212,24 @@ class WorkflowSystemMessage(BaseSystemMessageType):
             related_item_id=workflow_run_id,
             raw_meta_data={"workflow": snapshot},
         )
+
+    @classmethod
+    def read_details(cls, item: InboxItem) -> dict[str, JsonValue]:
+        """Project the saved run result even after the underlying run is removed."""
+        snapshot = (item.raw_meta_data or {}).get("workflow") or {}
+        run_id = snapshot.get("workflow_run_id") or item.related_item_id
+        status = snapshot.get("status")
+        return {
+            "workflow_run_id": str(run_id) if run_id is not None else None,
+            "workflow_name": snapshot.get("workflow_name"),
+            "status": status,
+            "status_label": _status_label(status) if status else None,
+            "started_at": snapshot.get("started_at"),
+            "finished_at": snapshot.get("finished_at"),
+            "duration_seconds": snapshot.get("duration_seconds"),
+            "step_count": snapshot.get("step_count"),
+            "approval_message": snapshot.get("approval_message") or None,
+        }
 
     @classmethod
     def render(cls, item: InboxItem, request: HttpRequest | None = None) -> str:

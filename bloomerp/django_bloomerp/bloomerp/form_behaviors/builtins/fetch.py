@@ -106,8 +106,9 @@ def resolve_filter_values(
     *,
     object_values: Mapping[str, Any],
     row_values: Mapping[str, Any] | None = None,
+    primary_key: str = "",
 ) -> Filters:
-    """Resolve exact draft placeholders while retaining their native value types."""
+    """Resolve draft placeholders, treating a blank record selection as no matching ID."""
     resolved: list[Filter] = []
     sources = {"object": object_values, "row": row_values or {}}
     for group in filters:
@@ -117,6 +118,16 @@ def resolve_filter_values(
             match = VALUE_REFERENCE.fullmatch(value) if isinstance(value, str) else None
             if match is not None:
                 scope, field_name = match.groups()
+                if (
+                    condition.field_path == primary_key
+                    and condition.lookup_id == "equals"
+                    and (scope == "row" or field_name in sources[scope])
+                    and sources[scope].get(field_name) in (None, "")
+                ):
+                    conditions.append(
+                        condition.model_copy(update={"lookup_id": "is_null", "value": True})
+                    )
+                    continue
                 if field_name not in sources[scope]:
                     raise forms.ValidationError(
                         _("The filter references unavailable %(scope)s field '%(field_name)s'.") % {'scope': scope, 'field_name': field_name}
@@ -594,6 +605,10 @@ def fetch(
             return BehaviorResult()
     if mode == "per_row" and not current_rows:
         return BehaviorResult()
+    model = config["model"].model_class()
+    if model is None:
+        raise forms.ValidationError(_("The configured source model is unavailable."))
+    primary_key = model._meta.pk.name
     use_record = mode == "value" and config.get("value_source") == "record"
     fields = (
         ()
@@ -614,7 +629,8 @@ def fetch(
             ):
                 continue
             filters = resolve_filter_values(
-                config["filters"], object_values=context.values, row_values=row
+                config["filters"], object_values=context.values, row_values=row,
+                primary_key=primary_key,
             )
             result = _ordered_records(
                 content_type=config["model"],
@@ -640,7 +656,10 @@ def fetch(
             if changed
             else BehaviorResult()
         )
-    filters = resolve_filter_values(config["filters"], object_values=context.values)
+    filters = resolve_filter_values(
+        config["filters"], object_values=context.values,
+        primary_key=primary_key,
+    )
     result = _ordered_records(
         content_type=config["model"],
         source_fields=fields,
