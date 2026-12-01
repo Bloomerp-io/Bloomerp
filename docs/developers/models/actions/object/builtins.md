@@ -15,7 +15,8 @@ the originating dataview. Register the definition using its ID as the key.
 | `id` | `str` | Required | Stable ID used in action configuration.<br>Minimum length: `1` |
 | `documentation` | `str` | `''` | Markdown and tagged examples included in the generated developer reference. |
 | `models` | `ModelSelector` | `'__all__'` | Model scope. Use a Django model class, a list of classes, '__all__', or a zero-argument callable returning one of those selectors. Use None or an empty list for no models. |
-| `method` | `Literal['GET', 'POST']` | `'GET'` | HTTP method for requests to the action handler. |
+| `methods` | `tuple[Literal['GET', 'POST'], ...]` | `('GET', 'POST')` | Allowed HTTP methods. The first is used by the action button.<br>Minimum length: `1` |
+| `method` | `Optional[Literal['GET', 'POST']]` | `None` | Legacy single-method override for existing action definitions. |
 | `description` | `str` | `''` | The description of the action. |
 | `label` | `str \| None` | `None` | Optional label for the action. |
 | `icon` | `str \| None` | `None` | Optional Font Awesome icon for the action. |
@@ -89,7 +90,6 @@ Show changes recorded for this record in its detail sidebar.
 
 | Field | Value |
 | --- | --- |
-| `method` | `GET` |
 | `icon` | `fa fa-history` |
 | `shortcut` | `d then a` |
 
@@ -103,7 +103,6 @@ Open the conversation attached to this record in its detail sidebar.
 
 | Field | Value |
 | --- | --- |
-| `method` | `GET` |
 | `icon` | `fa fa-comments` |
 | `shortcut` | `d then m` |
 
@@ -117,7 +116,6 @@ Open a Todo form with the current record as its linked object.
 
 | Field | Value |
 | --- | --- |
-| `method` | `GET` |
 | `icon` | `fa fa-list-check` |
 | `shortcut` | `d then t` |
 
@@ -131,9 +129,16 @@ Show available communication options for readable contact fields.
 
 | Field | Value |
 | --- | --- |
-| `method` | `GET` |
 | `icon` | `fa fa-address-book` |
 | `shortcut` | `d then c` |
+
+## workflow-actions
+
+**ID** `workflow-actions`
+
+Show eligible workflows for the selected record.
+
+**Models** All models
 
 ## Execute
 
@@ -156,10 +161,6 @@ Open the selected workspace in the main content area.
 
 **Models** `bloomerp.workspace`
 
-| Field | Value |
-| --- | --- |
-| `method` | `GET` |
-
 ## Revoke API Key
 
 **ID** `revoke_api_key`
@@ -181,10 +182,6 @@ Preview the file in the shared drawer.
 
 **Models** `bloomerp.filenode`
 
-| Field | Value |
-| --- | --- |
-| `method` | `GET` |
-
 ## Email
 
 **ID** `email`
@@ -192,10 +189,6 @@ Preview the file in the shared drawer.
 Open the email composer with the file attached.
 
 **Models** `bloomerp.filenode`
-
-| Field | Value |
-| --- | --- |
-| `method` | `GET` |
 
 ## Rename
 
@@ -205,10 +198,6 @@ Open the form for changing the file's display name.
 
 **Models** `bloomerp.filenode`
 
-| Field | Value |
-| --- | --- |
-| `method` | `GET` |
-
 ## Move
 
 **ID** `move_file`
@@ -216,10 +205,6 @@ Open the form for changing the file's display name.
 Open the form for moving the file to another folder.
 
 **Models** `bloomerp.filenode`
-
-| Field | Value |
-| --- | --- |
-| `method` | `GET` |
 
 ## Delete
 
@@ -229,10 +214,6 @@ Open the confirmation for deleting an unused file.
 
 **Models** `bloomerp.filenode`
 
-| Field | Value |
-| --- | --- |
-| `method` | `GET` |
-
 ## Sign
 
 **ID** `sign_file`
@@ -240,10 +221,6 @@ Open the confirmation for deleting an unused file.
 Open the signing wizard for this PDF.
 
 **Models** `bloomerp.filenode`
-
-| Field | Value |
-| --- | --- |
-| `method` | `GET` |
 
 ## Generate document
 
@@ -255,7 +232,6 @@ Open generation with the embedding record selected.
 
 | Field | Value |
 | --- | --- |
-| `method` | `GET` |
 | `icon` | `fa-solid fa-file` |
 
 ## Assign
@@ -268,7 +244,6 @@ Open the form for assigning recipients to the signature request.
 
 | Field | Value |
 | --- | --- |
-| `method` | `GET` |
 | `icon` | `fa-solid fa-user-plus` |
 
 ## Send
@@ -281,7 +256,6 @@ Open the form for sending the signature request to its recipients.
 
 | Field | Value |
 | --- | --- |
-| `method` | `GET` |
 | `icon` | `fa-regular fa-paper-plane` |
 
 ## signing_links
@@ -291,10 +265,6 @@ Open the form for sending the signature request to its recipients.
 Show links for authorized recipients to sign the document.
 
 **Models** `bloomerp.signaturerequest`
-
-| Field | Value |
-| --- | --- |
-| `method` | `GET` |
 
 ## Sign
 
@@ -306,7 +276,6 @@ Open the signing form for the current recipient.
 
 | Field | Value |
 | --- | --- |
-| `method` | `GET` |
 | `icon` | `fa-solid fa-signature` |
 
 ## form_links
@@ -317,10 +286,6 @@ Show the available links for this form.
 
 **Models** `bloomerp.form`
 
-| Field | Value |
-| --- | --- |
-| `method` | `GET` |
-
 ## public_embed
 
 **ID** `public_embed`
@@ -328,10 +293,6 @@ Show the available links for this form.
 Show the embed code for a form that allows embedding.
 
 **Models** `bloomerp.form`
-
-| Field | Value |
-| --- | --- |
-| `method` | `GET` |
 
 ## Persist
 
@@ -368,7 +329,6 @@ Copy the public booking URL for this record to the clipboard.
 
 | Field | Value |
 | --- | --- |
-| `method` | `GET` |
 | `icon` | `fa-solid fa-link` |
 
 ## Approve booking
@@ -392,10 +352,6 @@ Open the attendance form for the invited participant.
 
 **Models** `bloomerp.calendarevent`
 
-| Field | Value |
-| --- | --- |
-| `method` | `GET` |
-
 ## Run workflow
 
 **ID** `run_workflow`
@@ -404,10 +360,6 @@ Open the form to run the selected workflow.
 
 **Models** `bloomerp.workflow`
 
-| Field | Value |
-| --- | --- |
-| `method` | `GET` |
-
 ## Approve
 
 **ID** `approve_step`
@@ -415,10 +367,6 @@ Open the form to run the selected workflow.
 Open the continuation approval form for a paused workflow run.
 
 **Models** `bloomerp.workflowrun`
-
-| Field | Value |
-| --- | --- |
-| `method` | `GET` |
 
 ## Edit
 
@@ -430,7 +378,6 @@ Open this tutorial revision in the editor.
 
 | Field | Value |
 | --- | --- |
-| `method` | `GET` |
 | `icon` | `fa-solid fa-pen` |
 
 ## Publish
@@ -456,7 +403,6 @@ Start the published walkthrough for this tutorial.
 
 | Field | Value |
 | --- | --- |
-| `method` | `GET` |
 | `icon` | `fa-solid fa-play` |
 
 ## Create revision
@@ -469,7 +415,6 @@ Open the form to create a new revision of this tutorial.
 
 | Field | Value |
 | --- | --- |
-| `method` | `GET` |
 | `icon` | `fa-solid fa-plus` |
 
 ## Revisions
@@ -482,5 +427,4 @@ Open the dataview of revisions belonging to this tutorial.
 
 | Field | Value |
 | --- | --- |
-| `method` | `GET` |
 | `icon` | `fa-solid fa-list` |

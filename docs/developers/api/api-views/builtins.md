@@ -6,6 +6,8 @@
 
 `bloomerp.views.api.access_control.policy.PolicyDetailApiView`
 
+Expose retrieval and modification of an assigned policy definition.
+
 | Route type | URL pattern | Reverse name | Model | Module |
 | --- | --- | --- | --- | --- |
 | `api_detail` | `/api/access_control_policies/<int_or_uuid:pk>/` | `access_control_policies-detail` | `bloomerp.policy` | — |
@@ -13,6 +15,8 @@
 ## PolicyListApiView
 
 `bloomerp.views.api.access_control.policy.PolicyListApiView`
+
+Expose listing and creation of assigned policy definitions.
 
 | Route type | URL pattern | Reverse name | Model | Module |
 | --- | --- | --- | --- | --- |
@@ -156,21 +160,21 @@ Create a file node and optionally reference an authorized object.
 
 `bloomerp.views.api.generic.detail.BloomerpDetailApiView`
 
-This view is registered on 152 routes. The table shows one example per route type.
+This view is registered on 147 routes. The table shows one example per route type.
 
 | Route type | URL pattern | Reverse name | Model | Module |
 | --- | --- | --- | --- | --- |
-| `api_detail` | `/api/access_control_field_policies/<int_or_uuid:pk>/` | `access_control_field_policies-detail` | `bloomerp.fieldpolicy` | — |
+| `api_detail` | `/api/account_balances/<int_or_uuid:pk>/` | `account_balances-detail` | `bloomerp_modules.accountbalance` | — |
 
 ## BloomerpListApiView
 
 `bloomerp.views.api.generic.list.BloomerpListApiView`
 
-This view is registered on 152 routes. The table shows one example per route type.
+This view is registered on 147 routes. The table shows one example per route type.
 
 | Route type | URL pattern | Reverse name | Model | Module |
 | --- | --- | --- | --- | --- |
-| `api_model` | `/api/access_control_field_policies/` | `access_control_field_policies-list` | `bloomerp.fieldpolicy` | — |
+| `api_model` | `/api/account_balances/` | `account_balances-list` | `bloomerp_modules.accountbalance` | — |
 
 ## AssistantMutationCatalogView
 

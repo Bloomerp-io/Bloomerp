@@ -16,7 +16,8 @@ Register the definition using its ID as the key.
 | `id` | `str` | Required | Stable ID used in action configuration.<br>Minimum length: `1` |
 | `documentation` | `str` | `''` | Markdown and tagged examples included in the generated developer reference. |
 | `models` | `ModelSelector` | `'__all__'` | Model scope. Use a Django model class, a list of classes, '__all__', or a zero-argument callable returning one of those selectors. Use None or an empty list for no models. |
-| `method` | `Literal['GET', 'POST']` | `'GET'` | HTTP method for requests to the action handler. |
+| `methods` | `tuple[Literal['GET', 'POST'], ...]` | `('GET', 'POST')` | Allowed HTTP methods. The first is used by the action button.<br>Minimum length: `1` |
+| `method` | `Optional[Literal['GET', 'POST']]` | `None` | Legacy single-method override for existing action definitions. |
 | `description` | `str` | `''` | The description of the action. |
 | `label` | `str \| None` | `None` | Optional label for the action. |
 | `icon` | `str \| None` | `None` | Optional Font Awesome icon for the action. |
@@ -105,7 +106,6 @@ Edit the conditions used to select records in the dataview.
 
 | Field | Value |
 | --- | --- |
-| `method` | `GET` |
 | `icon` | `fa fa-filter` |
 | `shortcut` | `mod+1` |
 | `requires_selection` | `False` |
@@ -120,7 +120,6 @@ Open a form to create a record in this dataview's model.
 
 | Field | Value |
 | --- | --- |
-| `method` | `GET` |
 | `icon` | `fa fa-plus` |
 | `shortcut` | `mod+2` |
 | `requires_selection` | `False` |
@@ -135,7 +134,6 @@ Open bulk operations for every record matching the active search and filters.
 
 | Field | Value |
 | --- | --- |
-| `method` | `GET` |
 | `icon` | `fa fa-filter` |
 | `requires_selection` | `False` |
 
@@ -149,7 +147,6 @@ Open bulk operations for the records selected in this dataview.
 
 | Field | Value |
 | --- | --- |
-| `method` | `GET` |
 | `icon` | `fa fa-list-check` |
 | `requires_selection` | `True` |
 
@@ -163,7 +160,6 @@ Open the bulk import page for this dataview's model.
 
 | Field | Value |
 | --- | --- |
-| `method` | `GET` |
 | `icon` | `fa-solid fa-upload` |
 | `requires_selection` | `False` |
 
@@ -177,7 +173,6 @@ Choose fields and a file format for exporting records matching this dataview.
 
 | Field | Value |
 | --- | --- |
-| `method` | `GET` |
 | `icon` | `fa-solid fa-download` |
 | `shortcut` | `mod+4` |
 | `requires_selection` | `False` |
@@ -192,7 +187,6 @@ Edit the view type and display settings for the active dataview preference.
 
 | Field | Value |
 | --- | --- |
-| `method` | `GET` |
 | `icon` | `fa fa-sliders` |
 | `shortcut` | `mod+5` |
 | `requires_selection` | `False` |
@@ -207,8 +201,18 @@ Switch between saved views for this model.
 
 | Field | Value |
 | --- | --- |
-| `method` | `GET` |
 | `shortcut` | `mod+6` |
+| `requires_selection` | `False` |
+
+## Quick create
+
+**ID** `create-all-access-policy`
+
+**Models** `bloomerp.policy`
+
+| Field | Value |
+| --- | --- |
+| `icon` | `fa fa-bolt` |
 | `requires_selection` | `False` |
 
 ## Create
@@ -221,7 +225,6 @@ Open the personal workspace creation form.
 
 | Field | Value |
 | --- | --- |
-| `method` | `GET` |
 | `icon` | `fa fa-plus` |
 | `requires_selection` | `False` |
 
@@ -235,7 +238,6 @@ Open the phone connection setup form.
 
 | Field | Value |
 | --- | --- |
-| `method` | `GET` |
 | `requires_selection` | `False` |
 
 ## add_calendars
@@ -248,7 +250,6 @@ Choose additional inbox calendars to display.
 
 | Field | Value |
 | --- | --- |
-| `method` | `GET` |
 | `requires_selection` | `False` |
 
 ## Booking links
@@ -261,7 +262,6 @@ Manage booking links for the current inbox.
 
 | Field | Value |
 | --- | --- |
-| `method` | `GET` |
 | `icon` | `fa-regular fa-calendar-check` |
 | `requires_selection` | `False` |
 
@@ -275,7 +275,6 @@ Return from an inbox calendar to the inbox page.
 
 | Field | Value |
 | --- | --- |
-| `method` | `GET` |
 | `icon` | `fa fa-inbox` |
 | `requires_selection` | `False` |
 
@@ -289,7 +288,6 @@ Edit the conditions used to select records in the dataview.
 
 | Field | Value |
 | --- | --- |
-| `method` | `GET` |
 | `icon` | `fa fa-filter` |
 | `shortcut` | `mod+1` |
 | `requires_selection` | `False` |
@@ -304,7 +302,6 @@ Open bulk operations for every record matching the active search and filters.
 
 | Field | Value |
 | --- | --- |
-| `method` | `GET` |
 | `icon` | `fa fa-filter` |
 | `requires_selection` | `False` |
 
@@ -318,7 +315,6 @@ Open bulk operations for the records selected in this dataview.
 
 | Field | Value |
 | --- | --- |
-| `method` | `GET` |
 | `icon` | `fa fa-list-check` |
 | `requires_selection` | `True` |
 
@@ -332,7 +328,6 @@ Open the bulk import page for this dataview's model.
 
 | Field | Value |
 | --- | --- |
-| `method` | `GET` |
 | `icon` | `fa-solid fa-upload` |
 | `requires_selection` | `False` |
 
@@ -346,7 +341,6 @@ Choose fields and a file format for exporting records matching this dataview.
 
 | Field | Value |
 | --- | --- |
-| `method` | `GET` |
 | `icon` | `fa-solid fa-download` |
 | `shortcut` | `mod+4` |
 | `requires_selection` | `False` |
@@ -361,7 +355,6 @@ Edit the view type and display settings for the active dataview preference.
 
 | Field | Value |
 | --- | --- |
-| `method` | `GET` |
 | `icon` | `fa fa-sliders` |
 | `shortcut` | `mod+5` |
 | `requires_selection` | `False` |
@@ -376,7 +369,6 @@ Switch between saved views for this model.
 
 | Field | Value |
 | --- | --- |
-| `method` | `GET` |
 | `shortcut` | `mod+6` |
 | `requires_selection` | `False` |
 

@@ -681,6 +681,138 @@ export class ApplicationFieldApi extends ModelApi<ApplicationField, ApplicationF
   }
 }
 
+export interface BookingLink {
+  active: boolean;
+  auto_approve: boolean;
+  availability_hours: unknown;
+  created_by: number | null;
+  datetime_created: string;
+  datetime_updated: string;
+  description: string;
+  email_account: string | null;
+  email_message: string | null;
+  id: string;
+  location: string;
+  meeting_duration_minutes: number;
+  object_labels: unknown;
+  organizing_inbox: number;
+  public_token: string;
+  target_inboxes: Array<number>;
+  timezone: string;
+  title: string;
+  updated_by: number | null;
+}
+
+export type BookingLinkId = string;
+export type BookingLinkFieldName = "active" | "auto_approve" | "availability_hours" | "created_by" | "datetime_created" | "datetime_updated" | "description" | "email_account" | "email_message" | "id" | "location" | "meeting_duration_minutes" | "object_labels" | "organizing_inbox" | "public_token" | "target_inboxes" | "timezone" | "title" | "updated_by";
+
+export interface BookingLinkCreate {
+  active?: boolean;
+  auto_approve?: boolean;
+  availability_hours?: unknown;
+  created_by?: number | null;
+  description?: string;
+  email_account?: string | null;
+  email_message?: string | null;
+  location?: string;
+  meeting_duration_minutes: number;
+  organizing_inbox: number;
+  target_inboxes?: Array<number>;
+  timezone?: string;
+  title: string;
+  updated_by?: number | null;
+}
+
+export type BookingLinkUpdate = Partial<BookingLinkCreate>;
+export type BookingLinkQuery = Partial<Record<BookingLinkFieldName | `${BookingLinkFieldName}__${string}`, QueryValue | QueryValue[]>>;
+
+export const bookingLinksFields: Record<BookingLinkFieldName, BloomerpFieldMetadata> = {
+  "active": {"name": "active", "title": "Active", "fieldType": "BooleanField", "dbFieldType": "bool", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "boolean", "choices": null},
+  "auto_approve": {"name": "auto_approve", "title": "Auto approve", "fieldType": "BooleanField", "dbFieldType": "bool", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "boolean", "choices": null},
+  "availability_hours": {"name": "availability_hours", "title": "Availability hours", "fieldType": "JSONField", "dbFieldType": "text", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "unknown", "choices": null},
+  "created_by": {"name": "created_by", "title": "Created By", "fieldType": "UserField", "dbFieldType": "bigint", "nullable": true, "many": false, "relatedModel": "User", "editable": true, "requiredOnCreate": false, "tsType": "number | null", "choices": null},
+  "datetime_created": {"name": "datetime_created", "title": "Datetime Created", "fieldType": "DateTimeField", "dbFieldType": "datetime", "nullable": false, "many": false, "relatedModel": null, "editable": false, "requiredOnCreate": false, "tsType": "string", "choices": null},
+  "datetime_updated": {"name": "datetime_updated", "title": "Datetime Updated", "fieldType": "DateTimeField", "dbFieldType": "datetime", "nullable": false, "many": false, "relatedModel": null, "editable": false, "requiredOnCreate": false, "tsType": "string", "choices": null},
+  "description": {"name": "description", "title": "Description", "fieldType": "TextField", "dbFieldType": "text", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "string", "choices": null},
+  "email_account": {"name": "email_account", "title": "Email account", "fieldType": "ForeignKey", "dbFieldType": "char(32)", "nullable": true, "many": false, "relatedModel": "EmailAccount", "editable": true, "requiredOnCreate": false, "tsType": "string | null", "choices": null},
+  "email_message": {"name": "email_message", "title": "Email message", "fieldType": "TextField", "dbFieldType": "text", "nullable": true, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "string | null", "choices": null},
+  "id": {"name": "id", "title": "ID", "fieldType": "UUIDField", "dbFieldType": "char(32)", "nullable": false, "many": false, "relatedModel": null, "editable": false, "requiredOnCreate": false, "tsType": "string", "choices": null},
+  "location": {"name": "location", "title": "Location", "fieldType": "CharField", "dbFieldType": "varchar(255)", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "string", "choices": null},
+  "meeting_duration_minutes": {"name": "meeting_duration_minutes", "title": "Meeting duration in minutes", "fieldType": "PositiveIntegerField", "dbFieldType": "integer unsigned", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": true, "tsType": "number", "choices": null},
+  "object_labels": {"name": "object_labels", "title": "Object labels", "fieldType": "BloomerpLabelsField", "dbFieldType": null, "nullable": false, "many": false, "relatedModel": null, "editable": false, "requiredOnCreate": false, "tsType": "unknown", "choices": null},
+  "organizing_inbox": {"name": "organizing_inbox", "title": "Organizing inbox", "fieldType": "ForeignKey", "dbFieldType": "bigint", "nullable": false, "many": false, "relatedModel": "Inbox", "editable": true, "requiredOnCreate": true, "tsType": "number", "choices": null},
+  "public_token": {"name": "public_token", "title": "Public Token", "fieldType": "UUIDField", "dbFieldType": "char(32)", "nullable": false, "many": false, "relatedModel": null, "editable": false, "requiredOnCreate": false, "tsType": "string", "choices": null},
+  "target_inboxes": {"name": "target_inboxes", "title": "Destination inboxes", "fieldType": "ManyToManyField", "dbFieldType": null, "nullable": false, "many": true, "relatedModel": "Inbox", "editable": true, "requiredOnCreate": false, "tsType": "Array<number>", "choices": null},
+  "timezone": {"name": "timezone", "title": "Availability timezone", "fieldType": "CharField", "dbFieldType": "varchar(255)", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "string", "choices": null},
+  "title": {"name": "title", "title": "Title", "fieldType": "CharField", "dbFieldType": "varchar(255)", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": true, "tsType": "string", "choices": null},
+  "updated_by": {"name": "updated_by", "title": "Updated By", "fieldType": "UserField", "dbFieldType": "bigint", "nullable": true, "many": false, "relatedModel": "User", "editable": true, "requiredOnCreate": false, "tsType": "number | null", "choices": null},
+} as const;
+
+export const bookingLinksCapabilities: BloomerpModelCapabilities = {"list": true, "retrieve": true, "create": true, "createMany": true, "update": true, "partialUpdate": true, "destroy": true} as const;
+export const bookingLinksPublicAccess: BloomerpModelPublicAccessMetadata = {"listAllowed": false, "readAllowed": false, "listFields": [], "readFields": [], "nesting": [], "authenticatedFallbackEnabled": true} as const;
+
+export class BookingLinkApi extends ModelApi<BookingLink, BookingLinkId, BookingLinkCreate, BookingLinkUpdate, BookingLinkQuery, BookingLinkFieldName> {
+  constructor(client: BloomerpHttpClient) {
+    super(client, "/api/booking_links/");
+  }
+}
+
+export interface BookingLinkSubmission {
+  booking_link: string;
+  created_by: number | null;
+  datetime_created: string;
+  datetime_updated: string;
+  email: string;
+  id: string;
+  name: string;
+  object_labels: unknown;
+  requested_end: string;
+  requested_start: string;
+  submitted_at: string;
+  updated_by: number | null;
+}
+
+export type BookingLinkSubmissionId = string;
+export type BookingLinkSubmissionFieldName = "booking_link" | "created_by" | "datetime_created" | "datetime_updated" | "email" | "id" | "name" | "object_labels" | "requested_end" | "requested_start" | "submitted_at" | "updated_by";
+
+export interface BookingLinkSubmissionCreate {
+  booking_link: string;
+  created_by?: number | null;
+  email: string;
+  name: string;
+  requested_end?: string;
+  requested_start?: string;
+  submitted_at?: string;
+  updated_by?: number | null;
+}
+
+export type BookingLinkSubmissionUpdate = Partial<BookingLinkSubmissionCreate>;
+export type BookingLinkSubmissionQuery = Partial<Record<BookingLinkSubmissionFieldName | `${BookingLinkSubmissionFieldName}__${string}`, QueryValue | QueryValue[]>>;
+
+export const bookingLinkSubmissionsFields: Record<BookingLinkSubmissionFieldName, BloomerpFieldMetadata> = {
+  "booking_link": {"name": "booking_link", "title": "Booking link", "fieldType": "ForeignKey", "dbFieldType": "char(32)", "nullable": false, "many": false, "relatedModel": "BookingLink", "editable": true, "requiredOnCreate": true, "tsType": "string", "choices": null},
+  "created_by": {"name": "created_by", "title": "Created By", "fieldType": "UserField", "dbFieldType": "bigint", "nullable": true, "many": false, "relatedModel": "User", "editable": true, "requiredOnCreate": false, "tsType": "number | null", "choices": null},
+  "datetime_created": {"name": "datetime_created", "title": "Datetime Created", "fieldType": "DateTimeField", "dbFieldType": "datetime", "nullable": false, "many": false, "relatedModel": null, "editable": false, "requiredOnCreate": false, "tsType": "string", "choices": null},
+  "datetime_updated": {"name": "datetime_updated", "title": "Datetime Updated", "fieldType": "DateTimeField", "dbFieldType": "datetime", "nullable": false, "many": false, "relatedModel": null, "editable": false, "requiredOnCreate": false, "tsType": "string", "choices": null},
+  "email": {"name": "email", "title": "Email", "fieldType": "EmailField", "dbFieldType": "varchar(254)", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": true, "tsType": "string", "choices": null},
+  "id": {"name": "id", "title": "ID", "fieldType": "UUIDField", "dbFieldType": "char(32)", "nullable": false, "many": false, "relatedModel": null, "editable": false, "requiredOnCreate": false, "tsType": "string", "choices": null},
+  "name": {"name": "name", "title": "Name", "fieldType": "CharField", "dbFieldType": "varchar(255)", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": true, "tsType": "string", "choices": null},
+  "object_labels": {"name": "object_labels", "title": "Object labels", "fieldType": "BloomerpLabelsField", "dbFieldType": null, "nullable": false, "many": false, "relatedModel": null, "editable": false, "requiredOnCreate": false, "tsType": "unknown", "choices": null},
+  "requested_end": {"name": "requested_end", "title": "Requested end", "fieldType": "DateTimeField", "dbFieldType": "datetime", "nullable": true, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "string", "choices": null},
+  "requested_start": {"name": "requested_start", "title": "Requested start", "fieldType": "DateTimeField", "dbFieldType": "datetime", "nullable": true, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "string", "choices": null},
+  "submitted_at": {"name": "submitted_at", "title": "Submitted at", "fieldType": "DateTimeField", "dbFieldType": "datetime", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "string", "choices": null},
+  "updated_by": {"name": "updated_by", "title": "Updated By", "fieldType": "UserField", "dbFieldType": "bigint", "nullable": true, "many": false, "relatedModel": "User", "editable": true, "requiredOnCreate": false, "tsType": "number | null", "choices": null},
+} as const;
+
+export const bookingLinkSubmissionsCapabilities: BloomerpModelCapabilities = {"list": true, "retrieve": true, "create": true, "createMany": true, "update": true, "partialUpdate": true, "destroy": true} as const;
+export const bookingLinkSubmissionsPublicAccess: BloomerpModelPublicAccessMetadata = {"listAllowed": false, "readAllowed": false, "listFields": [], "readFields": [], "nesting": [], "authenticatedFallbackEnabled": true} as const;
+
+export class BookingLinkSubmissionApi extends ModelApi<BookingLinkSubmission, BookingLinkSubmissionId, BookingLinkSubmissionCreate, BookingLinkSubmissionUpdate, BookingLinkSubmissionQuery, BookingLinkSubmissionFieldName> {
+  constructor(client: BloomerpHttpClient) {
+    super(client, "/api/booking_link_submissions/");
+  }
+}
+
 export interface Bookmark {
   content_type: number;
   datetime_created: string;
@@ -715,120 +847,6 @@ export const bookmarksPublicAccess: BloomerpModelPublicAccessMetadata = {"listAl
 export class BookmarkApi extends ModelApi<Bookmark, BookmarkId, BookmarkCreate, BookmarkUpdate, BookmarkQuery, BookmarkFieldName> {
   constructor(client: BloomerpHttpClient) {
     super(client, "/api/bookmarks/");
-  }
-}
-
-export interface BookingLink {
-  active: boolean;
-  availability_hours: unknown;
-  created_by: number | null;
-  datetime_created: string;
-  datetime_updated: string;
-  description: string;
-  id: string;
-  meeting_duration_minutes: number;
-  object_labels: unknown;
-  organizing_inbox: number;
-  public_token: string;
-  target_inboxes: Array<number>;
-  timezone: string;
-  title: string;
-  updated_by: number | null;
-}
-
-export type BookingLinkId = string;
-export type BookingLinkFieldName = "active" | "availability_hours" | "created_by" | "datetime_created" | "datetime_updated" | "description" | "id" | "meeting_duration_minutes" | "object_labels" | "organizing_inbox" | "public_token" | "target_inboxes" | "timezone" | "title" | "updated_by";
-
-export interface BookingLinkCreate {
-  active?: boolean;
-  availability_hours?: unknown;
-  created_by?: number | null;
-  description?: string;
-  meeting_duration_minutes: number;
-  organizing_inbox: number;
-  target_inboxes?: Array<number>;
-  timezone?: string;
-  title: string;
-  updated_by?: number | null;
-}
-
-export type BookingLinkUpdate = Partial<BookingLinkCreate>;
-export type BookingLinkQuery = Partial<Record<BookingLinkFieldName | `${BookingLinkFieldName}__${string}`, QueryValue | QueryValue[]>>;
-
-export const bookingLinksFields: Record<BookingLinkFieldName, BloomerpFieldMetadata> = {
-  "active": {"name": "active", "title": "Active", "fieldType": "BooleanField", "dbFieldType": "bool", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "boolean", "choices": null},
-  "availability_hours": {"name": "availability_hours", "title": "Availability hours", "fieldType": "JSONField", "dbFieldType": "text", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "unknown", "choices": null},
-  "created_by": {"name": "created_by", "title": "Created By", "fieldType": "UserField", "dbFieldType": "bigint", "nullable": true, "many": false, "relatedModel": "User", "editable": true, "requiredOnCreate": false, "tsType": "number | null", "choices": null},
-  "datetime_created": {"name": "datetime_created", "title": "Datetime Created", "fieldType": "DateTimeField", "dbFieldType": "datetime", "nullable": false, "many": false, "relatedModel": null, "editable": false, "requiredOnCreate": false, "tsType": "string", "choices": null},
-  "datetime_updated": {"name": "datetime_updated", "title": "Datetime Updated", "fieldType": "DateTimeField", "dbFieldType": "datetime", "nullable": false, "many": false, "relatedModel": null, "editable": false, "requiredOnCreate": false, "tsType": "string", "choices": null},
-  "description": {"name": "description", "title": "Description", "fieldType": "TextField", "dbFieldType": "text", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "string", "choices": null},
-  "id": {"name": "id", "title": "ID", "fieldType": "UUIDField", "dbFieldType": "char(32)", "nullable": false, "many": false, "relatedModel": null, "editable": false, "requiredOnCreate": false, "tsType": "string", "choices": null},
-  "meeting_duration_minutes": {"name": "meeting_duration_minutes", "title": "Meeting duration in minutes", "fieldType": "PositiveIntegerField", "dbFieldType": "integer unsigned", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": true, "tsType": "number", "choices": null},
-  "object_labels": {"name": "object_labels", "title": "Object labels", "fieldType": "BloomerpLabelsField", "dbFieldType": null, "nullable": false, "many": false, "relatedModel": null, "editable": false, "requiredOnCreate": false, "tsType": "unknown", "choices": null},
-  "organizing_inbox": {"name": "organizing_inbox", "title": "Organizing inbox", "fieldType": "ForeignKey", "dbFieldType": "bigint", "nullable": false, "many": false, "relatedModel": "Inbox", "editable": true, "requiredOnCreate": true, "tsType": "number", "choices": null},
-  "public_token": {"name": "public_token", "title": "Public Token", "fieldType": "UUIDField", "dbFieldType": "char(32)", "nullable": false, "many": false, "relatedModel": null, "editable": false, "requiredOnCreate": false, "tsType": "string", "choices": null},
-  "target_inboxes": {"name": "target_inboxes", "title": "Destination inboxes", "fieldType": "ManyToManyField", "dbFieldType": null, "nullable": false, "many": true, "relatedModel": "Inbox", "editable": true, "requiredOnCreate": false, "tsType": "Array<number>", "choices": null},
-  "timezone": {"name": "timezone", "title": "Availability timezone", "fieldType": "CharField", "dbFieldType": "varchar(255)", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "string", "choices": null},
-  "title": {"name": "title", "title": "Title", "fieldType": "CharField", "dbFieldType": "varchar(255)", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": true, "tsType": "string", "choices": null},
-  "updated_by": {"name": "updated_by", "title": "Updated By", "fieldType": "UserField", "dbFieldType": "bigint", "nullable": true, "many": false, "relatedModel": "User", "editable": true, "requiredOnCreate": false, "tsType": "number | null", "choices": null},
-} as const;
-
-export const bookingLinksCapabilities: BloomerpModelCapabilities = {"list": true, "retrieve": true, "create": true, "createMany": true, "update": true, "partialUpdate": true, "destroy": true} as const;
-export const bookingLinksPublicAccess: BloomerpModelPublicAccessMetadata = {"listAllowed": false, "readAllowed": false, "listFields": [], "readFields": [], "nesting": [], "authenticatedFallbackEnabled": true} as const;
-
-export class BookingLinkApi extends ModelApi<BookingLink, BookingLinkId, BookingLinkCreate, BookingLinkUpdate, BookingLinkQuery, BookingLinkFieldName> {
-  constructor(client: BloomerpHttpClient) {
-    super(client, "/api/booking_links/");
-  }
-}
-
-export interface BookingLinkSubmission {
-  calendar_booking: string;
-  created_by: number | null;
-  datetime_created: string;
-  datetime_updated: string;
-  email: string;
-  id: string;
-  name: string;
-  object_labels: unknown;
-  submitted_at: string;
-  updated_by: number | null;
-}
-
-export type BookingLinkSubmissionId = string;
-export type BookingLinkSubmissionFieldName = "calendar_booking" | "created_by" | "datetime_created" | "datetime_updated" | "email" | "id" | "name" | "object_labels" | "submitted_at" | "updated_by";
-
-export interface BookingLinkSubmissionCreate {
-  calendar_booking: string;
-  created_by?: number | null;
-  email: string;
-  name: string;
-  submitted_at?: string;
-  updated_by?: number | null;
-}
-
-export type BookingLinkSubmissionUpdate = Partial<BookingLinkSubmissionCreate>;
-export type BookingLinkSubmissionQuery = Partial<Record<BookingLinkSubmissionFieldName | `${BookingLinkSubmissionFieldName}__${string}`, QueryValue | QueryValue[]>>;
-
-export const bookingLinkSubmissionsFields: Record<BookingLinkSubmissionFieldName, BloomerpFieldMetadata> = {
-  "calendar_booking": {"name": "calendar_booking", "title": "Booking link", "fieldType": "ForeignKey", "dbFieldType": "char(32)", "nullable": false, "many": false, "relatedModel": "BookingLink", "editable": true, "requiredOnCreate": true, "tsType": "string", "choices": null},
-  "created_by": {"name": "created_by", "title": "Created By", "fieldType": "UserField", "dbFieldType": "bigint", "nullable": true, "many": false, "relatedModel": "User", "editable": true, "requiredOnCreate": false, "tsType": "number | null", "choices": null},
-  "datetime_created": {"name": "datetime_created", "title": "Datetime Created", "fieldType": "DateTimeField", "dbFieldType": "datetime", "nullable": false, "many": false, "relatedModel": null, "editable": false, "requiredOnCreate": false, "tsType": "string", "choices": null},
-  "datetime_updated": {"name": "datetime_updated", "title": "Datetime Updated", "fieldType": "DateTimeField", "dbFieldType": "datetime", "nullable": false, "many": false, "relatedModel": null, "editable": false, "requiredOnCreate": false, "tsType": "string", "choices": null},
-  "email": {"name": "email", "title": "Email", "fieldType": "EmailField", "dbFieldType": "varchar(254)", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": true, "tsType": "string", "choices": null},
-  "id": {"name": "id", "title": "ID", "fieldType": "UUIDField", "dbFieldType": "char(32)", "nullable": false, "many": false, "relatedModel": null, "editable": false, "requiredOnCreate": false, "tsType": "string", "choices": null},
-  "name": {"name": "name", "title": "Name", "fieldType": "CharField", "dbFieldType": "varchar(255)", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": true, "tsType": "string", "choices": null},
-  "object_labels": {"name": "object_labels", "title": "Object labels", "fieldType": "BloomerpLabelsField", "dbFieldType": null, "nullable": false, "many": false, "relatedModel": null, "editable": false, "requiredOnCreate": false, "tsType": "unknown", "choices": null},
-  "submitted_at": {"name": "submitted_at", "title": "Submitted at", "fieldType": "DateTimeField", "dbFieldType": "datetime", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "string", "choices": null},
-  "updated_by": {"name": "updated_by", "title": "Updated By", "fieldType": "UserField", "dbFieldType": "bigint", "nullable": true, "many": false, "relatedModel": "User", "editable": true, "requiredOnCreate": false, "tsType": "number | null", "choices": null},
-} as const;
-
-export const bookingLinkSubmissionsCapabilities: BloomerpModelCapabilities = {"list": true, "retrieve": true, "create": true, "createMany": true, "update": true, "partialUpdate": true, "destroy": true} as const;
-export const bookingLinkSubmissionsPublicAccess: BloomerpModelPublicAccessMetadata = {"listAllowed": false, "readAllowed": false, "listFields": [], "readFields": [], "nesting": [], "authenticatedFallbackEnabled": true} as const;
-
-export class BookingLinkSubmissionApi extends ModelApi<BookingLinkSubmission, BookingLinkSubmissionId, BookingLinkSubmissionCreate, BookingLinkSubmissionUpdate, BookingLinkSubmissionQuery, BookingLinkSubmissionFieldName> {
-  constructor(client: BloomerpHttpClient) {
-    super(client, "/api/booking_link_submissions/");
   }
 }
 
@@ -1967,8 +1985,8 @@ export type PolicyUpdate = Partial<PolicyCreate>;
 export type PolicyQuery = Partial<Record<PolicyFieldName | `${PolicyFieldName}__${string}`, QueryValue | QueryValue[]>>;
 
 export const accessControlPoliciesFields: Record<PolicyFieldName, BloomerpFieldMetadata> = {
-  "content": {"name": "content", "title": "Content", "fieldType": "JSONField", "dbFieldType": null, "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "unknown", "choices": null},
-  "content_type": {"name": "content_type", "title": "Content Type", "fieldType": "ForeignKey", "dbFieldType": null, "nullable": false, "many": false, "relatedModel": "ContentType", "editable": true, "requiredOnCreate": true, "tsType": "number", "choices": null},
+  "content": {"name": "content", "title": "Policy content", "fieldType": "JSONField", "dbFieldType": "text", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "unknown", "choices": null},
+  "content_type": {"name": "content_type", "title": "Content type", "fieldType": "ForeignKey", "dbFieldType": "integer", "nullable": false, "many": false, "relatedModel": "ContentType", "editable": true, "requiredOnCreate": true, "tsType": "number", "choices": null},
   "created_by": {"name": "created_by", "title": "Created By", "fieldType": "UserField", "dbFieldType": "bigint", "nullable": true, "many": false, "relatedModel": "User", "editable": true, "requiredOnCreate": false, "tsType": "number | null", "choices": null},
   "datetime_created": {"name": "datetime_created", "title": "Datetime Created", "fieldType": "DateTimeField", "dbFieldType": "datetime", "nullable": false, "many": false, "relatedModel": null, "editable": false, "requiredOnCreate": false, "tsType": "string", "choices": null},
   "datetime_updated": {"name": "datetime_updated", "title": "Datetime Updated", "fieldType": "DateTimeField", "dbFieldType": "datetime", "nullable": false, "many": false, "relatedModel": null, "editable": false, "requiredOnCreate": false, "tsType": "string", "choices": null},
@@ -2864,18 +2882,20 @@ export interface Workflow {
   enable_logging: boolean;
   id: number;
   name: string;
+  notify_on_completion: boolean;
   run_asynchronously: boolean;
   updated_by: number | null;
 }
 
 export type WorkflowId = number;
-export type WorkflowFieldName = "active" | "created_by" | "datetime_created" | "datetime_updated" | "enable_logging" | "id" | "name" | "run_asynchronously" | "updated_by";
+export type WorkflowFieldName = "active" | "created_by" | "datetime_created" | "datetime_updated" | "enable_logging" | "id" | "name" | "notify_on_completion" | "run_asynchronously" | "updated_by";
 
 export interface WorkflowCreate {
   active?: boolean;
   created_by?: number | null;
   enable_logging?: boolean;
   name: string;
+  notify_on_completion?: boolean;
   run_asynchronously?: boolean;
   updated_by?: number | null;
 }
@@ -2891,6 +2911,7 @@ export const workflowsFields: Record<WorkflowFieldName, BloomerpFieldMetadata> =
   "enable_logging": {"name": "enable_logging", "title": "Enable Logging", "fieldType": "BooleanField", "dbFieldType": "bool", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "boolean", "choices": null},
   "id": {"name": "id", "title": "ID", "fieldType": "BigAutoField", "dbFieldType": "integer", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "number", "choices": null},
   "name": {"name": "name", "title": "Name", "fieldType": "CharField", "dbFieldType": "varchar(255)", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": true, "tsType": "string", "choices": null},
+  "notify_on_completion": {"name": "notify_on_completion", "title": "Notify on completion", "fieldType": "BooleanField", "dbFieldType": "bool", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "boolean", "choices": null},
   "run_asynchronously": {"name": "run_asynchronously", "title": "Run Asynchronously", "fieldType": "BooleanField", "dbFieldType": "bool", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "boolean", "choices": null},
   "updated_by": {"name": "updated_by", "title": "Updated By", "fieldType": "UserField", "dbFieldType": "bigint", "nullable": true, "many": false, "relatedModel": "User", "editable": true, "requiredOnCreate": false, "tsType": "number | null", "choices": null},
 } as const;
@@ -2984,7 +3005,7 @@ export const workflowNodesFields: Record<WorkflowNodeFieldName, BloomerpFieldMet
   "parameters": {"name": "parameters", "title": "Parameters", "fieldType": "JSONField", "dbFieldType": "text", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "unknown", "choices": null},
   "pos_x": {"name": "pos_x", "title": "Pos X", "fieldType": "IntegerField", "dbFieldType": "integer", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "number", "choices": null},
   "pos_y": {"name": "pos_y", "title": "Pos Y", "fieldType": "IntegerField", "dbFieldType": "integer", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": false, "tsType": "number", "choices": null},
-  "sub_type": {"name": "sub_type", "title": "Sub Type", "fieldType": "CharField", "dbFieldType": "varchar(100)", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": true, "tsType": "string", "choices": [{"value": "ON_OBJECT_CREATE", "label": "On Object Create"}, {"value": "ON_OBJECT_UPDATE", "label": "On Object Update"}, {"value": "ON_OBJECT_CREATE_OR_UPDATE", "label": "On Object Create or Update"}, {"value": "ON_OBJECT_DELETE", "label": "On Object Deletion"}, {"value": "SCHEDULE", "label": "On Schedule"}, {"value": "HUMAN_TRIGGER", "label": "Human Trigger"}, {"value": "SEND_EMAIL", "label": "Send Email"}, {"value": "GET_OBJECT", "label": "Get Object"}, {"value": "CREATE_OBJECT", "label": "Create Object"}, {"value": "UPDATE_OBJECT", "label": "Update Object"}, {"value": "DELETE_OBJECT", "label": "Delete Object"}, {"value": "ENRICH_DATA", "label": "Enrich Data"}, {"value": "EXTRACT_FIELD", "label": "Extract Field"}, {"value": "CALL_API", "label": "Call API"}, {"value": "LIST_OBJECTS", "label": "List Objects"}, {"value": "SEND_USER_MESSAGE", "label": "Send User Message"}, {"value": "GENERATE_PDF", "label": "Generate PDF"}, {"value": "SQL_QUERY", "label": "SQL Query"}, {"value": "COMPUTE", "label": "Compute"}, {"value": "HUMAN_IN_THE_LOOP", "label": "Human in the Loop"}, {"value": "WAIT", "label": "Wait"}, {"value": "IF_CONDITION", "label": "If Condition"}, {"value": "FILTER_OBJECTS", "label": "Filter Objects"}, {"value": "FOR_EACH", "label": "For Each"}, {"value": "COLLECT", "label": "Collect"}, {"value": "MERGE_BRANCHES", "label": "Merge Branches"}, {"value": "OBJECT_IF_CONDITION", "label": "Object If Condition"}, {"value": "RUN_WORKFLOW", "label": "Run workflow"}, {"value": "LIST_COUNT_CONDITION", "label": "List count condition"}]},
+  "sub_type": {"name": "sub_type", "title": "Sub Type", "fieldType": "CharField", "dbFieldType": "varchar(100)", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": true, "tsType": "string", "choices": [{"value": "ON_OBJECT_CREATE", "label": "On Object Create"}, {"value": "ON_OBJECT_UPDATE", "label": "On Object Update"}, {"value": "ON_OBJECT_CREATE_OR_UPDATE", "label": "On Object Create or Update"}, {"value": "ON_OBJECT_DELETE", "label": "On Object Deletion"}, {"value": "SCHEDULE", "label": "On Schedule"}, {"value": "HUMAN_TRIGGER", "label": "Human Trigger"}, {"value": "SEND_EMAIL", "label": "Send Email"}, {"value": "GET_OBJECT", "label": "Get Object"}, {"value": "CREATE_OBJECT", "label": "Create Object"}, {"value": "UPDATE_OBJECT", "label": "Update Object"}, {"value": "DELETE_OBJECT", "label": "Delete Object"}, {"value": "ENRICH_DATA", "label": "Enrich Data"}, {"value": "EXTRACT_FIELD", "label": "Extract Field"}, {"value": "CALL_API", "label": "Call API"}, {"value": "LIST_OBJECTS", "label": "List Objects"}, {"value": "SEND_USER_MESSAGE", "label": "Send User Message"}, {"value": "GENERATE_PDF", "label": "Generate PDF"}, {"value": "SQL_QUERY", "label": "SQL Query"}, {"value": "COMPUTE", "label": "Compute"}, {"value": "HUMAN_IN_THE_LOOP", "label": "Human in the Loop"}, {"value": "WAIT", "label": "Wait"}, {"value": "IF_CONDITION", "label": "If Condition"}, {"value": "FILTER_OBJECTS", "label": "Filter Objects"}, {"value": "FOR_EACH", "label": "For Each"}, {"value": "COLLECT", "label": "Collect"}, {"value": "MERGE_BRANCHES", "label": "Merge Branches"}, {"value": "OBJECT_IF_CONDITION", "label": "Object If Condition"}, {"value": "RUN_WORKFLOW", "label": "Run workflow"}, {"value": "LIST_COUNT_CONDITION", "label": "List count condition"}, {"value": "OBJECT_ACTION", "label": "Object Action Trigger"}]},
   "type": {"name": "type", "title": "Type", "fieldType": "CharField", "dbFieldType": "varchar(32)", "nullable": false, "many": false, "relatedModel": null, "editable": true, "requiredOnCreate": true, "tsType": "string", "choices": [{"value": "TRIGGER", "label": "Trigger"}, {"value": "ACTION", "label": "Action"}, {"value": "FLOW", "label": "Flow"}]},
   "updated_by": {"name": "updated_by", "title": "Updated By", "fieldType": "UserField", "dbFieldType": "bigint", "nullable": true, "many": false, "relatedModel": "User", "editable": true, "requiredOnCreate": false, "tsType": "number | null", "choices": null},
   "workflow": {"name": "workflow", "title": "Workflow", "fieldType": "ForeignKey", "dbFieldType": "bigint", "nullable": false, "many": false, "relatedModel": "Workflow", "editable": true, "requiredOnCreate": true, "tsType": "number", "choices": null},
@@ -3530,12 +3551,6 @@ export class BloomerpSdk {
         publicAccess: applicationFieldsPublicAccess,
         fields: applicationFieldsFields,
       },
-      bookmarks: {
-        endpoint: "/api/bookmarks/",
-        capabilities: bookmarksCapabilities,
-        publicAccess: bookmarksPublicAccess,
-        fields: bookmarksFields,
-      },
       bookingLinks: {
         endpoint: "/api/booking_links/",
         capabilities: bookingLinksCapabilities,
@@ -3547,6 +3562,12 @@ export class BloomerpSdk {
         capabilities: bookingLinkSubmissionsCapabilities,
         publicAccess: bookingLinkSubmissionsPublicAccess,
         fields: bookingLinkSubmissionsFields,
+      },
+      bookmarks: {
+        endpoint: "/api/bookmarks/",
+        capabilities: bookmarksCapabilities,
+        publicAccess: bookmarksPublicAccess,
+        fields: bookmarksFields,
       },
       calendarEvents: {
         endpoint: "/api/calendar_events/",
@@ -3794,9 +3815,9 @@ export class BloomerpSdk {
   public readonly aiMessages: AIMessageApi;
   public readonly activityLogs: ActivityLogApi;
   public readonly applicationFields: ApplicationFieldApi;
-  public readonly bookmarks: BookmarkApi;
   public readonly bookingLinks: BookingLinkApi;
   public readonly bookingLinkSubmissions: BookingLinkSubmissionApi;
+  public readonly bookmarks: BookmarkApi;
   public readonly calendarEvents: CalendarEventApi;
   public readonly calendarEventParticipants: CalendarEventParticipantApi;
   public readonly comments: CommentApi;
@@ -3847,9 +3868,9 @@ export class BloomerpSdk {
     this.aiMessages = new AIMessageApi(this.client);
     this.activityLogs = new ActivityLogApi(this.client);
     this.applicationFields = new ApplicationFieldApi(this.client);
-    this.bookmarks = new BookmarkApi(this.client);
     this.bookingLinks = new BookingLinkApi(this.client);
     this.bookingLinkSubmissions = new BookingLinkSubmissionApi(this.client);
+    this.bookmarks = new BookmarkApi(this.client);
     this.calendarEvents = new CalendarEventApi(this.client);
     this.calendarEventParticipants = new CalendarEventParticipantApi(this.client);
     this.comments = new CommentApi(this.client);
