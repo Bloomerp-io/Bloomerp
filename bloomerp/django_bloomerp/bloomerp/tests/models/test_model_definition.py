@@ -4,6 +4,9 @@ from django.test import SimpleTestCase
 from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 
+from bloomerp.actions.definition import ObjectActionGroup
+from bloomerp.actions.builtins import modal_action_attrs
+from bloomerp.services.action_services import get_dataview_actions, get_object_actions, iter_actions
 from bloomerp.dataviews.kanban.config import KanbanDataView
 from bloomerp.dataviews.table.config import TableDataView
 from bloomerp.models.audit.activity_log import ActivityLogAction
@@ -12,20 +15,12 @@ from bloomerp.models.definition import (
     ActivityLogDecision,
     ActivityLogSettings,
     BloomerpModelConfig,
-    DataviewModalAction,
-    ObjectModalAction,
     FieldSettings,
     FieldLayout,
     LayoutItem,
     LayoutRow,
     ModelViewSettings,
-    ObjectActionGrouping,
-    get_dataview_actions,
-    get_default_dataview_actions,
-    get_default_object_actions,
-    get_object_actions,
 )
-from bloomerp.models.project_management.initiative import Initiative
 from bloomerp.models.project_management.todo import Todo
 from bloomerp.models.users.user import User
 
@@ -75,88 +70,50 @@ class ActivityLogSettingsSchemaTests(SimpleTestCase):
 
 
 class DefaultDataviewActionTests(SimpleTestCase):
-    """Cover toolbar selection without requiring database-backed model fixtures."""
+    """Cover selection and configured ordering of toolbar actions."""
 
-    def test_include_limits_actions_in_standard_order(self) -> None:
-        """Select requested defaults while retaining their established toolbar order."""
-        actions = get_default_dataview_actions(Todo, include=["display-options", "add"])
+    def test_filter_limits_default_actions(self) -> None:
+        """Retain configured order when applying a request allowlist."""
+        actions = get_dataview_actions(Todo, ["display-options", "add"])
         self.assertEqual([action.id for action in actions], ["add", "display-options"])
 
-    def test_empty_include_returns_no_actions(self) -> None:
+    def test_empty_allowlist_returns_no_actions(self) -> None:
         """Distinguish an explicit empty selection from the default toolbar."""
-        self.assertEqual(get_default_dataview_actions(Todo, include=[]), [])
+        self.assertEqual(get_dataview_actions(Todo, []), [])
 
-    def test_skip_takes_precedence_over_include(self) -> None:
-        """Keep excluded actions absent even when explicitly included."""
-        actions = get_default_dataview_actions(
-            Todo, include=["add", "export"], skip=["add"]
-        )
-        self.assertEqual([action.id for action in actions], ["export"])
-
-    def test_omitted_include_preserves_existing_skip_behavior(self) -> None:
-        """Preserve the full toolbar and pass exclusions after the model."""
-        defaults = get_default_dataview_actions(Todo)
-        actions = get_default_dataview_actions(Todo, ["add"])
-        self.assertEqual(len(defaults), 6)
-        self.assertEqual(
-            [action.id for action in actions],
-            [action.id for action in defaults if action.id != "add"],
-        )
-
-    def test_configured_action_factory_receives_the_model(self) -> None:
-        """Resolve a callable toolbar configuration with its owning model class."""
-        settings = ModelViewSettings(dataview_actions=lambda model: get_default_dataview_actions(
-            model, include=["filter"] if model is Todo else [],
-        ))
+    def test_explicit_order_and_action_ids(self) -> None:
+        """Resolve the toolbar from registered action IDs in the configured order."""
+        settings = ModelViewSettings(dataview_actions=["export", "filter"])
         with patch.object(Todo, "bloomerp_config", BloomerpModelConfig(model_view_settings=settings)):
-            self.assertEqual([action.id for action in get_dataview_actions(Todo)], ["filter"])
+            self.assertEqual([action.id for action in get_dataview_actions(Todo)], ["export", "filter"])
+
+    def test_allowlist_keeps_the_requested_group_child(self) -> None:
+        """Resolve a requested action inside its containing dropdown."""
+        actions = get_dataview_actions(Todo, ["export"])
+        self.assertEqual([action.id for action in actions], ["import-export"])
+        self.assertEqual([action.id for action in iter_actions(actions)], ["export"])
 
 
 class DefaultObjectActionTests(SimpleTestCase):
-    """Check model-aware defaults independently of any saved records."""
+    """Cover registered defaults and per-view action layouts."""
 
-    def test_contact_requires_a_supported_model_field(self) -> None:
-        """Include Contact for users with an email field and omit it for todos."""
-        self.assertEqual(
-            [action.id for action in get_default_object_actions(User)],
-            ["activity", "comments", "create-todo", "contact"],
-        )
-        self.assertEqual(
-            [action.id for action in get_default_object_actions(Todo)],
-            ["activity", "comments"],
-        )
-        self.assertEqual(
-            [action.id for action in get_default_object_actions(Initiative)],
-            ["activity", "comments"],
-        )
+    def test_defaults_include_registered_actions_and_secondary_group(self) -> None:
+        """Include the registered workflow slot with the other secondary actions."""
+        actions = get_object_actions(User, surface="detail")
+        menu = next(action for action in actions if action.id == "more-actions")
+        self.assertIsInstance(menu, ObjectActionGroup)
+        self.assertEqual(menu.actions, ["create-todo", "contact", "workflow-actions"])
+        self.assertIn("activity", [action.id for action in iter_actions(actions)])
 
-    def test_config_defaults_to_the_object_action_factory(self) -> None:
-        """Bind the model at read time for callers that omit object_actions."""
-        self.assertIs(BloomerpModelConfig().object_actions, get_default_object_actions)
-        self.assertEqual(
-            [action.id for action in get_object_actions(Todo, surface="detail")],
-            ["activity", "comments"],
+    def test_each_view_has_its_own_action_allowlist(self) -> None:
+        """Use the record action layout from the requested surface."""
+        config = BloomerpModelConfig(
+            detail_view_settings=DetailViewSettings(actions=["comments"]),
+            model_view_settings=ModelViewSettings(actions=[]),
         )
-
-    def test_dataview_groups_create_todo_and_contact(self) -> None:
-        """Combine the two defaults in rows and expose them separately on detail pages."""
-        dataview_actions = get_object_actions(User, surface="dataview_item")
-        self.assertEqual(len(dataview_actions), 1)
-        menu = dataview_actions[0]
-        self.assertIsInstance(menu, ObjectActionGrouping)
-        self.assertEqual([action.id for action in menu.actions], ["create-todo", "contact"])
-        self.assertEqual(
-            [action.id for action in get_object_actions(User, surface="detail")],
-            ["activity", "comments", "create-todo", "contact"],
-        )
-
-    def test_skip_takes_precedence_over_include(self) -> None:
-        """Keep built-in IDs selectable in their standard order."""
-        actions = get_default_object_actions(
-            User, skip=["comments"], include=["contact", "comments", "activity"],
-        )
-        self.assertEqual([action.id for action in actions], ["activity", "contact"])
-        self.assertEqual(get_default_object_actions(User, include=[]), [])
+        with patch.object(Todo, "bloomerp_config", config):
+            self.assertEqual([a.id for a in get_object_actions(Todo, surface="detail")], ["comments"])
+            self.assertEqual(get_object_actions(Todo, surface="dataview_item"), [])
 
 
 class BloomerpModelConfigTileTests(SimpleTestCase):
@@ -446,27 +403,9 @@ class ModelConfigExtensionTests(SimpleTestCase):
         # 2. Other model configurations start with an independent empty list.
         self.assertEqual(BloomerpModelConfig().field_settings, [])
 
-    def test_modal_title_defaults_to_label(self) -> None:
-        """
-        Use case: Object and dataview actions omit or supply a modal title.
-        Expected result: Missing, empty and null titles use the label; explicit titles win.
-        """
-        # 1. Validate both action types against the same fallback contract.
-        for action_type in (ObjectModalAction, DataviewModalAction):
-            for title in ("", None, "Explicit title"):
-                with self.subTest(action_type=action_type, title=title):
-                    action = action_type(
-                        id="review", label="Review", endpoint=self.modal_endpoint,
-                        modal_title=title,
-                    )
-                    self.assertEqual(
-                        action.default_button_attrs()["bloomerp-set-modal-title-to"], title or "Review",
-                    )
-            # 2. Omitting the argument also uses the label.
-            action = action_type(id="review", label="Review", endpoint=self.modal_endpoint)
-            self.assertEqual(action.default_button_attrs()["bloomerp-set-modal-title-to"], "Review")
-
-    @staticmethod
-    def modal_endpoint(context: object) -> str:
-        """Provide a compatible endpoint callback for configuration validation."""
-        return "/review/"
+    def test_modal_action_attributes_include_title_and_size(self) -> None:
+        """Build attributes for presenting the existing route in a titled modal."""
+        attrs = modal_action_attrs("/review/", "Review", size="xl")
+        self.assertEqual(attrs["hx-get"], "/review/")
+        self.assertEqual(attrs["bloomerp-set-modal-title-to"], "Review")
+        self.assertEqual(attrs["bloomerp-set-modal-size-to"], "xl")

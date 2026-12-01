@@ -101,6 +101,13 @@ class LayoutBinding:
     
     
 class LayoutMixin(ABC):
+    """Render a FieldLayout whose items can contain arbitrary content.
+
+    Supply the layout through `layout` or `get_layout()`. Use callbacks
+    such as `content_extractor_func` to render each item. This is the base
+    used by workspaces to render tiles and by layout forms to render fields.
+    """
+
     template_name = "cotton/features/layout/container.html"
     
     ts_container_component = ""

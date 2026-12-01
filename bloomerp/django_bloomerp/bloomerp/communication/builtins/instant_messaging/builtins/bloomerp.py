@@ -145,7 +145,7 @@ INTERNAL_IM_PROVIDER = IMProviderDefinition(
         ),
     ),
     start_handler="bloomerp.communication.builtins.instant_messaging.selection.start_staff",
-    key="internal",
+    id="internal",
     display_name="Bloomerp",
     icon="fa-solid fa-comment-dots",
     address_field="email",

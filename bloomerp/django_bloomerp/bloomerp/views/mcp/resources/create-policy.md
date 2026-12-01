@@ -23,37 +23,36 @@ codename and ContentType, and verify their scope before attaching grants.
 
 ## Create through the policy API
 
-The registered PolicyListApiView and PolicyDetailApiView expose create/list and
-retrieve/update/delete through the model/detail API router. Resolve their URLs
-from the instance's API schema/router rather than inventing a path. These views
-require an authenticated staff user (IsAdminUser). PolicySerializer accepts this
-nested shape; replace example model codenames, ContentType and ApplicationField
-IDs with authorized metadata from your instance:
+Use the regular Access Control Policy create form to choose a model and configure
+global permissions and access rules in the same editor. For programmatic writes,
+resolve the policy model/detail API routes from the instance schema. These routes
+require an authenticated staff user (IsAdminUser) and use the generated model
+serializer. The form and API validate the same policy definition.
 
 ```json
 {
   "name": "Customer readers",
   "description": "View permitted customer records",
-  "content_type_id": 42,
-  "global_permissions": ["view_customer"],
-  "row_policy": {
-    "name": "All customer rows",
-    "rules": [{"rule": {"connector": "AND", "conditions": []}, "permissions": ["view_customer"]}]
-  },
-  "field_policy": {"name": "Customer fields", "rules": {"__all__": ["view_customer"]}}
+  "content_type": 42,
+  "content": {
+    "global_permissions": ["view_customer"],
+    "access_rules": [
+      {
+        "row_permissions": [
+          {"connector": "AND", "conditions": [], "permissions": ["view_customer"]}
+        ],
+        "field_permissions": {"__all__": ["view_customer"]}
+      }
+    ]
+  }
 }
 ```
 
-`field_policy.rules` is the API name; the stored FieldPolicy attribute is `rule`.
-Row permissions are a separate array beside `rule`, stored as auth.Permission
-relations; putting permissions only inside the rule JSON does not assign grants.
-API row and field codenames must also be selected in `global_permissions`.
-All permission records must belong to the target ContentType. The current API's
-PermissionCodenameField resolves by codename alone, so avoid ambiguous codenames
-across applications and use scoped server-side creation when ambiguity exists.
-The serializer creates RowPolicy, its rules, FieldPolicy and Policy atomically.
-Updates cannot change the target ContentType and replace row rules and global
-permissions; include the complete intended nested configuration.
+Use the target model's ContentType ID. Row and field codenames must belong to
+that ContentType and also appear in `global_permissions`. Each access rule pairs
+its own row conditions with its field grants. A PATCH can update policy metadata
+or replace `content` with the full intended document. The target content type is
+fixed after creation.
 
 ## Row and field configuration
 
@@ -66,16 +65,14 @@ all rows; empty OR matches none. Runtime user binding supports `$user` and the
 cannot be used for row predicates. Legacy application_field_id/operator condition
 objects are migration compatibility input; use field_path/lookup_id for new rules.
 
-Stored FieldPolicy.rule maps string ApplicationField IDs to bare model codenames,
-for example `{"123": ["view_customer", "change_customer"]}`. `__all__` grants
-the listed actions across fields for the policy's ContentType; use it only when
-all those fields should be available. RowPolicy and FieldPolicy must target the
-same intended ContentType. Stored policies compile to the unified AccessRule
-representation used by the existing Django, Python and SQL permission compilers.
+Field grants map field names or string ApplicationField IDs to model codenames,
+for example `{"status": ["view_todo", "change_todo"]}`. The stored document uses
+field IDs. `__all__` applies the associated actions across the model's fields.
+An object receives the field grants from each access rule that matches it.
 
 ## Assign and verify
 
-PolicySerializer does not accept users or groups. After creating the policy,
+The policy API does not change user or group assignments. After creating the policy,
 assign subjects through authorized policy editing UI or server-side Policy methods:
 `assign_user(user)`, `assign_users(users)`, `assign_group(group)` or
 `assign_groups(groups)`. Remove assignments through the corresponding `users` or
@@ -84,7 +81,7 @@ policies in addition to their direct assignments. Changes require authority to
 manage that policy; reading this reference grants no mutation permissions.
 
 UserPolicyManager.has_global_permission combines Django direct/group grants and
-assigned Policy.global_permissions. Verify get_accessible_queryset for rows,
+the global grants in assigned policies. Verify get_accessible_queryset for rows,
 get_accessible_fields for fields, get_accessible_fields_for_object for row-sensitive
 fields, and has_access_to_object for persisted objects. A normal user with no
 applicable row or field grants receives no rows or fields. Use
@@ -96,6 +93,6 @@ Read/list/retrieve maps to view, create to add, update/partial_update to change,
 destroy to delete, and bulk_create to bulk_add. AccessRule row_permissions uses
 the same Filter rules; field_permissions there can use model field names.
 Check the actual API contract before using generic MCP object mutation tools:
-the dedicated policy serializer and separate assignment methods are authoritative.
+the policy model and separate assignment methods are authoritative.
 Test grants with an ordinary intended user, including row visibility, returned
 fields, writable fields and unsaved create/update candidates.

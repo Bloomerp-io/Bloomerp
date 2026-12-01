@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from django import forms
 from django.db.models import QuerySet
 from django.utils.translation import gettext_lazy as _
+from pydantic import Field
 
 from bloomerp.dataviews.definition import (
     BaseDataview,
@@ -18,12 +19,27 @@ if TYPE_CHECKING:
 
 
 class TableDataView(BaseDataview):
-    """A declarative table dataview."""
+    """Compare records side by side in rows and columns.
 
-    view_type: Literal["table"] = "table"
-    page_size: Literal[10, 25, 50, 100] = 25
-    sort_field: str | None = None
-    sort_direction: Literal["asc", "desc"] = "asc"
+    Choose the columns and their order, set an initial sort, and control how
+    many records appear per page. Readers can sort supported columns and use
+    filters to narrow the list. Use a table when scanning across fields matters,
+    such as reviewing invoice amounts, due dates, and statuses together.
+    """
+
+    view_type: Literal["table"] = Field(default="table", description="Select the table view.")
+    dataview_component_id: str | None = Field(
+        default="datatable", description="Registered component that renders the table body."
+    )
+    page_size: Literal[10, 25, 50, 100] = Field(
+        default=25, description="The number of records shown on each page."
+    )
+    sort_field: str | None = Field(
+        default=None, description="The field used for table sorting."
+    )
+    sort_direction: Literal["asc", "desc"] = Field(
+        default="asc", description="The direction used for table sorting."
+    )
     application_field_options = {"sort_field": "single"}
 
     @classmethod

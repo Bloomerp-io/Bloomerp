@@ -8,13 +8,7 @@ from django.db import models
 from bloomerp.filters.definition import FilterCondition
 from bloomerp.lookups import builtins as lookups
 from bloomerp.model_fields.address_field import AddressField
-from bloomerp.models import (
-    ApplicationField,
-    FieldPolicy,
-    Policy,
-    RowPolicy,
-    RowPolicyRule,
-)
+from bloomerp.models import ApplicationField, Policy
 from bloomerp.permissions.definition import (
     RowPolicyRuleCondition,
     RowPolicyRuleContent,
@@ -66,7 +60,7 @@ class TestBulkActionService(BaseBloomerpTestCaseWithModels):
         # 3. Confirm the protected object remains.
         self.assertTrue(self.CustomerModel.objects.filter(pk=customer.pk).exists())
 
-    def test_delete_objects_respects_bulk_delete_row_policy(self):
+    def test_delete_objects_respects_bulk_delete_row_policy(self) -> None:
         """
         Use case: A user can bulk delete only rows matched by their delete policy.
         Expected result: Requested objects outside the row policy remain untouched.
@@ -87,34 +81,24 @@ class TestBulkActionService(BaseBloomerpTestCaseWithModels):
             self.CustomerModel,
             "first_name",
         )
-        row_policy = RowPolicy.objects.create(
-            content_type=content_type,
-            name="Selected customer deletion",
-        )
-        row_rule = RowPolicyRule.objects.create(
-            row_policy=row_policy,
-            rule=RowPolicyRuleContent(
-                connector="OR",
-                conditions=[
-                    RowPolicyRuleCondition(
-                        application_field_id=str(first_name_field.pk),
-                        operator=lookups.EQUALS.id,
-                        value=permitted.first_name,
-                    ),
-                ],
-            ).model_dump(),
-        )
-        row_rule.add_permission("bulk_delete_customer")
-        field_policy = FieldPolicy.objects.create(
-            content_type=content_type,
-            name="Selected customer deletion",
-            rule={},
-        )
+        row_permissions = []
+        row_rule = RowPolicyRuleContent(
+            connector="OR",
+            conditions=[
+                RowPolicyRuleCondition(
+                    application_field_id=str(first_name_field.pk),
+                    operator=lookups.EQUALS.id,
+                    value=permitted.first_name,
+                )
+            ],
+        ).model_dump()
+        row_permissions.append({**row_rule, "permissions": ['bulk_delete_customer']})
+        field_grants = {}
         policy = Policy.objects.create(
-            name="Selected customer deletion",
-            description="Allows bulk deletion of matching customers.",
-            row_policy=row_policy,
-            field_policy=field_policy,
+            name='Selected customer deletion',
+            description='Allows bulk deletion of matching customers.',
+            content_type=content_type,
+            content={"access_rules": [{"row_permissions": row_permissions, "field_permissions": field_grants}]},
         )
         policy.assign_user(self.normal_user)
 
@@ -219,33 +203,24 @@ class TestBulkAddressUpdateService(BaseBloomerpTestCaseWithModels):
                 codename__in=[bulk_permission, change_permission],
             )
         )
-        row_policy = RowPolicy.objects.create(
-            content_type=content_type, name="Bulk address rows"
-        )
-        row_rule = RowPolicyRule.objects.create(
-            row_policy=row_policy,
-            rule=RowPolicyRuleContent(
-                connector="OR",
-                conditions=[
-                    FilterCondition(
-                        field_path="name",
-                        lookup_id=lookups.EQUALS.id,
-                        value="Permitted",
-                    )
-                ],
-            ).model_dump(),
-        )
-        row_rule.add_permission(bulk_permission)
+        row_permissions = []
+        row_rule = RowPolicyRuleContent(
+            connector="OR",
+            conditions=[
+                FilterCondition(
+                    field_path="name", lookup_id=lookups.EQUALS.id, value="Permitted"
+                )
+            ],
+        ).model_dump()
+        row_permissions.append({**row_rule, "permissions": [bulk_permission]})
         address_field = ApplicationField.get_by_field(self.AddressModel, "address")
-        field_policy = FieldPolicy.objects.create(
-            content_type=content_type,
-            name="Bulk address fields",
-            rule={str(address_field.pk): [change_permission]} if allow_field else {},
-        )
+        field_grants = {str(address_field.pk): [change_permission]} if allow_field else {}
         Policy.objects.create(
             name="Bulk address policy",
-            row_policy=row_policy,
-            field_policy=field_policy,
+            content_type=content_type,
+            content={
+                "access_rules": [{"row_permissions": row_permissions, "field_permissions": field_grants}],
+            },
         ).assign_user(self.normal_user)
 
     def test_mapping_updates_every_selected_address_and_preserves_unselected(self) -> None:

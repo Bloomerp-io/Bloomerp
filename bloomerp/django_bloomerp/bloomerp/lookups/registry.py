@@ -9,7 +9,11 @@ from bloomerp.utils.registry import BaseRegistry
 
 
 class LookupRegistry(BaseRegistry[LookupDefinition]):
-    """Registry and field-aware resolver for lookup definitions."""
+    """Register field-independent operators and resolve field-specific bindings.
+
+    Look up an operator by its stable ID, or resolve the operator bound to a
+    particular application field for a Django lookup expression.
+    """
 
     def get_lookup_by_expression(
         self,

@@ -16,7 +16,7 @@ from bloomerp.management.commands.generate_test_cases import (
 )
 from bloomerp.mcp.definition import McpResourceTemplate
 from bloomerp.models.project_management.todo import Todo
-from bloomerp.router import router
+from bloomerp.router import RouteType, router
 
 
 class GenerateTestCasesCommandTests(SimpleTestCase):
@@ -199,6 +199,23 @@ class GenerateTestCasesCommandTests(SimpleTestCase):
             content,
         )
         self.assertIn("def get_test_scenarios(self) -> list[RequestScenario]:", content)
+
+    def test_component_discovery_recognizes_the_explicit_route_type(self) -> None:
+        """Select component scaffolds through the route type even without legacy name markers."""
+        legacy = next(
+            route for route in router.get_routes_by_app(self.app_config)
+            if route.url_name == "components_dataview_action"
+        )
+        self.assertIs(legacy.route_type, RouteType.APP)
+        explicit = replace(
+            legacy, route_type=RouteType.COMPONENT, path="/preview/", url_name="preview_probe",
+        )
+        with patch.object(router, "get_routes_by_app", return_value=[explicit]):
+            self.assertEqual(self.command._discover_views(self.app_config), [])
+            generated = self.command._discover_components(self.app_config)
+        self.assertEqual(len(generated), 1)
+        self.assertIn("BloomerpComponentTestCase", generated[0].content)
+        self.assertIn("view_name = 'preview_probe'", generated[0].content)
 
     def test_e2e_discovery_only_generates_browser_accessible_views(self):
         """

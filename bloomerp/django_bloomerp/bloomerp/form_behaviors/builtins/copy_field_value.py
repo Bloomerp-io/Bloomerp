@@ -1,6 +1,7 @@
 """Copy a listener value or one field from its selected related record."""
 
 from copy import deepcopy
+from functools import partial
 from typing import Any, Literal, cast
 
 from django import forms
@@ -83,19 +84,24 @@ def copy_field_value_config_form_factory(
     target: ApplicationField | None,
     listener: ApplicationField | None,
     request: HttpRequest | None = None,
+    *,
+    describe: bool = False,
 ) -> type[forms.Form]:
     """Build direct and related-field source choices for a compatible target."""
-    if target is None or listener is None:
+    if describe:
+        relation_listener = direct_compatible = related_compatible = True
+    elif target is None or listener is None:
         raise forms.ValidationError(_("Select a listener and target field first."))
-    relation_listener = _is_relation_listener(listener)
-    direct_compatible = compatible_columns(
-        ApplicationField.objects.filter(pk=listener.pk),
-        target,
-    ).exists()
-    related_compatible = relation_listener and compatible_columns(
-        _related_source_fields(listener),
-        target,
-    ).exists()
+    else:
+        relation_listener = _is_relation_listener(listener)
+        direct_compatible = compatible_columns(
+            ApplicationField.objects.filter(pk=listener.pk),
+            target,
+        ).exists()
+        related_compatible = relation_listener and compatible_columns(
+            _related_source_fields(listener),
+            target,
+        ).exists()
     if not direct_compatible and not related_compatible:
         raise forms.ValidationError(_("The listener has no value compatible with the target."))
     default_source = "listener" if direct_compatible else "related_field"
@@ -110,11 +116,20 @@ def copy_field_value_config_form_factory(
         """Select the direct listener or one compatible related-record field."""
 
         refresh_fields = ("source",)
-        source = forms.ChoiceField(label=_('Source'), choices=source_choices, initial=default_source)
+        source = forms.ChoiceField(
+            label=_("Source"),
+            choices=source_choices,
+            initial=default_source,
+            help_text=_(
+                "Use listener to copy the triggering field's draft value. "
+                "Use related_field to read a compatible field from the record selected by the listener."
+            ),
+        )
         related_field = forms.ModelChoiceField(
             label=_('Related field'),
             queryset=ApplicationField.objects.none(),
             required=False,
+            help_text=_("Required when source is related_field. Use a field on the listener's selected record."),
         )
         write_policy = WritePolicyField(
             label=_('Write policy'),
@@ -241,6 +256,26 @@ COPY_FIELD_VALUE = BehaviorActionDefinition(
     requires_target_field=True,
     execute=copy_field_value,
     config_form_factory=copy_field_value_config_form_factory,
+    config_forms_for_docs={"": partial(copy_field_value_config_form_factory, None, None, describe=True)},
     get_target_fields=copy_field_targets,
     group=_("Field values"),
+    documentation="""
+    <!--START_BLOOMERP_EXAMPLE title="Prefill the shipping contact name" kind="usage"-->
+    Use `billing_contact_name` as the listener. Both fields are text fields.
+    The write policy preserves an existing shipping contact name.
+
+    ```python
+    from bloomerp.form_behaviors.definition import BehaviorAction
+
+    action = BehaviorAction(
+        action="copy_field_value",
+        target_field="shipping_contact_name",
+        config={
+            "source": "listener",
+            "write_policy": "if_empty",
+        },
+    )
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+    """,
 )

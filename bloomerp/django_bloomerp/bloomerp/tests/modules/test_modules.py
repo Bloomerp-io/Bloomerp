@@ -10,7 +10,7 @@ from django.db import models
 from bloomerp.modules.definition import (
     BloomerpModule,
     ModuleRegistry,
-    module_registry,
+    MODULE_REGISTRY,
 )
 from bloomerp.models.definition import (
     BloomerpModelConfig,
@@ -417,11 +417,11 @@ class TestModules(TransactionTestCase):
             bloomerp_config=BloomerpModelConfig(module="data"), # Should be added to 'data' module
         )["Order"]
         
-        module_registry.refresh()
+        MODULE_REGISTRY.refresh()
          
     def test_model_automatically_assigned_to_misc_module(self):
         """Tests whether a model without module specification is assigned to 'misc' module."""
-        models = module_registry.get_models_for_module("misc")
+        models = MODULE_REGISTRY.get_models_for_module("misc")
         
         # Check if CustomerModel is in misc module
         self.assertIn(
@@ -431,7 +431,7 @@ class TestModules(TransactionTestCase):
         
     def test_model_assigned_to_specified_module(self):
         """Tests whether a model with module specification is assigned to the correct module."""
-        models = module_registry.get_models_for_module("data")
+        models = MODULE_REGISTRY.get_models_for_module("data")
         
         # Check if OrderModel is in data module
         self.assertIn(
@@ -441,8 +441,8 @@ class TestModules(TransactionTestCase):
     
     def test_get_module_for_model(self):
         """Tests whether get_module_for_model returns the correct module for a given model."""
-        customer_module = module_registry.get_module_for_model(self.CustomerModel)
-        order_module = module_registry.get_module_for_model(self.OrderModel)
+        customer_module = MODULE_REGISTRY.get_module_for_model(self.CustomerModel)
+        order_module = MODULE_REGISTRY.get_module_for_model(self.OrderModel)
         
         # Check if CustomerModel is in misc module
         self.assertIsNotNone(customer_module)

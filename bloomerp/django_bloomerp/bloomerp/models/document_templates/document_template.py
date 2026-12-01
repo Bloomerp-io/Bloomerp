@@ -1,13 +1,17 @@
 import re
 from typing import Any
+from urllib.parse import urlencode
 
 from django.contrib.contenttypes.models import ContentType
 from django.db import models
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
-from django.utils.translation import gettext_noop
+from django.utils.translation import gettext, gettext_noop
 from pydantic import BaseModel
 
+from bloomerp.actions import OBJECT_ACTION_REGISTRY, ObjectActionDefinition
+from bloomerp.actions.builtins import modal_action_attrs
+from bloomerp.actions.definition import ObjectActionContext
 from bloomerp.dataviews.table.config import TableDataView
 from bloomerp.model_fields.code_field import CodeField
 from bloomerp.model_fields.text_editor_field import TextEditorField
@@ -25,6 +29,24 @@ from bloomerp.models.document_templates.document_template_styling import (
     DocumentTemplateStyling,
 )
 from bloomerp.modules.file_management import FileManagement
+
+
+def can_generate_document(context: ObjectActionContext) -> bool:
+    """Expose generation in dataviews embedded on a source record."""
+    if not isinstance(context.object, DocumentTemplate) or context.dataview is None:
+        return False
+    return bool(
+        context.dataview.component_args.get("document_content_type_id")
+        and context.dataview.component_args.get("document_object_id")
+    )
+
+
+def generate_document_url(context: ObjectActionContext) -> str:
+    """Open the selected template with the embedding record already selected."""
+    url = reverse("components_generate_document_template", kwargs={"id": context.object.pk})
+    args = context.dataview.component_args if context.dataview is not None else {}
+    params = urlencode({field: args[f"document_{field}"] for field in ("content_type_id", "object_id")})
+    return f"{url}?{params}"
 
 
 class PageSize(models.TextChoices):
@@ -116,6 +138,7 @@ class DocumentTemplate(BloomerpModel):
         icon="fa fa-lines",
         description=gettext_noop("A text based template that can be re-used to generate PDF's, Emails, ..."),
         model_view_settings=ModelViewSettings(
+            create_redirect_url_name="document_templates_detail_builder",
             default_dataviews=[
                 TableDataView(
                     name=gettext_noop("Document templates"),
@@ -148,9 +171,6 @@ class DocumentTemplate(BloomerpModel):
                     ]
                 )
             ],
-        ),
-        create_redirect_url_func=lambda x: reverse(
-            "document_templates_detail_builder", kwargs={"pk": x.pk}
         ),
     )
     avatar = None
@@ -331,3 +351,19 @@ class DocumentTemplate(BloomerpModel):
 
     def get_free_variable_slugs(self) -> set[str]:
         return {config.normalized_slug for config in self.get_free_variable_configs()}
+
+
+OBJECT_ACTION_REGISTRY.register(
+    "generate-document",
+    ObjectActionDefinition(
+        models=DocumentTemplate,
+        id="generate-document",
+        label=gettext_noop("Generate document"),
+        icon="fa-solid fa-file",
+        description="Open generation with the embedding record selected.",
+        is_visible=can_generate_document,
+        get_button_attrs=lambda context: modal_action_attrs(
+            generate_document_url(context), gettext("Generate template"), size="full",
+        ),
+    ),
+)

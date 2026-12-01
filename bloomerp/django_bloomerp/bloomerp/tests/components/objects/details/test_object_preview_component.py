@@ -1,5 +1,4 @@
 """Exercise read-only object previews using the selected, permission-filtered layout."""
-from dataclasses import replace
 from functools import partial
 from unittest.mock import patch
 
@@ -280,7 +279,7 @@ class TestObjectPreviewComponent(BloomerpComponentTestCase):
             """Replace only the description renderer, leaving other fields unchanged."""
             definition = original_get_field_type(field)
             if field.pk == self.fields["description"].pk:
-                return replace(definition, render_value=broken_renderer)
+                return definition.model_copy(update={"render_value": broken_renderer})
             return definition
 
         self.renderer_patch = patch.object(ApplicationField, "get_field_type", get_field_type)
@@ -314,9 +313,8 @@ class TestObjectPreviewComponent(BloomerpComponentTestCase):
         def get_field_type(field: ApplicationField) -> FieldTypeDefinition:
             """Exercise all legacy HTML sanitization branches on one preview field."""
             if field.pk == self.fields["description"].pk:
-                return replace(
-                    FIELD_TYPE_REGISTRY.from_id(field_type_id), render_value=legacy_renderer,
-                )
+                definition = FIELD_TYPE_REGISTRY.from_id(field_type_id)
+                return definition.model_copy(update={"render_value": legacy_renderer})
             return original_get_field_type(field)
 
         self.renderer_patch = patch.object(ApplicationField, "get_field_type", get_field_type)

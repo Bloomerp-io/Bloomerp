@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from bloomerp.field_types.registry import FieldTypeDefinition, load_builtin_field_types
 from bloomerp.models import FieldLayout, LayoutItem, LayoutRow
 from bloomerp.models.definition import BloomerpModelConfig, WorkspaceLayout
-from bloomerp.modules.definition import BaseConfig, ModuleConfig, module_registry
+from bloomerp.modules.definition import BaseConfig, ModuleConfig, MODULE_REGISTRY
 from bloomerp.workspaces.base import BaseTileConfig
 from bloomerp.workspaces.registry import TILE_TYPE_REGISTRY
 
@@ -352,12 +352,12 @@ def scan_modules_directory() -> list[ModuleConfig]:
 def load_all_models_from_modules() -> dict[str, type[Model]]:
     modules = scan_modules_directory()
     for module in modules:
-        module_registry.register(module)
-    module_registry._rebuild_hierarchy_metadata()
+        MODULE_REGISTRY.register(module)
+    MODULE_REGISTRY._rebuild_hierarchy_metadata()
 
     models_dir = Path(__file__).parent.parent / "modules"
     model_lookup: dict[str, str] = {}
-    ordered_modules = [module_registry.get(module.full_id or module.id) for module in modules]
+    ordered_modules = [MODULE_REGISTRY.get(module.full_id or module.id) for module in modules]
     ordered_modules = [module for module in ordered_modules if module is not None]
 
     for module in ordered_modules:

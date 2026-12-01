@@ -9,14 +9,10 @@ from django.db import connection
 from django.http import HttpResponse
 from django.test.utils import CaptureQueriesContext
 
-from bloomerp.models import (
-    ApplicationField,
-    FieldPolicy,
-    Policy,
-    RowPolicy,
-    RowPolicyRule,
-)
-from bloomerp.models.definition import BloomerpModelConfig, ObjectAction, ObjectActionContext
+from bloomerp.models import ApplicationField, Policy
+from bloomerp.actions import OBJECT_ACTION_REGISTRY, ObjectActionDefinition
+from bloomerp.actions.definition import ObjectActionContext
+from bloomerp.models.definition import BloomerpModelConfig, ModelViewSettings
 from bloomerp.models.users.user_list_view_preference import UserListViewPreference
 from bloomerp.tests.base import (
     BloomerpComponentTestCase,
@@ -98,26 +94,17 @@ class TestKanbanCardMoves(BloomerpComponentTestCase):
 
     def prepare_read_only_user(self, scenario: RequestScenario) -> None:
         """Grant viewing rows and fields while denying changes to the grouping field."""
-        field_policy = FieldPolicy.objects.create(
-            content_type=self.content_type,
-            name="Read-only cards",
-            rule={"__all__": ["view_customer"]},
-        )
-        row_policy = RowPolicy.objects.create(
-            content_type=self.content_type, name="Visible cards"
-        )
-        row_rule = RowPolicyRule.objects.create(
-            row_policy=row_policy, rule={"connector": "AND", "conditions": []}
-        )
-        row_rule.add_permission("view_customer")
+        field_grants = {'__all__': ['view_customer']}
+        row_permissions = []
+        row_rule = {'connector': 'AND', 'conditions': []}
+        row_permissions.append({**row_rule, "permissions": ['view_customer']})
         policy = Policy.objects.create(
-            name="Read-only board", row_policy=row_policy, field_policy=field_policy
+            name='Read-only board',
+            content_type=self.content_type,
+            content={"access_rules": [{"row_permissions": row_permissions, "field_permissions": field_grants}]},
         )
-        policy.global_permissions.add(
-            Permission.objects.get(
-                content_type=self.content_type, codename="view_customer"
-            )
-        )
+        policy.content["global_permissions"] = [(Permission.objects.get(content_type=self.content_type, codename='view_customer')).codename]
+        policy.save(update_fields=["content"])
         policy.assign_user(self.normal_user)
         self.preference.shared_with_users.add(self.normal_user)
 
@@ -147,21 +134,13 @@ class TestKanbanCardMoves(BloomerpComponentTestCase):
 
     def prepare_card_actions(self, scenario: RequestScenario) -> None:
         """Configure visible and unavailable actions before loading unseen cards."""
-        config = BloomerpModelConfig(
-            object_actions=[
-                ObjectAction(
-                    id="available_action",
-                    label="Available action",
-                    execution_func=self.empty_action,
-                ),
-                ObjectAction(
-                    id="hidden_action",
-                    label="Hidden action",
-                    execution_func=self.empty_action,
-                    should_render_func=self.hide_action,
-                ),
-            ]
-        )
+        actions = [
+            ObjectActionDefinition(id="available_action", label="Available action", method="POST", execute=self.empty_action),
+            ObjectActionDefinition(id="hidden_action", label="Hidden action", method="POST", execute=self.empty_action,
+                                   is_visible=self.hide_action),
+        ]
+        self.enterContext(patch.dict(OBJECT_ACTION_REGISTRY._registry, {action.id: action for action in actions}))
+        config = BloomerpModelConfig(model_view_settings=ModelViewSettings(actions=[action.id for action in actions]))
         self.enterContext(
             patch.object(self.CustomerModel, "bloomerp_config", config, create=True)
         )

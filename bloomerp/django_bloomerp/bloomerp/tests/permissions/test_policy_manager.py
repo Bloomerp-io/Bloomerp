@@ -3,11 +3,8 @@ from django.contrib.contenttypes.models import ContentType
 
 from bloomerp.lookups import builtins as lookups
 from bloomerp.models import ApplicationField
-from bloomerp.models.access_control.field_policy import FieldPolicy
 from bloomerp.models.access_control.policy import Policy
-from bloomerp.models.access_control.row_policy import RowPolicy
-from bloomerp.models.access_control.row_policy_rule import RowPolicyRule
-from bloomerp.permissions.definition import BloomerpPermission, RowPolicyRuleCondition, RowPolicyRuleContent
+from bloomerp.permissions.definition import AccessRule, BloomerpPermission, RowPolicyRuleCondition, RowPolicyRuleContent
 from bloomerp.permissions.manager import PolicyManager
 from bloomerp.permissions.manager import ensure_model_permissions
 from bloomerp.tests.base import BaseBloomerpTestCaseWithModels
@@ -58,7 +55,7 @@ class TestPolicyManager(BaseBloomerpTestCaseWithModels):
             ],
         )
     
-    def test_create_policy(self):
+    def test_create_policy(self) -> None:
         """
         UC: I want to use the PolicyManager as a simplified interface to create policies for models and objects.
         Given a model or object, I want to create a policy with specific permissions and criteria.
@@ -70,26 +67,17 @@ class TestPolicyManager(BaseBloomerpTestCaseWithModels):
 
         # 2. Check that the policy exists with the correct rules
         self.assertEqual(Policy.objects.count(), 1)
-        self.assertEqual(RowPolicy.objects.count(), 1)
-        self.assertEqual(FieldPolicy.objects.count(), 1)
-        self.assertEqual(RowPolicyRule.objects.count(), 1)
-        self.assertEqual(policy.row_policy.content_type, self.content_type)
-        self.assertEqual(policy.field_policy.content_type, self.content_type)
+        self.assertEqual(policy.content_type, self.content_type)
 
         # 3. Check that the policy has the correct global permissions
         self.assertEqual(
-            set(policy.global_permissions.values_list("codename", flat=True)),
+            set(policy.get_content().global_permissions),
             {"view_customer", "change_customer"},
         )
 
         # 4. Check that the policy has the correct row permissions
-        row_rule = policy.row_policy.rules.get()
-        self.assertNotIn("permissions", row_rule.rule)
-        self.assertEqual(
-            set(row_rule.permissions.values_list("codename", flat=True)),
-            {"view_customer"},
-        )
-        stored_rule = RowPolicyRuleContent.model_validate(row_rule.rule)
+        stored_rule = policy.get_content().access_rules[0].row_permissions[0]
+        self.assertEqual(stored_rule.permissions, ["view_customer"])
         self.assertEqual(stored_rule.connector, "AND")
         self.assertEqual(len(stored_rule.conditions), 1)
         self.assertEqual(stored_rule.conditions[0].field_path, "first_name")
@@ -98,7 +86,7 @@ class TestPolicyManager(BaseBloomerpTestCaseWithModels):
 
         # 5. Check that field names were resolved to ApplicationField IDs
         self.assertEqual(
-            policy.field_policy.rule,
+            policy.get_content().access_rules[0].field_permissions,
             {
                 str(self.first_name_field.pk): ["view_customer", "change_customer"],
                 str(self.last_name_field.pk): ["view_customer"],
@@ -189,8 +177,6 @@ class TestPolicyManager(BaseBloomerpTestCaseWithModels):
             )
 
         self.assertFalse(Policy.objects.exists())
-        self.assertFalse(RowPolicy.objects.exists())
-        self.assertFalse(FieldPolicy.objects.exists())
 
     def test_explicit_global_permissions_must_include_field_permissions(self):
         with self.assertRaisesMessage(
@@ -208,7 +194,8 @@ class TestPolicyManager(BaseBloomerpTestCaseWithModels):
 
         self.assertFalse(Policy.objects.exists())
 
-    def test_create_policy_accepts_model_instance(self):
+    def test_create_policy_accepts_model_instance(self) -> None:
+        """Derive the content type from an instance when building the policy."""
         customer = self.CustomerModel.objects.first()
 
         policy = PolicyManager.create_policy(
@@ -218,10 +205,36 @@ class TestPolicyManager(BaseBloomerpTestCaseWithModels):
             global_permissions=BloomerpPermission.VIEW,
         )
 
-        self.assertEqual(policy.row_policy.content_type, self.content_type)
-        self.assertEqual(policy.field_policy.content_type, self.content_type)
+        self.assertEqual(policy.content_type, self.content_type)
 
-    def test_create_policy_preserves_permissions_per_row_rule(self):
+    def test_create_policy_rejects_bulk_delete_field_grants(self) -> None:
+        """Apply the field scope to enum, short, and qualified permission inputs."""
+        for permission in (
+            BloomerpPermission.BULK_DELETE, "bulk_delete", "bulk_delete_customer",
+            f"{self.content_type.app_label}.bulk_delete_customer",
+        ):
+            with self.subTest(permission=permission), self.assertRaisesMessage(
+                ValueError, "Permission 'bulk_delete' does not support the 'field' scope",
+            ):
+                PolicyManager.create_policy(
+                    self.CustomerModel,
+                    AccessRule(field_permissions={"first_name": [permission]}),
+                )
+
+    def test_create_policy_accepts_bulk_actions_in_row_scope(self) -> None:
+        """Allow policies to configure the row access required by both bulk actions."""
+        policy = PolicyManager.create_policy(
+            self.CustomerModel,
+            AccessRule(row_permissions=[RowPolicyRuleContent(
+                permissions=[BloomerpPermission.BULK_CHANGE, BloomerpPermission.BULK_DELETE],
+            )]),
+        )
+        self.assertEqual(policy.get_content().access_rules[0].row_permissions[0].permissions, [
+            "bulk_change_customer", "bulk_delete_customer",
+        ])
+
+    def test_create_policy_preserves_permissions_per_row_rule(self) -> None:
+        """Keep distinct action grants on each stored row rule."""
         policy = PolicyManager.create_policy(
             model_or_content_type=self.CustomerModel,
             field_permissions={},
@@ -251,17 +264,17 @@ class TestPolicyManager(BaseBloomerpTestCaseWithModels):
             ],
         )
 
-        rules = list(policy.row_policy.rules.order_by("pk"))
+        rules = policy.get_content().access_rules[0].row_permissions
         self.assertEqual(
-            list(rules[0].permissions.values_list("codename", flat=True)),
+            rules[0].permissions,
             ["view_customer"],
         )
         self.assertEqual(
-            list(rules[1].permissions.values_list("codename", flat=True)),
+            rules[1].permissions,
             ["change_customer"],
         )
         self.assertEqual(
-            set(policy.global_permissions.values_list("codename", flat=True)),
+            set(policy.get_content().global_permissions),
             {"view_customer", "change_customer"},
         )
 

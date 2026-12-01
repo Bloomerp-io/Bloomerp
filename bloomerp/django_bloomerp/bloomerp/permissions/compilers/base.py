@@ -2,6 +2,7 @@ from abc import ABC, abstractmethod
 from typing import Generic, TypeVar
 
 from django.core.exceptions import ValidationError
+from django.db.models import Model
 
 from bloomerp.models.application_field import ApplicationField
 from bloomerp.permissions.definition import (
@@ -97,8 +98,9 @@ class BasePermissionCompiler(ABC, Generic[CompiledPermission]):
     @staticmethod
     def get_application_fields(
         rules: list[AccessRule],
-        model=None,
+        model: type[Model] | None = None,
     ) -> dict[str, ApplicationField]:
+        """Resolve referenced fields and wildcards within the supplied model scope."""
         referenced_ids = set()
         referenced_ids.update(
             str(field_id)
@@ -131,6 +133,7 @@ class BasePermissionCompiler(ABC, Generic[CompiledPermission]):
 
             content_type = ContentType.objects.get_for_model(model)
             model_fields = ApplicationField.objects.filter(content_type=content_type)
+            queryset = model_fields.filter(pk__in=valid_ids)
             if any("__all__" in rule.field_permissions for rule in rules):
                 queryset = queryset | model_fields
             elif referenced_names:

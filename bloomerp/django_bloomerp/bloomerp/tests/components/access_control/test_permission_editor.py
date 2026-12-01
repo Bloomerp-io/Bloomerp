@@ -1,16 +1,10 @@
-import json
-from types import SimpleNamespace
-
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.test import RequestFactory
 
 from bloomerp.filters.definition import Filter, FilterCondition
 from bloomerp.models.application_field import ApplicationField
 from bloomerp.permissions.editor import editor_rules
 from bloomerp.tests.base import BaseBloomerpTestCaseWithModels
-from bloomerp.views.access_control.create_policy import pcs_object_access_control, _policy_builder_context
-from bloomerp.views.mixins.wizard_mixin import WizardError
 
 
 class TestPermissionEditor(BaseBloomerpTestCaseWithModels):
@@ -19,11 +13,6 @@ class TestPermissionEditor(BaseBloomerpTestCaseWithModels):
 
     def extendedSetup(self):
         self.content_type = ContentType.objects.get_for_model(self.CustomerModel)
-        self.view = SimpleNamespace(get_policy_content_type=lambda: self.content_type,
-                                    get_step_index_for_process=lambda process: 2)
-        self.state = {"global_permissions": ["view_customer"]}
-        self.orchestrator = SimpleNamespace(get_session_data=lambda key: self.state.get(key),
-                                            set_session_data=lambda key, value: self.state.update({key: value}))
 
     def entry(self, connector="AND", field="age", value=12):
         return {"rule": Filter(connector=connector, conditions=[FilterCondition(field_path=field, lookup_id="equals", value=value)]).model_dump(),
@@ -81,21 +70,3 @@ class TestPermissionEditor(BaseBloomerpTestCaseWithModels):
             editor_rules([{"rule": {}, "permissions": "view_customer"}], self.content_type)
         with self.assertRaises(ValidationError):
             editor_rules([{"rule": {"unknown": "value"}, "permissions": []}], self.content_type)
-
-    def test_widget_bridge_and_wizard_submission(self):
-        """UC: Render and submit the table. Expected Result: Scoped unified widget and canonical session payload."""
-        context = _policy_builder_context(self.view, self.orchestrator)
-        html = context["row_policy_filter_widget"]
-        self.assertIn('bloomerp-component="unified-filter-container"', html)
-        self.assertIn(f'data-scope-id="{self.content_type.pk}"', html)
-        self.assertIn('data-max-groups="1"', html)
-        self.assertIn('data-include-controls="false"', html)
-        entries = [self.entry("OR")]
-        request = RequestFactory().post("/", {"row_policy_rules_json": json.dumps(entries), "field_policies_json": "{}"})
-        request.user = self.admin_user
-        self.assertNotIsInstance(pcs_object_access_control(request, self.view, self.orchestrator), WizardError)
-        self.assertEqual(self.state["row_policy_rules"], entries)
-        request = RequestFactory().post("/", {"row_policy_rules_json": json.dumps([self.entry(value="invalid")])})
-        request.user = self.admin_user
-        self.assertIsInstance(pcs_object_access_control(request, self.view, self.orchestrator), WizardError)
-        self.assertEqual(self.state["row_policy_rules"], entries)

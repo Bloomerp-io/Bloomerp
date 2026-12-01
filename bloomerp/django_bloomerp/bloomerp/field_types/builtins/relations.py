@@ -161,6 +161,7 @@ REL_NOT_EQUALS_LOOKUP = BoundLookup(
 
 FOREIGN_KEY = FieldTypeDefinition(
     id="ForeignKey",
+    description="Link a record to another model, such as an invoice to its customer.",
     icon="fa-solid fa-link",
     model_field_cls=models.ForeignKey,
     label="Foreign Key",
@@ -183,6 +184,7 @@ FOREIGN_KEY = FieldTypeDefinition(
 
 ONE_TO_ONE_FIELD = FieldTypeDefinition(
     id="OneToOneField",
+    description="Link a record to one unique record in another model.",
     icon="fa-solid fa-link",
     model_field_cls=models.OneToOneField,
     label="One To One Field",
@@ -202,6 +204,7 @@ ONE_TO_ONE_FIELD = FieldTypeDefinition(
 
 MANY_TO_MANY_FIELD = FieldTypeDefinition(
     id="ManyToManyField",
+    description="Link any number of records on either side, such as products with categories.",
     icon="fa-solid fa-share-nodes",
     model_field_cls=models.ManyToManyField,
     label="Many To Many Field",
@@ -317,6 +320,7 @@ def inline_display_options(
 
 ONE_TO_MANY_FIELD = FieldTypeDefinition(
     id="OneToManyField",
+    description="Access the collection of records that point back to this record through a foreign key.",
     icon="fa-solid fa-share-nodes",
     label="One To Many Field",
     lookups=tuple(ONE_TO_MANY_LOOKUPS),
@@ -327,6 +331,7 @@ ONE_TO_MANY_FIELD = FieldTypeDefinition(
 
 USER_FIELD = FieldTypeDefinition(
     id="UserField",
+    description="Link a record to a user, such as its owner or assignee.",
     icon="fa-solid fa-user",
     model_field_cls=UserField,
     label="User Field",
@@ -356,6 +361,7 @@ USER_FIELD = FieldTypeDefinition(
 
 ONE_TO_ONE_USER_FIELD = FieldTypeDefinition(
     id="OneToOneUserField",
+    description="Link a record uniquely to a user, such as a profile that each user can have once.",
     icon="fa-solid fa-user",
     model_field_cls=OneToOneUserField,
     label="One To One User Field",
@@ -378,6 +384,7 @@ ONE_TO_ONE_USER_FIELD = FieldTypeDefinition(
 
 GENERIC_RELATION = FieldTypeDefinition(
     id="GenericRelation",
+    description="Expose records that point to this object through a generic foreign key.",
     icon="fa-solid fa-share-nodes",
     label="Generic Relation",
     lookups=(),
@@ -387,6 +394,7 @@ GENERIC_RELATION = FieldTypeDefinition(
 
 GENERIC_FOREIGN_KEY = FieldTypeDefinition(
     id="GenericForeignKey",
+    description="Expose a reference to a record whose model can vary.",
     icon="fa-solid fa-link",
     label="Generic Foreign Key",
     lookups=(),
@@ -397,6 +405,7 @@ GENERIC_FOREIGN_KEY = FieldTypeDefinition(
 
 FILES_RELATION_FIELD = FieldTypeDefinition(
     id="FilesRelationField",
+    description="Show files attached to the current record through Bloomerp's file references.",
     icon="fa-solid fa-paperclip",
     label="Files",
     lookups=(),

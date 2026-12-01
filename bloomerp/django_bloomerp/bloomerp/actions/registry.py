@@ -1,0 +1,71 @@
+"""Register the default actions under the IDs available to a view's action list."""
+
+from django.utils.translation import gettext_noop
+
+from bloomerp.actions.builtins.dataview.add import ADD_ACTION
+from bloomerp.actions.builtins.dataview.bulk import BULK_MATCHING_ACTION, BULK_SELECTED_ACTION
+from bloomerp.actions.builtins.dataview.display import DISPLAY_OPTIONS_ACTION, SELECT_PREFERENCE_ACTION
+from bloomerp.actions.builtins.dataview.filter import FILTER_ACTION
+from bloomerp.actions.builtins.dataview.transfer import EXPORT_ACTION, IMPORT_ACTION
+from bloomerp.actions.builtins.object.create_todo import CREATE_TODO_ACTION
+from bloomerp.actions.builtins.object.details import ACTIVITY_ACTION, COMMENTS_ACTION, CONTACT_ACTION
+from bloomerp.actions.builtins.object.workflow_actions import WORKFLOW_ACTIONS
+from bloomerp.actions.definition import (
+    DataviewActionDefinition,
+    DataviewActionGroup,
+    ObjectActionDefinition,
+    ObjectActionGroup,
+    ObjectActionId,
+)
+from bloomerp.utils.registry import BaseRegistry
+
+OBJECT_ACTION_REGISTRY = BaseRegistry(ObjectActionDefinition)
+for object_action in (ACTIVITY_ACTION, COMMENTS_ACTION, CREATE_TODO_ACTION, CONTACT_ACTION, WORKFLOW_ACTIONS):
+    OBJECT_ACTION_REGISTRY.register(object_action.id, object_action)
+
+DEFAULT_DATAVIEW_ACTIONS = (
+    FILTER_ACTION,
+    ADD_ACTION,
+    BULK_MATCHING_ACTION,
+    BULK_SELECTED_ACTION,
+    IMPORT_ACTION,
+    EXPORT_ACTION,
+    DISPLAY_OPTIONS_ACTION,
+    SELECT_PREFERENCE_ACTION,
+)
+DATAVIEW_ACTION_REGISTRY = BaseRegistry(DataviewActionDefinition)
+for dataview_action in DEFAULT_DATAVIEW_ACTIONS:
+    DATAVIEW_ACTION_REGISTRY.register(dataview_action.id, dataview_action)
+
+DATAVIEW_ACTION_GROUPS = {
+    "bulk-actions": DataviewActionGroup(
+        id="bulk-actions", label=gettext_noop("Bulk Actions"), icon="fa fa-list-check",
+        shortcut="mod+3", actions=[BULK_MATCHING_ACTION.id, BULK_SELECTED_ACTION.id],
+    ),
+    "import-export": DataviewActionGroup(
+        id="import-export", label=gettext_noop("Import/Export"), icon="fa-solid fa-right-left",
+        shortcut="mod+4", actions=[IMPORT_ACTION.id, EXPORT_ACTION.id],
+    ),
+}
+
+DEFAULT_DATAVIEW_ACTION_LAYOUT = (
+    FILTER_ACTION.id, ADD_ACTION.id, "bulk-actions", "import-export", DISPLAY_OPTIONS_ACTION.id,
+    SELECT_PREFERENCE_ACTION.id,
+)
+
+
+def get_default_object_action_layout() -> list[ObjectActionId | ObjectActionGroup]:
+    """Place every registered record action and group the built-in secondary actions."""
+    secondary_ids = {CREATE_TODO_ACTION.id, CONTACT_ACTION.id, WORKFLOW_ACTIONS.id}
+    actions: list[ObjectActionId | ObjectActionGroup] = []
+    secondary_actions: list[str] = []
+    for action_id, _ in OBJECT_ACTION_REGISTRY.items():
+        if action_id in secondary_ids:
+            secondary_actions.append(action_id)
+        else:
+            actions.append(action_id)
+    if secondary_actions:
+        actions.append(ObjectActionGroup(
+            id="more-actions", icon="fa-solid fa-ellipsis", actions=secondary_actions,
+        ))
+    return actions

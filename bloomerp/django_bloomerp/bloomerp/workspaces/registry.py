@@ -24,6 +24,12 @@ from bloomerp.workspaces.text_tile.render import TextTileRenderer
 
 
 class TileTypeRegistry(BaseRegistry[TileTypeDefinition]):
+    """Register workspace tile types and resolve their configuration classes.
+
+    Use the registry key to open or render a stored tile. The registry can
+    also identify a tile type from a declarative configuration instance.
+    """
+
     def choices(self) -> list[tuple[str, str]]:
         """Return model choices from the currently registered tile types."""
         return [(key, definition.name) for key, definition in self.items()]
@@ -41,8 +47,8 @@ class TileTypeRegistry(BaseRegistry[TileTypeDefinition]):
 TILE_TYPE_REGISTRY = TileTypeRegistry(TileTypeDefinition)
 
 TILE_TYPE_REGISTRY.register(
-    "ANALYTICS_TILE",
     TileTypeDefinition(
+        id="ANALYTICS_TILE",
         name=str(_("Analytics Tile")),
         description=str(_("Visualizes data from a custom query and presents it in a structured format such as a chart, KPI, table, or pie chart.")),
         icon="fa-chart-line",
@@ -54,8 +60,8 @@ TILE_TYPE_REGISTRY.register(
 )
 
 TILE_TYPE_REGISTRY.register(
-    "CANVAS_TILE",
     TileTypeDefinition(
+        id="CANVAS_TILE",
         name=str(_("Canvas")),
         description=str(_("A free-form workspace where users can add and arrange different types of content such as text, media, and embedded components.")),
         icon="fa-palette",
@@ -65,8 +71,8 @@ TILE_TYPE_REGISTRY.register(
 )
 
 TILE_TYPE_REGISTRY.register(
-    "LINKS_TILE",
     TileTypeDefinition(
+        id="LINKS_TILE",
         name=str(_("Links")),
         description=str(_("Provides quick access to a collection of internal or external links, allowing users to navigate efficiently to frequently used resources.")),
         icon="fa-link",
@@ -76,8 +82,8 @@ TILE_TYPE_REGISTRY.register(
 )
 
 TILE_TYPE_REGISTRY.register(
-    "TEXT_TILE",
     TileTypeDefinition(
+        id="TEXT_TILE",
         name=str(_("Text")),
         description=str(_("Displays simple markdown content such as notes, instructions, or reference text.")),
         icon="fa-align-left",
@@ -87,8 +93,8 @@ TILE_TYPE_REGISTRY.register(
 )
 
 TILE_TYPE_REGISTRY.register(
-    "DATAVIEW_TILE",
     TileTypeDefinition(
+        id="DATAVIEW_TILE",
         name=str(_("Data View")),
         description=str(_("Displays and manages records from a selected model in a structured view with filtering, sorting, and interaction capabilities.")),
         icon="fa-table",
@@ -100,8 +106,8 @@ TILE_TYPE_REGISTRY.register(
 )
 
 TILE_TYPE_REGISTRY.register(
-    "FORM_TILE",
     TileTypeDefinition(
+        id="FORM_TILE",
         name=str(_("Form")),
         description=str(_("Displays a form, containing inputs, etc.")),
         icon="fa-rectangle-list",

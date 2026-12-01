@@ -21,7 +21,7 @@ from bloomerp.models.definition import (
     DetailTabsConfiguration,
     DetailViewSettings,
     ModelViewSettings,
-    StringSearchSettings,
+    SearchSettings,
 )
 from bloomerp.utils.models import get_list_view_url
 from bloomerp.workspaces.analytics_tile.model import AnalyticsTileFilter, FieldConfig
@@ -85,7 +85,7 @@ class Todo(BloomerpModel):
 
     bloomerp_config = BloomerpModelConfig(
         module="todos_and_initiatives",
-        string_search_settings=StringSearchSettings(
+        string_search_settings=SearchSettings(
             string_search_fields=["title", "content"],
         ),
         model_view_settings=ModelViewSettings(
@@ -333,7 +333,7 @@ class Todo(BloomerpModel):
                     "show_legend": False,
                 },
             ),
-        ]
+        ],
     )
 
     avatar = None

@@ -51,7 +51,7 @@ class TestUserModel(BloomerpModelTestCase):
         self.assertCountEqual(
             inbox.folders.values_list("type", flat=True),
             [
-                folder.key
+                folder.id
                 for folder in INBOX_FOLDER_REGISTRY.values()
                 if folder.is_default
             ],

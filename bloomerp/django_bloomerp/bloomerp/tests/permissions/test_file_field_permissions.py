@@ -9,16 +9,7 @@ from django.test import RequestFactory
 from django.test.utils import CaptureQueriesContext
 
 from bloomerp.files.access import FileAccessManager
-from bloomerp.models import (
-    ApplicationField,
-    Comment,
-    FieldPolicy,
-    FileNode,
-    FileReference,
-    Policy,
-    RowPolicy,
-    RowPolicyRule,
-)
+from bloomerp.models import ApplicationField, Comment, FileNode, FileReference, Policy
 from bloomerp.filters.definition import FilterCondition
 from bloomerp.models.project_management.todo import Todo
 from bloomerp.permissions.definition import RowPolicyRuleContent
@@ -63,26 +54,17 @@ class TestFileFieldPermissions(BaseBloomerpTestCaseWithModels):
         application_field = ApplicationField.get_by_field(
             self.CustomerModel, field_name
         )
-        row_policy = RowPolicy.objects.create(
-            name="View object", content_type=self.content_type
-        )
-        rule = RowPolicyRule.objects.create(
-            row_policy=row_policy, rule={"connector": "AND", "conditions": []}
-        )
-        rule.permissions.add(*permissions)
-        field_policy = FieldPolicy.objects.create(
-            name="Access one attachment field",
-            content_type=self.content_type,
-            rule={
-                str(application_field.pk): [
-                    permission.codename for permission in permissions
-                ]
-            },
-        )
+        row_permissions = []
+        rule = {'connector': 'AND', 'conditions': []}
+        row_permissions.append({**rule, "permissions": [*[grant.codename for grant in permissions]]})
+        field_grants = {str(application_field.pk): [permission.codename for permission in permissions]}
         policy = Policy.objects.create(
-            name="Attachment access", row_policy=row_policy, field_policy=field_policy
+            name='Attachment access',
+            content_type=self.content_type,
+            content={"access_rules": [{"row_permissions": row_permissions, "field_permissions": field_grants}]},
         )
-        policy.global_permissions.add(*permissions)
+        policy.content["global_permissions"] = [*[grant.codename for grant in permissions]]
+        policy.save(update_fields=["content"])
         policy.users.add(self.normal_user)
 
     def test_attachment_requires_its_own_field_permission(self) -> None:

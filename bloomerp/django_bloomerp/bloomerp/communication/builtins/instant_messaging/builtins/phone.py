@@ -351,7 +351,7 @@ def phone_identity_label(identity: IMIdentity, user_id: int | UUID) -> str:
 
 
 PHONE_IM_PROVIDER = IMProviderDefinition(
-    key="phone",
+    id="phone",
     display_name=_("Phone"),
     icon="fa-solid fa-phone",
     address_field="phone",

@@ -9,7 +9,7 @@ from bloomerp.communication.common.actions import (
 from bloomerp.communication.common.queries import on_query_all
 
 ALL = InboxFolderTypeDefinition(
-    key="all",
+    id="all",
     name="All",
     description="All inbox items across all folders",
     icon="fa fa-inbox",

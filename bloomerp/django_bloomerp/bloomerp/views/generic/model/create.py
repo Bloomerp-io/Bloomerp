@@ -3,11 +3,12 @@ from __future__ import annotations
 from django.contrib.auth import get_user_model
 from django.db import models
 from django.shortcuts import redirect
+from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.generic.edit import CreateView
 
 from bloomerp.forms.model_form import BloomerpModelForm
-from bloomerp.models.definition import BloomerpModelConfig
+from bloomerp.models.definition import get_model_config
 from bloomerp.models.files import FileNode
 from bloomerp.models.workspaces import SqlQuery, Tile
 from bloomerp.models.workspaces.workspace import Workspace
@@ -22,9 +23,11 @@ User = get_user_model()
 
 
 def _redirect_url(model: type[models.Model], obj: models.Model) -> str | None:
-    config = getattr(model, "bloomerp_config", None)
-    if isinstance(config, BloomerpModelConfig) and config.create_redirect_url_func:
-        return config.create_redirect_url_func(obj)
+    """Resolve the configured post-create route or use the new record's URL."""
+    config = get_model_config(model)
+    view_settings = config.model_view_settings if config else None
+    if view_settings and view_settings.create_redirect_url_name:
+        return reverse(view_settings.create_redirect_url_name, kwargs={"pk": obj.pk})
     if hasattr(obj, "get_absolute_url"):
         return obj.get_absolute_url()
     return None

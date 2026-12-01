@@ -6,22 +6,12 @@ from django.contrib.contenttypes.models import ContentType
 
 
 class BloomerpModelContextMixin:
-    '''
-    A mixin that provides context data whenever rendering a model view.
-    This mixin provides the following context data:
-        - user
-        - model_name
-        - model_name_plural
-        - content_type_id
-        - model_dashboard_url
-        - create_view_url
-        - update_view_url
-        - list_view_url
-        - detail_view_url
-        - llm_args
+    """Supply model names, content type, field metadata, and route names to templates.
 
-    Note: consider splitting this mixin into list and detail mixins.
-    '''
+    Provide the `model` attribute directly or through a model or detail route.
+    The context includes route names such as `list_view_url` and
+    `detail_view_url` for use with Django's URL reversing.
+    """
     model: BloomerpModel = None
 
     def get_context_data(self, **kwargs):

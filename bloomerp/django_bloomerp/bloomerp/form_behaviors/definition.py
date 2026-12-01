@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Literal
+from typing import Any, Literal
 
 from django import forms
 from django.contrib.auth.base_user import AbstractBaseUser
@@ -27,12 +27,8 @@ from pydantic import (
 )
 
 from bloomerp.filters.definition import Filter
-
-if TYPE_CHECKING:
-    from bloomerp.models.application_field import ApplicationField
-
-    TargetField = ApplicationField | None
-    ListenerField = ApplicationField | None
+from bloomerp.models.application_field import ApplicationField
+from bloomerp.utils.registry import RegistryDefinition
 
 CleanedConfigData = Mapping[str, Any]
 BehaviorUser = AbstractBaseUser | AnonymousUser
@@ -139,26 +135,135 @@ def all_target_fields(
 DEFAULT_ACTION_GROUP = _("Default")
 
 
-@dataclass(frozen=True, kw_only=True)
-class BehaviorActionDefinition:
-    """Describe one request-aware form behavior action implementation."""
+class BehaviorActionDefinition(RegistryDefinition):
+    """Register an action that a form rule can run against a draft.
 
-    id: str
-    label: str | Promise
-    description: str | Promise
-    requires_target_field: bool
-    execute: Callable[[BehaviorContext, CleanedConfigData, BehaviorUser], BehaviorResult]
+    A layout stores a BehaviorAction declaration that refers to this
+    definition by ID. The caller checks field access and eligibility,
+    validates the options, and calls the executor. The result can update
+    draft values and presentation state or show messages.
+
+    <!--START_BLOOMERP_EXAMPLE title="Add an action that trims a draft value" kind="extension"-->
+    Use the selected listener’s string value to update a text target. The
+    layout supplies the listener and target fields.
+
+    ```python
+    from bloomerp.form_behaviors.definition import (
+        BehaviorActionDefinition,
+        BehaviorContext,
+        BehaviorResult,
+        BehaviorUser,
+        CleanedConfigData,
+        FieldValueUpdate,
+    )
+    from bloomerp.form_behaviors.registry import ACTION_REGISTRY
+
+
+    def trim_text(
+        context: BehaviorContext,
+        config: CleanedConfigData,
+        user: BehaviorUser,
+    ) -> BehaviorResult:
+        '''Copy the trimmed listener value to the target field.'''
+        value = context.listener_value
+        if not isinstance(value, str):
+            return BehaviorResult()
+        return BehaviorResult(
+            values=(FieldValueUpdate(field=context.target_field, value=value.strip()),)
+        )
+
+
+    trim_action = BehaviorActionDefinition(
+        id="example_trim_draft_text",
+        label="Trim draft text",
+        description="Copy text to another field and trim surrounding whitespace.",
+        requires_target_field=True,
+        execute=trim_text,
+    )
+    ACTION_REGISTRY.register(trim_action.id, trim_action)
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+
+    <!--START_BLOOMERP_EXAMPLE title="Add an action that only shows a message" kind="extension"-->
+    A message action can run when a rule matches without a separate target
+    field.
+
+    ```python
+    from bloomerp.form_behaviors.definition import (
+        BehaviorActionDefinition,
+        BehaviorContext,
+        BehaviorMessage,
+        BehaviorResult,
+        BehaviorUser,
+        CleanedConfigData,
+    )
+    from bloomerp.form_behaviors.registry import ACTION_REGISTRY
+
+
+    def show_review_note(
+        context: BehaviorContext,
+        config: CleanedConfigData,
+        user: BehaviorUser,
+    ) -> BehaviorResult:
+        '''Return a reminder for the user reviewing the draft.'''
+        return BehaviorResult(
+            messages=(BehaviorMessage(type="info", message="Review the details before saving."),)
+        )
+
+
+    review_note = BehaviorActionDefinition(
+        id="example_review_note",
+        label="Show review note",
+        description="Show a review reminder on the form.",
+        requires_target_field=False,
+        execute=show_review_note,
+    )
+    ACTION_REGISTRY.register(review_note.id, review_note)
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    id: str = Field(description="Stable ID stored in the layout's action declaration.")
+    label: str | Promise = Field(description="Name shown when choosing the action in the form editor.")
+    description: str | Promise = Field(description="Short explanation of what the action does.")
+    requires_target_field: bool = Field(
+        description="Whether the rule author must select a target field."
+    )
+    execute: Callable[[BehaviorContext, CleanedConfigData, BehaviorUser], BehaviorResult] = Field(
+        description="Callback that receives the draft, validated options, and user, and returns form updates."
+    )
     config_form_factory: Callable[
-        [TargetField, ListenerField, HttpRequest | None], type[forms.Form]
-    ] = empty_config_form_factory
+        [ApplicationField | None, ApplicationField | None, HttpRequest | None], type[forms.Form]
+    ] = Field(
+        default=empty_config_form_factory,
+        description="Builds the Django options form for the selected target, listener, and optional request.",
+    )
+    config_forms_for_docs: Mapping[str, Callable[[], type[forms.Form] | forms.Form]] = Field(
+        default_factory=dict,
+        description=(
+            "Named ways to build the options form without live model fields for documentation. "
+            "Use an empty name for a single configuration. Omit when the normal factory can run without context."
+        ),
+    )
     get_listener_fields: Callable[
         [QuerySet[ApplicationField]], QuerySet[ApplicationField]
-    ] = all_listener_fields
+    ] = Field(
+        default=all_listener_fields,
+        description="Narrows the caller's queryset to fields that can trigger this action.",
+    )
     get_target_fields: Callable[
         [QuerySet[ApplicationField], ApplicationField | None],
         QuerySet[ApplicationField],
-    ] = all_target_fields
-    group: str | Promise = DEFAULT_ACTION_GROUP
+    ] = Field(
+        default=all_target_fields,
+        description="Narrows the caller's queryset to suitable targets for the selected listener.",
+    )
+    group: str | Promise = Field(
+        default=DEFAULT_ACTION_GROUP,
+        description="Category used to group the action in the form editor.",
+    )
 
     def run(
         self,
@@ -193,11 +298,17 @@ class BehaviorActionDefinition:
 
 
 class BehaviorAction(BaseModel):
+    """Declare which action runs and the options it receives."""
+
     model_config = ConfigDict(extra="forbid")
 
-    action: str = Field(min_length=1)
-    target_field: str | None = Field(default=None, min_length=1)
-    config: dict[str, JsonValue] = Field(default_factory=dict)
+    action: str = Field(min_length=1, description="Registered action ID.")
+    target_field: str | None = Field(
+        default=None, min_length=1, description="Model field changed by actions that select a target."
+    )
+    config: dict[str, JsonValue] = Field(
+        default_factory=dict, description="Options validated by the selected action's configuration form."
+    )
 
     @field_validator("action", mode="before")
     @classmethod
@@ -207,24 +318,34 @@ class BehaviorAction(BaseModel):
 
 
 class FormBehavior(BaseModel):
+    """Run a sequence of actions on selected form events and conditions."""
+
     model_config = ConfigDict(extra="forbid")
 
-    id: str = Field(min_length=1)
-    name: str = ""
-    enabled: bool = True
+    id: str = Field(min_length=1, description="Unique rule identifier within the listener field.")
+    name: str = Field(default="", description="Display name for the rule in the form editor.")
+    enabled: bool = Field(default=True, description="Whether the rule can run.")
     events: list[Literal["initial", "change"]] = Field(
-        default_factory=lambda: ["change"],
+        default=["change"],
         min_length=1,
+        description="Evaluate when the form initializes, when the listener changes, or both.",
     )
-    conditions: list[Filter] = Field(default_factory=list)
-    actions: list[BehaviorAction] = Field(min_length=1)
+    conditions: list[Filter] = Field(
+        default_factory=list,
+        description="Filter groups evaluated against current draft values. All groups must match.",
+    )
+    actions: list[BehaviorAction] = Field(
+        min_length=1, description="Actions to execute in order when the rule matches."
+    )
 
 
 class BehaviorConfig(BaseModel):
+    """Store the rules configured on one listener field."""
+
     model_config = ConfigDict(extra="forbid")
 
-    version: Literal[1] = 1
-    behaviors: list[FormBehavior] = Field(default_factory=list)
+    version: Literal[1] = Field(default=1, description="Storage format version.")
+    behaviors: list[FormBehavior] = Field(default_factory=list, description="Rules for this listener field.")
 
     @model_validator(mode="after")
     def unique_behavior_ids(self) -> BehaviorConfig:

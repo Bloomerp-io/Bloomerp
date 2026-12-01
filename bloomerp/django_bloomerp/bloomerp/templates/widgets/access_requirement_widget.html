@@ -1,0 +1,14 @@
+{% load i18n %}
+{% include "django/forms/widgets/textarea.html" %}
+<details class="mt-2 text-sm text-gray-600">
+    <summary class="cursor-pointer">{% translate "Access requirement format" %}</summary>
+    <p>{% translate "Use an object keyed by model label. Each model can require global permissions, permissions on rows matching a filter, and permissions on named fields." %}</p>
+    <pre class="overflow-x-auto rounded bg-gray-100 p-3"><code>{
+  "bloomerp.todo": {
+    "global_permissions": ["view"],
+    "field_permissions": {"status": ["view"]},
+    "row_permissions": []
+  }
+}</code></pre>
+    <p>{% translate "Leave the object empty to allow everyone in the tutorial’s audience." %}</p>
+</details>

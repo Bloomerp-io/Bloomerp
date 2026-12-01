@@ -6,8 +6,10 @@ from bloomerp.auth import get_bloomerp_config
 
 
 class ConditionalStaffRequiredMixin:
-    """
-    Mixin to ensure that only staff members can access the view.
+    """Apply Bloomerp's configurable staff-only access rule to a view.
+
+    Override `staff_access_required()` when a view has its own staff access
+    policy. The mixin selects a page or fragment for the forbidden response.
     """
     staff_only_template_name = "403.html"
     staff_only_partial_template_name = "snippets/403.html"

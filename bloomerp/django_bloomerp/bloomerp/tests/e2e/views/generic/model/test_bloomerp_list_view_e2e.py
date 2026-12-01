@@ -6,7 +6,9 @@ from django.test import override_settings
 from django.urls import get_resolver, path, reverse
 from playwright.sync_api import Locator, expect
 
+from bloomerp.docs_generator.tutorials.sync_tutorials import sync_default_tutorials
 from bloomerp.models.application_field import ApplicationField
+from bloomerp.models.project_management.todo import Todo, TodoStatus
 from bloomerp.models.users.user_list_view_preference import UserListViewPreference
 from bloomerp.tests.base import E2EAction, E2ERequestScenario, e2e_test_case
 from bloomerp.tests.e2e.mixins.filters_e2e_mixin import FilterE2EMixin
@@ -95,6 +97,51 @@ class TestBloomerpListViewE2E(FilterE2EMixin, e2e_test_case.BloomerpE2ETestCase)
             )],
         )
         self._run_request_scenario(scenario, scenario.name)
+
+    def test_dataview_tutorial_applies_status_filter(self) -> None:
+        """Play the shipped tutorial against a real Todos dataview."""
+        scenario = E2ERequestScenario(
+            name="Navigate a dataview using Todos",
+            user=self.admin_user,
+            prepare=self.prepare_dataview_tutorial,
+            url=reverse("todos_model"),
+            actions=[E2EAction(name="Search and apply a Status filter", execute=self.follow_dataview_tutorial)],
+        )
+        self._run_request_scenario(scenario, scenario.name)
+
+    def prepare_dataview_tutorial(self) -> None:
+        """Install the default tutorial and provide matching and excluded rows."""
+        sync_default_tutorials()
+        Todo.objects.create(title="Draft report", status=TodoStatus.IN_PROGRESS)
+        Todo.objects.create(title="Archive receipts", status=TodoStatus.COMPLETED)
+
+    def follow_dataview_tutorial(self) -> None:
+        """Use the highlighted controls to advance while changing the actual results."""
+        self.page.get_by_role("button", name="Tutorials for this page").click()
+        self.page.get_by_role("menuitem", name="Navigate a dataview", exact=True).click()
+        card = self.page.locator("#tutorial-presentation")
+        card.get_by_role("button", name="Start", exact=True).click()
+        expect(card.get_by_role("heading", name="Get to know a dataview")).to_be_visible()
+        card.get_by_role("button", name="Next", exact=True).click()
+
+        search = self.page.locator('#main-content input[id^="data-view-search-input-"]')
+        search.fill("report")
+        data = self.page.locator("#data-view-data-section")
+        expect(data).not_to_contain_text("Archive receipts")
+        expect(card.get_by_role("heading", name="Open the filter editor")).to_be_visible()
+        search.fill("")
+        expect(data).to_contain_text("Archive receipts")
+        self.page.get_by_role("button", name="Filter", exact=True).click()
+        expect(card.get_by_role("heading", name="Filter by status")).to_be_visible()
+
+        editor = self.page.locator('[data-filter-host-editor] [bloomerp-component="unified-filter-container"]:visible')
+        editor.get_by_label("Field", exact=True).select_option(label="Status")
+        editor.get_by_label("Lookup", exact=True).select_option("equals")
+        editor.locator(".filter-value-editor select").select_option(label="In Progress")
+        editor.get_by_role("button", name="Apply", exact=True).click()
+        expect(data).to_contain_text("Draft report")
+        expect(data).not_to_contain_text("Archive receipts")
+        expect(card.get_by_role("heading", name="Change how records are displayed")).to_be_visible()
 
     def create_from_list_modal(self) -> None:
         """Verify immediate save feedback, list replacement, focus, and a fresh form."""

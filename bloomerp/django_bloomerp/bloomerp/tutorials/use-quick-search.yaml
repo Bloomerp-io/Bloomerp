@@ -1,0 +1,128 @@
+schema_version: 1
+tutorial:
+  source_key: use-quick-search
+  name: Use Quick Search and commands
+  description: >-
+    <p>Find records, jump to a page, look up a colleague, and narrow a
+    search to a module or model.</p>
+  available_to_all: true
+  topics: [getting-started]
+  revisions:
+    - number: 1
+      published_at: "2026-11-26T00:00:00+01:00"
+      trigger_route: bloomerp_home_view
+      auto_start: false
+      steps:
+        - sequence: 1
+          key: open-search
+          name: Open Quick Search
+          destination_route: bloomerp_home_view
+          show_as_tooltip: true
+          include_backdrop: false
+          advance_mode: click
+          advance_delay_ms: 200
+          text: >-
+            <p>Select <strong>Search</strong> in the sidebar. You can also
+            press <strong>⌘K</strong> on Mac or <strong>Ctrl+K</strong> on
+            Windows or Linux, then select <strong>Next</strong>.</p>
+          interaction:
+            highlights:
+              - {id: search, label: Search, selector: '#global-search-btn', allow_interaction: true}
+            tooltip_highlight_id: search
+            advance_highlight_id: search
+            before: []
+            after: []
+
+        - sequence: 2
+          key: find-records
+          name: Find a record by name
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Type part of a record name you can open, such as the title of
+            one of your to-dos. Plain text searches across the app and groups
+            matches by record type. Your permissions determine which records
+            can appear in the results.</p>
+            <p>Keep Search open and replace the query as you try the commands
+            in the next steps.</p>
+          interaction:
+            highlights:
+              - &search_input {id: query, label: Search query, selector: '#global-search-modal-input', allow_interaction: true}
+            tooltip_highlight_id: query
+            before: []
+            after: []
+
+        - sequence: 3
+          key: find-pages
+          name: 'Find a page with >'
+          size: medium
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Type <code>&gt;Todos</code>. The <code>&gt;</code> prefix
+            searches for pages and shows them under <strong>Routes</strong>.
+            Your permissions determine which pages you can open.</p>
+            <p>A module overview, such as <strong>Todos &amp; Initiatives</strong>,
+            brings together related pages. A list page, such as <strong>Todos</strong>,
+            opens a dataview for one record type. Each record has its own detail
+            page. To open a specific record, search for its name and select the match.</p>
+          interaction:
+            highlights: [*search_input]
+            tooltip_highlight_id: query
+            before: []
+            after: []
+
+        - sequence: 4
+          key: find-people
+          name: Find a person with @
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Type <code>@</code> followed by part of a colleague’s name
+            or username. Matches appear under <strong>Users</strong>.</p>
+          interaction:
+            highlights: [*search_input]
+            tooltip_highlight_id: query
+            before: []
+            after: []
+
+        - sequence: 5
+          key: scope-search
+          name: Narrow a search with slashes
+          size: medium
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Use <code>/module/model/words</code> to narrow a record search.
+            Read it from left to right. The module is the area of the app, the
+            model is the record type, and the words are what you want to find.</p>
+            <ul class="list-disc pl-5">
+              <li><code>/todos/todo/report</code> looks for <em>report</em> in Todo records within Todos &amp; Initiatives.</li>
+              <li><code>/todos//report</code> leaves the model blank and searches across that module’s record types.</li>
+              <li><code>//todo/report</code> leaves the module blank and searches the Todo model across modules.</li>
+            </ul>
+            <p>Try the first example with a word from a to-do you can access.
+            The labels above the results show the scope of the search.</p>
+          interaction:
+            highlights: [*search_input]
+            tooltip_highlight_id: query
+            before: []
+            after: []
+
+        - sequence: 6
+          key: open-result
+          name: Open a result or its quick routes
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Click a result to open it. With focus in the search box, use
+            <strong>↑</strong> and <strong>↓</strong> to highlight a result,
+            then press <strong>Enter</strong>.</p>
+            <p>On a record result, use the chevron or press <strong>⌘Enter</strong>
+            on Mac or <strong>Ctrl+Enter</strong> on Windows or Linux to
+            show its quick routes.</p>
+          interaction:
+            highlights: [*search_input]
+            tooltip_highlight_id: query
+            before: []
+            after: []

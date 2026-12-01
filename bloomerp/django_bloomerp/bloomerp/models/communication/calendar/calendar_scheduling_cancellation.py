@@ -9,7 +9,7 @@ from bloomerp.models.definition import (
     BloomerpModelConfig,
     DetailViewSettings,
     ModelViewSettings,
-    StringSearchSettings,
+    SearchSettings,
 )
 
 from .base import CalendarModel
@@ -42,7 +42,7 @@ class CalendarSchedulingCancellation(CalendarModel):
                 "foreign_relationship",
             ]
         ),
-        string_search_settings=StringSearchSettings(allow_global_search=False),
+        string_search_settings=SearchSettings(allow_global_search=False),
     )
     calendar_uid = models.CharField(max_length=255)
     organizer_email = models.EmailField()

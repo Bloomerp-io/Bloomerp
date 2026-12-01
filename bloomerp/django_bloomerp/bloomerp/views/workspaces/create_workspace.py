@@ -1,18 +1,19 @@
 import json
 
 from django import forms
+from django.http import HttpResponse
 from django.shortcuts import redirect
 from django.views.generic.edit import FormView
-from django_htmx.http import HttpResponseClientRedirect
+from django_htmx.http import HttpResponseLocation
 
 from bloomerp.models.workspaces.workspace import Workspace
-from bloomerp.modules.definition import module_registry
+from bloomerp.modules.definition import MODULE_REGISTRY
 from bloomerp.router import router
 from bloomerp.views.base import BaseBloomerpView
 
 
 def _module_choice_label(module) -> str:
-    lineage = module_registry.get_lineage(module.full_id or module.id)
+    lineage = MODULE_REGISTRY.get_lineage(module.full_id or module.id)
     return (
         " / ".join(item.localized_name for item in lineage)
         if lineage
@@ -23,7 +24,7 @@ def _module_choice_label(module) -> str:
 def _build_module_choices():
     return [("", "General workspace")] + [
         (module.full_id or module.id, _module_choice_label(module))
-        for module in sorted(module_registry.get_all().values(), key=lambda item: (item.depth, item.route_path or item.id))
+        for module in sorted(MODULE_REGISTRY.get_all().values(), key=lambda item: (item.depth, item.route_path or item.id))
     ]
 
 
@@ -52,7 +53,7 @@ class CreateWorkspaceForm(forms.Form):
     def clean(self):
         cleaned_data = super().clean()
         module_id = self.fixed_module_id or cleaned_data.get("module_id") or None
-        if module_id and module_registry.get(module_id) is None:
+        if module_id and MODULE_REGISTRY.get(module_id) is None:
             self.add_error("module_id", "Invalid module selection.")
         cleaned_data["module_id"] = module_id
         cleaned_data["generate_default"] = bool(cleaned_data.get("generate_default")) and bool(module_id)
@@ -80,7 +81,7 @@ class CreateWorkspaceView(BaseBloomerpView, FormView):
         ctx["fixed_module_id"] = fixed_module_id or ""
         ctx["show_module_field"] = not fixed_module_id
         ctx["module_choices_json"] = json.dumps(
-            [{"id": module.id, "label": _module_choice_label(module)} for module in module_registry.get_all().values()]
+            [{"id": module.id, "label": _module_choice_label(module)} for module in MODULE_REGISTRY.get_all().values()]
         )
         return ctx
 
@@ -89,9 +90,9 @@ class CreateWorkspaceView(BaseBloomerpView, FormView):
         kwargs["fixed_module_id"] = self.get_fixed_module_id()
         return kwargs
 
-    def form_valid(self, form):
+    def form_valid(self, form: CreateWorkspaceForm) -> HttpResponse:
+        """Create the workspace and open it in the main content area."""
         module_id = form.cleaned_data.get("module_id") or None
-        generate_default = form.cleaned_data.get("generate_default", False)
 
         workspace = Workspace.objects.create(
             user=self.request.user,
@@ -101,9 +102,10 @@ class CreateWorkspaceView(BaseBloomerpView, FormView):
             layout={"rows": [{"title": None, "columns": 4, "items": []}]},
         )
 
+        workspace_url = workspace.get_absolute_url()
         if self.request.htmx:
-            return HttpResponseClientRedirect(workspace.get_absolute_url())
-        return redirect(workspace.get_absolute_url())
+            return HttpResponseLocation(workspace_url, target=f"#{self.htmx_main_target}")
+        return redirect(workspace_url)
 
     def get_htmx_include_addendum(self):
         if self.request.htmx and self.request.htmx.target != "main-content":

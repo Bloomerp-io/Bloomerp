@@ -24,7 +24,12 @@ from bloomerp.views.mixins.layout_mixin import ChangeContext, LayoutBinding
 
 
 class ApplicationFieldLayoutFormMixin(LayoutFormMixin, ABC):
-    """Render model fields without owning target-object persistence."""
+    """Render permission-aware ApplicationFields in a form with custom persistence.
+
+    Implement `get_layout_binding()` to identify the layout owner and target
+    model. Supply `get_view_permission_str()` and `get_change_permission_str()`
+    for field access. The concrete view handles successful submissions.
+    """
 
     ts_container_component = "object-crud-view-container"
     ts_item_component = "detail-view-value"
@@ -118,7 +123,7 @@ class ApplicationFieldLayoutFormMixin(LayoutFormMixin, ABC):
             "data-target-content-type-id": self.layout_content_type.pk,
         }
         owner = self.get_layout_object()
-        if isinstance(owner, (Form, UserObjectLayoutPreference)):
+        if isinstance(owner, (Form, UserObjectLayoutPreference)) and owner.pk is not None:
             attrs["data-behavior-url"] = reverse("components_form_behavior_execute")
             attrs["data-behavior-owner-key"] = (
                 "form_id" if isinstance(owner, Form) else "preference_id"

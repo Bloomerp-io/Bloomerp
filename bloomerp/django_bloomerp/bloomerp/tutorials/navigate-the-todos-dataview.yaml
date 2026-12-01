@@ -1,0 +1,128 @@
+schema_version: 1
+tutorial:
+  source_key: navigate-the-todos-dataview
+  name: Navigate a dataview
+  description: >-
+    <p>Learn to search, filter, and open records in a dataview. You’ll
+    practice with Todos and use the same controls on other tables in BloomERP.</p>
+  available_to_all: true
+  required_access:
+    bloomerp.todo:
+      global_permissions: [view]
+      field_permissions:
+        title: [view]
+        status: [view]
+  topics: [getting-started]
+  revisions:
+    - number: 1
+      published_at: "2026-11-26T00:00:00+01:00"
+      trigger_route: todos_model
+      auto_start: false
+      steps:
+        - sequence: 1
+          key: orient-todos
+          name: Get to know a dataview
+          destination_route: todos_model
+          size: medium
+          text: >-
+            <p>A dataview is the list page for a table of records in BloomERP.
+            The same toolbar lets you search records, filter by field values,
+            and switch saved views across the app. The fields and available
+            layouts depend on the table you open.</p>
+            <p>We’ll practice in <strong>Todos</strong> under <strong>Todos &amp;
+            Initiatives</strong>. The default <strong>Board</strong> groups
+            to-dos into columns by status. A table layout shows the same
+            records as rows.</p>
+
+        - sequence: 2
+          key: find-todo
+          name: Search for a to-do
+          show_as_tooltip: true
+          include_backdrop: false
+          advance_mode: input
+          advance_delay_ms: 650
+          hide_next_button: true
+          text: >-
+            <p>Type a word from a to-do’s title in <strong>Search</strong>.
+            The list updates to show matching records in this table. If
+            you have no to-dos yet, try <strong>report</strong>.</p>
+          interaction:
+            highlights:
+              - {id: search, label: Search Todos, selector: '#main-content input[id^="data-view-search-input-"]', allow_interaction: true}
+            tooltip_highlight_id: search
+            advance_highlight_id: search
+            before: []
+            after: []
+
+        - sequence: 3
+          key: open-filter
+          name: Open the filter editor
+          show_as_tooltip: true
+          include_backdrop: false
+          advance_mode: click
+          advance_delay_ms: 200
+          hide_next_button: true
+          text: >-
+            <p>Clear your search, then select <strong>Filter</strong>.
+            Filters narrow a dataview by the values in its fields.</p>
+          interaction:
+            highlights:
+              - {id: filter, label: Filter, selector: '#main-content [data-data-view-button="filter"] button[aria-haspopup]', allow_interaction: true}
+            tooltip_highlight_id: filter
+            advance_highlight_id: filter
+            before: []
+            after: []
+
+        - sequence: 4
+          key: filter-by-status
+          name: Filter by status
+          show_as_tooltip: true
+          include_backdrop: false
+          advance_mode: click
+          advance_delay_ms: 200
+          hide_next_button: true
+          text: >-
+            <p>Choose <strong>Status</strong> as the field, choose
+            <strong>Equals</strong> as the comparison, and choose
+            <strong>In Progress</strong> as the value. Then select
+            <strong>Apply</strong> to show matching to-dos.</p>
+          interaction:
+            highlights:
+              - {id: apply, label: Apply filters, selector: '#main-content [data-filter-host-editor] [data-filter-controls] button.btn-primary', allow_interaction: true}
+            tooltip_highlight_id: apply
+            advance_highlight_id: apply
+            before: []
+            after: []
+
+        - sequence: 5
+          key: choose-layout
+          name: Change how records are displayed
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>The applied filter appears below the toolbar. You can edit or
+            remove it there before exploring the layout.</p>
+            <p>If your selected view has a <strong>Display</strong> menu,
+            choose <strong>Table</strong> to see the records as rows or
+            <strong>Kanban</strong> to see them as cards. In the table,
+            select a sortable column header to change the order.</p>
+            <p>Use <strong>Visible fields</strong> to choose what appears
+            in the view. Under <strong>View mode</strong>, choose
+            <strong>Split view</strong> to read details alongside the list.</p>
+          interaction:
+            highlights:
+              - {id: display, label: Display or saved views, selector: '#main-content [data-data-view-button="display-options"] button[aria-haspopup], #main-content [data-data-view-button="select-preference"] button[aria-haspopup]', allow_interaction: true}
+            tooltip_highlight_id: display
+            before: []
+            after: []
+
+        - sequence: 6
+          key: open-record
+          name: Open a to-do
+          include_backdrop: false
+          text: >-
+            <p>Double-click a card on the board or a cell in the table
+            to open a to-do. Its details open in the same page, in a side
+            pane, or in a drawer, depending on the selected view mode.</p>
+            <p>If the view is empty, clear your search and filters. You can
+            use <strong>Add</strong> to create a to-do if you have permission.</p>

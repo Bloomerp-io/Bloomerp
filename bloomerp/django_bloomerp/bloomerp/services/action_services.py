@@ -2,59 +2,188 @@
 
 import json
 import logging
-from collections.abc import Callable, Sequence
-from typing import Any
-from urllib.parse import urlsplit, urlunsplit
+from collections.abc import Callable, Iterator, Sequence
+from typing import Any, Literal
+from urllib.parse import urlencode, urlsplit, urlunsplit
 
 from django.core.exceptions import PermissionDenied
+from django.db.models import Model
 from django.forms.utils import flatatt
-from django.http import QueryDict
+from django.http import HttpRequest, HttpResponse, QueryDict
 from django.middleware.csrf import get_token
 from django.template.loader import render_to_string
 from django.utils.html import conditional_escape
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.safestring import mark_safe
 from django.utils.translation import gettext
+from django_htmx.http import trigger_client_event
 
-from bloomerp.models.definition import (
-    DataviewAction,
-    DataviewActionContext,
-    DataviewActionDefinition,
-    DataviewActionGrouping,
-    DataviewHTMLAction,
-    ObjectAction,
-    ObjectActionContext,
-    ObjectActionDefinition,
-    ObjectActionGrouping,
-    ObjectHTMLAction,
+from bloomerp.actions.definition import (
+    ActionGroup, DataviewActionContext, DataviewActionDefinition, DataviewActionGroup,
+    ObjectActionContext, ObjectActionDefinition, ObjectActionGroup,
 )
-from bloomerp.permissions.access_tokens import permission_token_url
+from bloomerp.actions.registry import (
+    DATAVIEW_ACTION_GROUPS, DATAVIEW_ACTION_REGISTRY, DEFAULT_DATAVIEW_ACTION_LAYOUT,
+    OBJECT_ACTION_REGISTRY, get_default_object_action_layout,
+)
+from bloomerp.models.definition import get_model_config
+from bloomerp.utils.registry import BaseRegistry
+from bloomerp.utils.requests import render_message
 
 logger = logging.getLogger(__name__)
 
 ActionContext = ObjectActionContext | DataviewActionContext
 ActionDefinition = ObjectActionDefinition | DataviewActionDefinition
-ActionButton = ObjectAction | DataviewAction
-ActionGroup = ObjectActionGrouping | DataviewActionGrouping
+ObjectActionEntry = ObjectActionDefinition | ObjectActionGroup
+DataviewActionEntry = DataviewActionDefinition | DataviewActionGroup
+ActionEntry = ActionDefinition | ActionGroup
 HTMX_REQUEST_ATTRIBUTES = ("hx-get", "hx-post", "hx-put", "hx-patch", "hx-delete")
 ACTION_DATAVIEW_PREFERENCE_PARAM = "_action_preference"
-DATAVIEW_OPERATION_CONTEXT_PARAM = "_dataview_operation_context"
+ACTION_DATAVIEW_SOURCE_PARAM = "_action_dataview"
+ACTION_DATAVIEW_RENDER_PARAM = "_action_render_id"
 
 
-def with_dataview_context(url: str, context: DataviewActionContext) -> str:
-    """Carry the originating view and filters to a configured execution endpoint."""
+def _restrict_layout(
+    layout: Sequence[str | ActionGroup], allowed_ids: set[str] | None,
+    *,
+    model: type[Model],
+    registry: BaseRegistry[ObjectActionDefinition] | BaseRegistry[DataviewActionDefinition],
+) -> list[str | ActionGroup]:
+    """Limit registered actions by model scope and the optional layout allowlist."""
+    entries = []
+    for entry in layout:
+        if isinstance(entry, str):
+            if allowed_ids is None or entry in allowed_ids:
+                action = registry.get(entry)
+                if action is not None and action.applies_to_model(model):
+                    entries.append(entry)
+        else:
+            group_allowed = allowed_ids is None or entry.id in allowed_ids
+            children = _restrict_layout(
+                entry.actions,
+                None if group_allowed else allowed_ids,
+                model=model,
+                registry=registry,
+            )
+            if children:
+                entries.append(entry.model_copy(update={"actions": children}))
+    return entries
+
+
+def get_object_actions(
+    model: type[Model],
+    *,
+    surface: Literal["detail", "dataview_item"],
+    allowed_ids: Sequence[str] | None = None,
+    group_all: bool = False,
+) -> list[ObjectActionEntry]:
+    """Resolve record actions configured for the requested view."""
+    config = get_model_config(model)
+    settings = (
+        config.detail_view_settings if surface == "detail" else config.model_view_settings
+    ) if config else None
+    layout = settings.get_action_layout() if settings else get_default_object_action_layout()
+
+    layout = _restrict_layout(
+        layout, set(allowed_ids) if allowed_ids is not None else None, model=model, registry=OBJECT_ACTION_REGISTRY,
+    )
+    if group_all and layout:
+        if settings is None or settings.actions is None:
+            layout = [
+                key for entry in layout
+                for key in (entry.actions if isinstance(entry, ObjectActionGroup) else [entry])
+            ]
+        layout = [ObjectActionGroup(id="more-actions", actions=layout)]
+    return _resolve_object_actions(layout)
+
+
+def _resolve_object_actions(layout: Sequence[str | ObjectActionGroup]) -> list[ObjectActionEntry]:
+    """Replace record action IDs with their registered definitions."""
+    return [
+        action for entry in layout
+        if (action := OBJECT_ACTION_REGISTRY.get(entry) if isinstance(entry, str) else entry) is not None
+    ]
+
+
+def get_dataview_actions(
+    model: type[Model], allowed_ids: Sequence[str] | None = None,
+) -> list[DataviewActionEntry]:
+    """Resolve the toolbar by model scope and the signed layout's allowlist."""
+    config = get_model_config(model)
+    settings = config.model_view_settings if config else None
+    ids = settings.dataview_actions if settings and settings.dataview_actions is not None else DEFAULT_DATAVIEW_ACTION_LAYOUT
+    layout = _restrict_layout(
+        [DATAVIEW_ACTION_GROUPS.get(key, key) for key in ids],
+        set(allowed_ids) if allowed_ids is not None else None,
+        model=model,
+        registry=DATAVIEW_ACTION_REGISTRY,
+    )
+    return [
+        action for entry in layout
+        if (action := DATAVIEW_ACTION_REGISTRY.get(entry) if isinstance(entry, str) else entry) is not None
+    ]
+
+
+def _group_actions(group: ObjectActionGroup | DataviewActionGroup) -> list[ActionEntry]:
+    """Resolve the children of a toolbar or record-action group."""
+    if isinstance(group, ObjectActionGroup):
+        return _resolve_object_actions(group.actions)
+    return [
+        action for key in group.actions
+        if (action := DATAVIEW_ACTION_REGISTRY.get(key)) is not None
+    ]
+
+
+def iter_actions(actions: Sequence[ActionEntry]) -> Iterator[ActionDefinition]:
+    """Yield registered action definitions in their display order."""
+    for action in actions:
+        if isinstance(action, ActionGroup):
+            yield from iter_actions(_group_actions(action))
+        else:
+            yield action
+
+
+def with_dataview_context(
+    url: str, context: DataviewActionContext, *, record_action: bool = False,
+) -> str:
+    """Carry the originating preference and filters to a dataview endpoint."""
     parts = urlsplit(url)
     query = QueryDict(context.querystring, mutable=True)
-    query[ACTION_DATAVIEW_PREFERENCE_PARAM] = context.preference.pk
-    if context.operation_context_token:
-        query[DATAVIEW_OPERATION_CONTEXT_PARAM] = context.operation_context_token
+    if context.preference is not None and context.preference.pk is not None:
+        query[ACTION_DATAVIEW_PREFERENCE_PARAM] = context.preference.pk
+    if context.render_id:
+        query[ACTION_DATAVIEW_RENDER_PARAM] = context.render_id
+    if record_action:
+        query[ACTION_DATAVIEW_SOURCE_PARAM] = context.content_type.pk
     return urlunsplit(parts._replace(query=query.urlencode()))
 
 
+def render_action_success(
+    request: HttpRequest,
+    action: ActionDefinition,
+    *,
+    content_type_id: int,
+    object_id: str | None = None,
+) -> HttpResponse:
+    """Show the success notice and apply the configured refresh in the originating DataView."""
+    response = render_message(
+        request, gettext(action.success_message or "Action executed successfully"), "success",
+    )
+    detail: dict[str, int | str | bool] = {"contentTypeId": content_type_id, "originOnly": True}
+    if action.refresh_on_success == "item" and object_id is not None:
+        detail["objectId"] = object_id
+        trigger_client_event(response, "bloomerp:dataview-record-refresh", detail, after="swap")
+    elif action.refresh_on_success == "dataview":
+        trigger_client_event(response, "bloomerp:dataview-refresh", detail, after="swap")
+    return response
+
+
 def action_is_visible(action: ActionDefinition, context: ActionContext) -> bool:
-    """Evaluate a configured visibility predicate and deny on failure."""
+    """Check model scope and evaluate visibility for the current request."""
     try:
-        return action.should_render_func(context)
+        if not action.applies_to_model(context.model):
+            return False
+        return action.is_visible(context)
     except PermissionDenied:
         return False
     except Exception:
@@ -63,30 +192,24 @@ def action_is_visible(action: ActionDefinition, context: ActionContext) -> bool:
 
 
 def find_executable_action(
-    actions: Sequence[ActionDefinition],
-    action_id: str,
-) -> tuple[ActionButton, tuple[ActionGroup, ...]] | None:
-    """Find a server action and any enclosing groups whose visibility applies."""
-    for action in actions:
-        if isinstance(action, (ObjectActionGrouping, DataviewActionGrouping)):
-            result = find_executable_action(action.actions, action_id)
-            if result is not None:
-                button, groups = result
-                return button, (action, *groups)
-        elif isinstance(action, (ObjectAction, DataviewAction)):
-            if action.id == action_id and action.execution_func is not None:
-                return action, ()
-    return None
+    actions: Sequence[ActionEntry], action_id: str,
+) -> ActionDefinition | None:
+    """Find a registered executable action within the configured layout."""
+    return next(
+        (action for action in iter_actions(actions) if action.id == action_id and action.execute is not None),
+        None,
+    )
 
 
 def _button_attrs(
-    action: ActionButton,
+    action: ActionDefinition,
     context: ActionContext,
     execution_url: Callable[[str], str],
     *,
     menu_item: bool,
-) -> dict[str, Any]:
-    """Supply standard HTML and HTMX defaults, with per-action attributes taking precedence."""
+    selection_only: bool = False,
+) -> dict[str, Any] | None:
+    """Build the action's attributes with sizing for its surface and menu placement."""
     if menu_item:
         attrs = {
             "class": (
@@ -97,32 +220,66 @@ def _button_attrs(
             "@click": "$dispatch('dropdown-close')",
         }
     elif isinstance(context, DataviewActionContext):
-        attrs = {"class": "btn btn-sm btn-secondary w-full justify-center sm:w-auto"}
+        attrs = {
+            "class": "btn btn-xs btn-ghost" if selection_only
+            else "btn btn-sm btn-secondary w-full justify-center sm:w-auto",
+        }
+    elif context.surface == "dataview_item":
+        attrs = {"class": f"btn btn-{context.button_size} btn-ghost"}
     else:
-        attrs = {"class": "btn btn-xs btn-secondary"}
+        attrs = {"class": f"btn btn-{context.button_size} btn-secondary"}
 
     attrs.update({"type": "button", **action.get_button_attrs(context)})
+    if isinstance(context, ObjectActionContext):
+        attrs["data-object-action-id"] = action.id
+        attrs["data-no-row-click"] = ""
     if not action.label:
         attrs.setdefault("aria-label", action.id.replace("_", " ").replace("-", " "))
 
-    request_attr = next((key for key in HTMX_REQUEST_ATTRIBUTES if key in attrs), None)
+    request_attr = "href" if "href" in attrs else next(
+        (key for key in HTMX_REQUEST_ATTRIBUTES if key in attrs), None,
+    )
+    registered_handler = request_attr is None
     if request_attr is None:
-        endpoint = action.endpoint
-        url = endpoint(context) if callable(endpoint) else endpoint
-        if action.execution_func is not None:
-            url = execution_url(action.id)
-        if not url:
+        if action.execute is None:
             return attrs
-        request_attr = f"hx-{action.method.lower()}"
+        url = execution_url(action.id)
+        request_attr = f"hx-{action.get_allowed_methods()[0].lower()}"
         attrs[request_attr] = url
 
     url = attrs[request_attr]
     if not isinstance(url, str) or not url:
+        return None if request_attr == "href" else attrs
+    explicit_params = {}
+    if action.get_query_params is not None:
+        params = action.get_query_params(context)
+        explicit_params = dict(params.lists() if isinstance(params, QueryDict) else params)
+        if registered_handler:
+            for key in (ACTION_DATAVIEW_PREFERENCE_PARAM, ACTION_DATAVIEW_RENDER_PARAM, ACTION_DATAVIEW_SOURCE_PARAM):
+                explicit_params.pop(key, None)
+        if explicit_params:
+            parts = urlsplit(url)
+            query = QueryDict(parts.query, mutable=True)
+            for key in explicit_params:
+                query.pop(key, None)
+            query.update(QueryDict(urlencode(explicit_params, doseq=True)))
+            url = attrs[request_attr] = parts._replace(query=query.urlencode()).geturl()
+    if request_attr == "href":
+        attrs.pop("type", None)
         return attrs
+    if isinstance(action, DataviewActionDefinition):
+        if registered_handler or action.get_query_params is None:
+            attrs["data-dataview-action"] = "true"
+            if explicit_params:
+                attrs["data-dataview-action-query-params"] = json.dumps(list(explicit_params))
+        elif action.requires_selection:
+            attrs["data-dataview-action"] = "selection"
     request = context.request
-    attrs[request_attr] = permission_token_url(request, url)
     default_target = (
-        "#data-view-data-section" if isinstance(context, DataviewActionContext)
+        "#data-view-data-section"
+        if isinstance(context, DataviewActionContext) and (
+            not action.refresh_on_success or action.execute is None
+        )
         else "#object-actions-target"
     )
     attrs.setdefault("hx-target", default_target)
@@ -135,22 +292,24 @@ def _button_attrs(
 
 
 def render_action(
-    action: ActionDefinition,
+    action: ActionEntry,
     context: ActionContext,
     template_context: dict[str, Any],
     execution_url: Callable[[str], str],
     *,
     menu_item: bool = False,
+    selection_only: bool | None = None,
 ) -> str:
-    """Render a visible button, template, or non-empty Cotton dropdown."""
-    if not action_is_visible(action, context):
-        return ""
+    """Render a registered action or a non-empty dropdown in its placement."""
     values = {**template_context, "action": action, "action_context": context, "menu_item": menu_item}
-    if isinstance(action, (ObjectActionGrouping, DataviewActionGrouping)):
+    if isinstance(action, ActionGroup):
         items = [
             mark_safe(markup)
-            for child in action.actions
-            if (markup := render_action(child, context, template_context, execution_url, menu_item=True)).strip()
+            for child in _group_actions(action)
+            if (markup := render_action(
+                child, context, template_context, execution_url,
+                menu_item=True, selection_only=selection_only,
+            )).strip()
         ]
         if not items:
             return ""
@@ -158,18 +317,30 @@ def render_action(
         values.update({
             "items": items,
             "submenu": menu_item,
+            "dataview_group": isinstance(action, DataviewActionGroup),
+            "selection_only": selection_only,
+            "group_button_size": context.button_size if isinstance(context, ObjectActionContext) else (
+                "xs" if selection_only else "sm"
+            ),
             "group_label": label,
             "group_name": label or gettext("More actions"),
             "group_icon": action.icon or ("fa-solid fa-ellipsis" if not action.label else ""),
         })
-        template = "components/objects/actions/group.html"
-    elif isinstance(action, (ObjectHTMLAction, DataviewHTMLAction)):
-        if action.context_func is not None:
-            values.update(action.context_func(context))
-        template = action.template_name
-    else:
-        values["button_attributes"] = flatatt(
-            _button_attrs(action, context, execution_url, menu_item=menu_item)
-        )
-        template = "components/objects/actions/button.html"
-    return render_to_string(template, values, request=context.request)
+        return render_to_string("components/objects/actions/group.html", values, request=context.request)
+
+    if isinstance(action, DataviewActionDefinition):
+        if selection_only is not None and action.requires_selection != selection_only:
+            return ""
+    if not action_is_visible(action, context):
+        return ""
+    if action.render is not None:
+        return action.render(context, values)
+    attrs = _button_attrs(
+        action, context, execution_url,
+        menu_item=menu_item, selection_only=selection_only is True,
+    )
+    if attrs is None:
+        return ""
+    values["action_tag"] = "a" if "href" in attrs else "button"
+    values["button_attributes"] = flatatt(attrs)
+    return render_to_string("components/objects/actions/button.html", values, request=context.request)

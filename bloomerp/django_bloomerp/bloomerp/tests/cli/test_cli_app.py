@@ -179,9 +179,9 @@ def test_app_manifest_discovers_routes_owned_by_the_app(tmp_path: Path):
         ),
         patch("django.setup"),
         patch("django.apps.apps.get_app_configs", return_value=[app_config]),
-        patch("bloomerp.modules.definition.module_registry.refresh"),
+        patch("bloomerp.modules.definition.MODULE_REGISTRY.refresh"),
         patch(
-            "bloomerp.modules.definition.module_registry.get_all",
+            "bloomerp.modules.definition.MODULE_REGISTRY.get_all",
             return_value={},
         ),
         patch(

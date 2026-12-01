@@ -3,7 +3,15 @@
 import json
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.template.loader import render_to_string
 from django.utils.translation import gettext_lazy as _
+from bloomerp.actions import (
+    DATAVIEW_ACTION_REGISTRY,
+    OBJECT_ACTION_REGISTRY,
+    DataviewActionDefinition,
+    ObjectActionDefinition,
+)
+from bloomerp.actions.registry import DEFAULT_DATAVIEW_ACTION_LAYOUT
 from bloomerp.communication.utils.crypto import (
     decrypt_email_secret,
     encrypt_email_secret,
@@ -13,10 +21,7 @@ from .base import VoIPModel
 from django.utils.translation import gettext_noop
 from bloomerp.dataviews.table.config import TableDataView
 from bloomerp.models.definition import (
-    get_default_object_actions,
     BloomerpModelConfig,
-    DataviewHTMLAction,
-    get_default_dataview_actions,
     ApiSettings,
     ActivityLogSettings,
     DetailViewSettings,
@@ -24,7 +29,6 @@ from bloomerp.models.definition import (
     FieldLayout,
     LayoutRow,
     LayoutItem,
-    ObjectAction,
 )
 from bloomerp.communication.builtins.voip.actions import (
     can_change_connection,
@@ -37,7 +41,7 @@ def voip_provider_choices() -> list[tuple[str, str]]:
     """Resolve registered carrier choices after application loading."""
     from bloomerp.communication.builtins.voip.registry import VOIP_PROVIDER_REGISTRY
 
-    return [(p.key, p.display_name) for p in VOIP_PROVIDER_REGISTRY.values()]
+    return [(p.id, p.display_name) for p in VOIP_PROVIDER_REGISTRY.values()]
 
 
 class VoIPConnection(VoIPModel):
@@ -48,13 +52,9 @@ class VoIPConnection(VoIPModel):
         api_settings=ApiSettings(enable_auto_generation=False),
         activity_log_settings=ActivityLogSettings(enabled=False),
         model_view_settings=ModelViewSettings(
-            dataview_actions=lambda model: [
-                DataviewHTMLAction(
-                    id="add",
-                    template_name="models/voip_connection/add.html",
-                    should_render_func=can_create_connection,
-                ),
-                *get_default_dataview_actions(model, skip=["add"]),
+            dataview_actions=[
+                "create-voip-connection",
+                *(action_id for action_id in DEFAULT_DATAVIEW_ACTION_LAYOUT if action_id != "add"),
             ],
             default_dataviews=[
                 TableDataView(
@@ -105,16 +105,6 @@ class VoIPConnection(VoIPModel):
             ],
             skip_views=["files", "document_templates"],
         ),
-        object_actions=lambda model: [
-            *get_default_object_actions(model),
-            ObjectAction(
-                id="synchronize_numbers",
-                label=gettext_noop("Synchronize phone numbers"),
-                icon="fa-solid fa-rotate",
-                execution_func=lambda context: synchronize_numbers(context.request, context.object),
-                should_render_func=lambda context: can_change_connection(context.request, context.object),
-            ),
-        ],
     )
 
     immutable_fields = ("provider", "external_account_id")
@@ -187,3 +177,33 @@ class VoIPConnection(VoIPModel):
                 raise ValidationError(
                     {"settings": _("Secrets must be stored as encrypted credentials.")}
                 )
+
+
+DATAVIEW_ACTION_REGISTRY.register(
+    "create-voip-connection",
+    DataviewActionDefinition(
+        id="create-voip-connection",
+        models=VoIPConnection,
+        description="Open the phone connection setup form.",
+        is_visible=lambda context: context.model is VoIPConnection and can_create_connection(context),
+        render=lambda context, page_context: render_to_string(
+            "models/voip_connection/add.html", dict(page_context), request=context.request,
+        ),
+    ),
+)
+OBJECT_ACTION_REGISTRY.register(
+    "synchronize_numbers",
+    ObjectActionDefinition(
+        models=VoIPConnection,
+        id="synchronize_numbers",
+        label=gettext_noop("Synchronize phone numbers"),
+        icon="fa-solid fa-rotate",
+        description="Synchronize phone numbers from this connection's carrier.",
+        method="POST",
+        is_visible=lambda context: (
+            isinstance(context.object, VoIPConnection)
+            and can_change_connection(context.request, context.object)
+        ),
+        execute=lambda context: synchronize_numbers(context.request, context.object),
+    ),
+)

@@ -177,6 +177,20 @@ class ApiAccessResolver:
         ).compile(permission)
         return queryset.filter(compilation.row_filter).distinct()
 
+    def get_accessible_field_names_for_object(
+        self, obj: Model, action: str | None = None,
+    ) -> set[str] | None:
+        """Resolve field grants whose row predicates match the object being updated."""
+        if getattr(self.permission_manager.user, "is_superuser", False):
+            return None
+        model = obj._meta.model
+        compilation = DjangoQPermissionCompiler(
+            self.get_applicable_access_rules(model, action),
+            user=self.request.user,
+            model=model,
+        ).compile(self.get_permission_action_name(action))
+        return {field.field for field in compilation.fields_for_object(obj)}
+
     def get_accessible_field_names(
         self, model: type[Model], action: str | None = None
     ) -> set[str] | None:

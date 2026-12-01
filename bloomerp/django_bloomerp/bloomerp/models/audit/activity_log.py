@@ -6,7 +6,7 @@ from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.fields import GenericForeignKey
 from pydantic import BaseModel
-from bloomerp.models.definition import ActivityLogSettings, BloomerpModelConfig, StringSearchSettings
+from bloomerp.models.definition import ActivityLogSettings, BloomerpModelConfig, SearchSettings
 from bloomerp.models.users.user import User
     
     
@@ -33,7 +33,7 @@ class ActivityLog(models.Model):
     Model to log activities performed by users.
     """
     bloomerp_config = BloomerpModelConfig(
-        string_search_settings=StringSearchSettings(
+        string_search_settings=SearchSettings(
             allow_global_search=False,
         ),
         activity_log_settings=ActivityLogSettings(enabled=False)

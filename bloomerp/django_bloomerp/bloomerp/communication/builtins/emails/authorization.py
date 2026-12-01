@@ -133,7 +133,7 @@ def begin_authorization(
     if urlsplit(location).scheme != "https":
         raise ValidationError(_("The provider returned an invalid authorization URL."))
     payload = {
-        "provider": provider.key,
+        "provider": provider.id,
         "settings": account_settings,
         "verifier": verifier,
         "wizard_key": wizard_key,
@@ -210,7 +210,7 @@ def complete_authorization(request: HttpRequest) -> HttpResponse:
             "Authorization was cancelled or denied. Connect again to grant mailbox access."
         )
     else:
-        candidate = EmailAccount(provider=provider.key)
+        candidate = EmailAccount(provider=provider.id)
         if account:
             candidate.pk = account.pk
             candidate.extra_settings = dict(account.extra_settings)
@@ -245,7 +245,7 @@ def complete_authorization(request: HttpRequest) -> HttpResponse:
             payload["settings"]["email_address"] = candidate.email_address
             wizard.update(
                 {
-                    "provider": provider.key,
+                    "provider": provider.id,
                     "settings": payload["settings"],
                     "mailboxes": mapping,
                     "authorization_complete": True,

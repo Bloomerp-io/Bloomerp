@@ -1,6 +1,6 @@
 from bloomerp.models.communication.inbox.inbox import Inbox
 from bloomerp.models.workspaces.sidebar import Sidebar
-from bloomerp.modules.definition import ModuleConfig, module_registry
+from bloomerp.modules.definition import ModuleConfig, MODULE_REGISTRY
 from bloomerp.router import RouteType, router
 from bloomerp.services.preference_services import PreferenceManager
 from bloomerp.utils.models import get_detail_view_url, get_list_view_url
@@ -14,7 +14,12 @@ from bloomerp.views.mixins.get_preference_mixin import GetPreferenceMixin
 
 
 class HtmxMixin(GetPreferenceMixin):
-    """Updates the template name based on the request.htmx attribute."""
+    """Choose the full page or fragment template for the current request.
+
+    The mixin adds route title and breadcrumb data. Set
+    `htmx_include_addendum` to control whether HTMX responses include
+    page-level updates such as the title and breadcrumbs.
+    """
     htmx_template = 'views/htmx_base.html'
     htmx_addendum_template = 'views/htmx_addendum.html'
     base_detail_template = 'views/generic/detail/base.html'
@@ -96,7 +101,7 @@ class HtmxMixin(GetPreferenceMixin):
         model = getattr(route, "model", None)
         route_name = route.localized_name or "Route"
         module_key = (module.full_id or module.id) if module else None
-        module_lineage = module_registry.get_lineage(module_key) if module_key else []
+        module_lineage = MODULE_REGISTRY.get_lineage(module_key) if module_key else []
         module_url = f"/{module.route_path}/" if module and module.route_path else None
 
         if route_type == RouteType.APP.value:

@@ -1,32 +1,26 @@
-from operator import contains
+from collections.abc import Sequence
+from functools import cached_property
 from typing import Optional, Type
 
 from django.apps import apps
 from django.contrib.auth.models import Group, Permission
 from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.db.models import (
     BooleanField,
-    Case,
     Exists,
-    IntegerField,
-    Max,
-    Model,
     OuterRef,
     Q,
     Value,
-    When,
 )
 from django.db.models.query import QuerySet
+from pydantic import ValidationError as SchemaValidationError
 
 from bloomerp.filters.definition import Filters
-from bloomerp.models.access_control import row_policy
-from bloomerp.models.access_control.field_policy import FieldPolicy
-from bloomerp.models.access_control.policy import Policy
-from bloomerp.models.access_control.row_policy import RowPolicy
-from bloomerp.models.access_control.row_policy_rule import RowPolicyRule
-from bloomerp.models.application_field import ApplicationField
 from bloomerp.models import BloomerpModel
+from bloomerp.models.access_control.policy import Policy
+from bloomerp.models.application_field import ApplicationField
 from bloomerp.models.users.user import AbstractBloomerpUser
 from bloomerp.modules.definition import ModuleConfig
 from bloomerp.permissions.compilers.django_q_permission_compiler import (
@@ -44,12 +38,13 @@ from bloomerp.permissions.definition import (
     AccessRule,
     BloomerpPermission,
     PermissionMatch,
-    PermissionToken,
     PermissionScope,
+    PolicyContent,
     RowPolicyRuleContent,
+    validate_row_rule,
 )
+from bloomerp.tokens import PermissionToken, get_token
 from bloomerp.utils.models import resolve_model_and_content_type
-
 
 FIELD_ACCESS_ANNOTATION_PREFIX = "_bloomerp_can_view_field_"
 FIELD_ACCESS_CONTROLLED_ANNOTATION = "_bloomerp_field_access_controlled"
@@ -141,29 +136,40 @@ class UserPolicyManager:
         use_request_token: bool = True,
     ) -> None:
         """Combine stored grants with a capability, optionally ignoring inherited request grants."""
-        from bloomerp.permissions.access_tokens import request_permission_token
-
         self.user = user
         self.is_anonymous = not user or user.is_anonymous
-        encoded = token if token is not None else (
-            request_permission_token(user) if use_request_token else None
+        self.token = PermissionToken.verify(token, user=user) if token is not None else None
+        from bloomerp.middleware import current_request
+
+        request = current_request() if token is None and use_request_token else None
+        self.request_token = (
+            get_token(request) if request is not None and getattr(request, "user", None) == user else None
         )
-        self.token = PermissionToken.verify(
-            encoded, audience=str(user.pk) if user and user.is_authenticated else None,
-        ) if encoded is not None else None
         self._policies: QuerySet[Policy] | None = None
         self.policies = self.get_user_policies()
 
-    def _token_rule(self, model: type[models.Model]) -> AccessRule | None:
-        """Return this capability only for its signed model and while it remains valid."""
+    def _permission_token_rule(self, model: type[models.Model]) -> AccessRule | None:
+        """Return the standalone permission token's rule for its signed model."""
         from django.core.exceptions import PermissionDenied
         from django.utils import timezone
 
-        if self.token is None:
-            return None
-        if self.token.expiry <= timezone.now():
-            raise PermissionDenied("Permission token expired")
-        return self.token.rule if self.token.model_label == model._meta.label_lower else None
+        if self.token is not None and self.token.model._meta.label_lower == model._meta.label_lower:
+            if self.token.expiry <= timezone.now():
+                raise PermissionDenied("Permission token expired")
+            return self.token.rule
+        return None
+
+    def _request_policy(self, model: type[models.Model]) -> PolicyContent | None:
+        """Return the policy content delegated to this model in the request context."""
+        return self.request_token.policies.get(model) if self.request_token is not None else None
+
+    def _token_access_rules(self, model: type[models.Model]) -> list[AccessRule]:
+        """Return the access rules from the manager's matching token."""
+        rule = self._permission_token_rule(model)
+        if rule is not None:
+            return [rule]
+        policy = self._request_policy(model)
+        return policy.access_rules if policy is not None else []
 
     def get_user_policies(self) -> QuerySet[Policy]:
         """Retrieve all policies associated with the user.
@@ -182,15 +188,7 @@ class UserPolicyManager:
             Policy.objects.filter(
                 models.Q(users=self.user) | models.Q(groups__in=self.user.groups.all())
             )
-            .select_related(
-                "row_policy",
-                "field_policy",
-                "field_policy__content_type",
-            )
-            .prefetch_related(
-                "row_policy__rules__permissions",
-                "global_permissions",
-            )
+            .select_related("content_type")
             .distinct()
         )
         return self._policies
@@ -215,55 +213,57 @@ class UserPolicyManager:
         requested = PolicyManager._qualify_permission_codenames(model, permissions)
         access_rules: list[AccessRule] = []
 
-        for policy in self.get_user_policies():
-            if (
-                not policy.row_policy_id
-                or policy.row_policy.content_type_id != content_type.pk
-            ):
-                continue
-
-            field_permissions = self._expanded_field_permissions(policy)
-            for row_rule in policy.row_policy.rules.all():
-                granted = {
-                    permission.codename
-                    for permission in row_rule.permissions.all()
-                }
-                if not self._permission_matches(granted, requested, match):
-                    continue
-                try:
-                    row_content = RowPolicyRuleContent.model_validate(row_rule.rule)
-                except Exception:
-                    continue
-                access_rules.append(
-                    AccessRule(
-                        row_permissions=[
-                            row_content.model_copy(
-                                update={"permissions": sorted(granted)}
-                            )
-                        ],
-                        field_permissions=field_permissions,
-                    )
-                )
+        for rule in self._stored_access_rules(content_type):
+            row_permissions = [
+                row_rule for row_rule in rule.row_permissions
+                if self._permission_matches(set(row_rule.permissions), requested, match)
+            ]
+            if row_permissions:
+                access_rules.append(rule.model_copy(update={"row_permissions": row_permissions}))
 
         access_rules.extend(get_access_rules_from_model(model))
-        token_rule = self._token_rule(model)
-        if token_rule is not None:
-            access_rules.append(token_rule)
+        access_rules.extend(self._token_access_rules(model))
         return access_rules
 
-    def get_field_policies(self) -> QuerySet[FieldPolicy]:
-        """Return field policies assigned directly or through a user group."""
-        return FieldPolicy.objects.filter(
-            policies__in=self.get_user_policies()
-        ).distinct()
+    @cached_property
+    def _stored_policies(self) -> dict[ContentType, list[PolicyContent]]:
+        """Parse assigned policies once and group their grants by model."""
+        policies: dict[ContentType, list[PolicyContent]] = {}
+        for policy in self.get_user_policies():
+            try:
+                content = policy.get_content()
+            except SchemaValidationError:
+                continue
+            policies.setdefault(policy.content_type, []).append(content)
+        return policies
 
-    def get_row_policies(self) -> QuerySet[RowPolicy]:
-        """Return row policies assigned directly or through a user group."""
-        return (
-            RowPolicy.objects.filter(policies__in=self.get_user_policies())
-            .prefetch_related("rules__permissions")
-            .distinct()
-        )
+    @cached_property
+    def _existing_permission_codenames(self) -> dict[int, set[str]]:
+        """Load the live registry so removed codenames stop granting access."""
+        codenames: dict[int, set[str]] = {}
+        for content_type_id, codename in Permission.objects.filter(
+            content_type__in=list(self._stored_policies),
+        ).values_list("content_type_id", "codename"):
+            codenames.setdefault(content_type_id, set()).add(codename)
+        return codenames
+
+    def _stored_access_rules(self, content_type: ContentType) -> list[AccessRule]:
+        """Return the stored rules with grants limited to live permission codenames."""
+        available = self._existing_permission_codenames.get(content_type.pk, set())
+        return [
+            AccessRule(
+                row_permissions=[
+                    row.model_copy(update={"permissions": [p for p in row.permissions if p in available]})
+                    for row in rule.row_permissions
+                ],
+                field_permissions={
+                    field: [permission for permission in permissions if permission in available]
+                    for field, permissions in rule.field_permissions.items()
+                },
+            )
+            for policy in self._stored_policies.get(content_type, [])
+            for rule in policy.access_rules
+        ]
 
     @staticmethod
     def _permission_matches(
@@ -275,29 +275,6 @@ class UserPolicyManager:
         if not checks:
             return bool(granted)
         return all(checks) if match == PermissionMatch.ALL else any(checks)
-
-    @staticmethod
-    def _expanded_field_permissions(policy: Policy) -> dict[str, list[str]]:
-        if not policy.field_policy_id or not isinstance(policy.field_policy.rule, dict):
-            return {}
-
-        expanded: dict[str, list[str]] = {}
-        for field_id, permissions in policy.field_policy.rule.items():
-            if field_id == "__all__":
-                ids = ApplicationField.objects.filter(
-                    content_type=policy.field_policy.content_type
-                ).values_list("pk", flat=True)
-                for application_field_id in ids:
-                    key = str(application_field_id)
-                    expanded[key] = list(
-                        dict.fromkeys([*expanded.get(key, []), *(permissions or [])])
-                    )
-            else:
-                key = str(field_id)
-                expanded[key] = list(
-                    dict.fromkeys([*expanded.get(key, []), *(permissions or [])])
-                )
-        return expanded
 
     @staticmethod
     def _field_queryset(content_type: ContentType) -> QuerySet[ApplicationField]:
@@ -317,7 +294,7 @@ class UserPolicyManager:
         fields = self._field_queryset(content_type)
         if getattr(self.user, "is_superuser", False):
             return fields
-        if self.is_anonymous and self._token_rule(model) is None:
+        if self.is_anonymous and not self._token_access_rules(model):
             return fields.none()
 
         requested = (
@@ -333,30 +310,29 @@ class UserPolicyManager:
             return fields.none()
 
         allowed_ids: set[str] = set()
-        field_policies = FieldPolicy.objects.filter(
-            policies__in=self.get_user_policies(),
-            content_type=content_type,
-        ).distinct()
-        for field_policy in field_policies:
-            if not isinstance(field_policy.rule, dict):
-                continue
-            for field_id, permission_values in field_policy.rule.items():
-                granted = set(permission_values or [])
-                if not self._permission_matches(granted, requested, match):
+        allowed_names: set[str] = set()
+        for rule in self._stored_access_rules(content_type):
+            for field, permissions in rule.field_permissions.items():
+                if not self._permission_matches(set(permissions), requested, match):
                     continue
-                if field_id == "__all__":
+                if field == "__all__":
                     return fields
-                allowed_ids.add(str(field_id))
+                if field.isdecimal():
+                    allowed_ids.add(field)
+                else:
+                    allowed_names.add(field)
 
-        token_rule = self._token_rule(model)
-        if token_rule is not None:
-            for field, values in token_rule.field_permissions.items():
+        for rule in self._token_access_rules(model):
+            for field, values in rule.field_permissions.items():
                 granted = set(PolicyManager._qualify_permission_codenames(model, values))
                 if self._permission_matches(granted, requested, match):
                     if field == "__all__":
                         return fields
-                    allowed_ids.add(str(ApplicationField.resolve_for_content_type(content_type, field).pk))
-        return fields.filter(pk__in=allowed_ids)
+                    if field.isdecimal():
+                        allowed_ids.add(field)
+                    else:
+                        allowed_names.add(field.strip())
+        return fields.filter(Q(pk__in=allowed_ids) | Q(field__in=allowed_names))
 
     def has_field_permission(
         self,
@@ -401,24 +377,23 @@ class UserPolicyManager:
             return ContentType.objects.none()
 
         candidate_models: dict[int, Type[models.Model]] = {}
-        for policy in self.get_user_policies():
-            if not policy.row_policy_id:
-                continue
-            model = policy.row_policy.content_type.model_class()
+        for content_type, policies in self._stored_policies.items():
+            model = content_type.model_class()
             if model is None:
                 continue
-            granted = {
-                permission.codename
-                for rule in policy.row_policy.rules.all()
-                for permission in rule.permissions.all()
-            }
-            requested = PolicyManager._qualify_permission_codenames(
-                model,
-                permissions,
-            )
-            if not self._permission_matches(granted, requested, match):
-                continue
-            candidate_models[policy.row_policy.content_type_id] = model
+            available = self._existing_permission_codenames.get(content_type.pk, set())
+            requested = PolicyManager._qualify_permission_codenames(model, permissions)
+            for policy in policies:
+                granted = {
+                    permission
+                    for rule in policy.access_rules
+                    for row in rule.row_permissions
+                    for permission in row.permissions
+                    if permission in available
+                }
+                if self._permission_matches(granted, requested, match):
+                    candidate_models[content_type.pk] = model
+                    break
 
         content_type_ids = {
             content_type_id
@@ -438,7 +413,7 @@ class UserPolicyManager:
         model, content_type = resolve_model_and_content_type(model_or_content_type)
         if getattr(self.user, "is_superuser", False):
             return model.objects.all()
-        if self.is_anonymous and self._token_rule(model) is None:
+        if self.is_anonymous and not self._token_access_rules(model):
             return model.objects.none()
 
         requested = PolicyManager._qualify_permission_codenames(model, permissions)
@@ -499,28 +474,6 @@ class UserPolicyManager:
             match,
         )
 
-    def get_row_policy_rules(
-        self,
-        model_or_content_type: Type[models.Model] | ContentType,
-        permissions: list[str] | list[BloomerpPermission] | str | BloomerpPermission,
-        match: PermissionMatch = PermissionMatch.ANY,
-    ) -> list[RowPolicyRule]:
-        model, content_type = resolve_model_and_content_type(model_or_content_type)
-        if getattr(self.user, "is_superuser", False) or self.is_anonymous:
-            return []
-
-        requested = PolicyManager._qualify_permission_codenames(model, permissions)
-        applicable_rules: list[RowPolicyRule] = []
-        for row_policy in self.get_row_policies().filter(content_type=content_type):
-            for row_rule in row_policy.rules.all():
-                granted = {
-                    permission.codename
-                    for permission in row_rule.permissions.all()
-                }
-                if self._permission_matches(granted, requested, match):
-                    applicable_rules.append(row_rule)
-        return applicable_rules
-
     def has_row_level_access(
         self,
         model_or_content_type: Type[models.Model] | ContentType,
@@ -539,20 +492,22 @@ class UserPolicyManager:
         """
         if getattr(self.user, "is_superuser", False):
             return True
-        model, _ = resolve_model_and_content_type(model_or_content_type)
-        token_rule = self._token_rule(model)
-        if token_rule is not None:
-            requested = PolicyManager._qualify_permission_codenames(model, permissions)
-            if any(self._permission_matches(
+        model, content_type = resolve_model_and_content_type(model_or_content_type)
+        requested = PolicyManager._qualify_permission_codenames(model, permissions)
+        if any(
+            self._permission_matches(
                 set(PolicyManager._qualify_permission_codenames(model, row.permissions)), requested, match,
-            ) for row in token_rule.row_permissions):
-                return True
-        return bool(
-            self.get_row_policy_rules(
-                model_or_content_type,
-                permissions,
-                match,
             )
+            for rule in self._token_access_rules(model)
+            for row in rule.row_permissions
+        ):
+            return True
+        if self.is_anonymous:
+            return False
+        return any(
+            self._permission_matches(set(row.permissions), requested, match)
+            for rule in self._stored_access_rules(content_type)
+            for row in rule.row_permissions
         )
 
     def has_access_to_object(
@@ -604,6 +559,70 @@ class UserPolicyManager:
 
         return has_row_permission
 
+    def has_minimum_policy_access(self, obj: models.Model, required: PolicyContent) -> bool:
+        """Check whether effective access to a record satisfies validated policy requirements."""
+        if obj.pk is None:
+            return False
+        queryset = obj._meta.model._base_manager.filter(pk=obj.pk)
+        return self.filter_for_minimum_policy_access(queryset, required).exists()
+
+    def filter_for_minimum_policy_access(self, queryset: QuerySet, required: PolicyContent) -> QuerySet:
+        """Intersect a caller's queryset with the row and field requirements of a validated policy."""
+        matches = self.minimum_policy_filter(queryset.model, required)
+        return queryset.filter(matches) if matches else queryset
+
+    def minimum_policy_filter(self, model: type[models.Model], required: PolicyContent) -> models.Q:
+        """Compile a validated policy's access requirements for reuse on querysets of this model."""
+        if required.global_permissions and not self.has_global_permission(
+            model, required.global_permissions, PermissionMatch.ALL,
+        ):
+            return models.Q(pk__in=[])
+        rules = [rule for rule in required.access_rules if rule.row_permissions or rule.field_permissions]
+        if not rules:
+            return models.Q()
+        matches = models.Q(pk__in=[])
+        for rule in rules:
+            matches |= self._minimum_policy_rule_filter(model, rule)
+        return matches
+
+    def _minimum_policy_rule_filter(self, model: type[models.Model], rule: AccessRule) -> models.Q:
+        """Compile alternative row matches and their required field access into SQL predicates."""
+        matches = models.Q()
+        if rule.row_permissions:
+            matches = models.Q(pk__in=[])
+            for row in rule.row_permissions:
+                required_rows = self.get_queryset_for_access_rules(
+                    model, [AccessRule(row_permissions=[row])], row.permissions, PermissionMatch.ALL,
+                )
+                row_matches = models.Q(models.Exists(required_rows.filter(pk=models.OuterRef("pk"))))
+                for permission in row.permissions:
+                    rows = self.get_accessible_queryset(model, permission)
+                    row_matches &= models.Q(models.Exists(rows.filter(pk=models.OuterRef("pk"))))
+                matches |= row_matches
+
+        if not rule.field_permissions:
+            return matches
+        _, content_type = resolve_model_and_content_type(model)
+        application_fields = list(self._field_queryset(content_type))
+        fields_by_key = {key: field for field in application_fields for key in (str(field.pk), field.field)}
+        fields_by_permission: dict[str | BloomerpPermission, list[ApplicationField]] = {}
+        for field, permissions in rule.field_permissions.items():
+            if field == "__all__":
+                fields = application_fields
+            elif field in fields_by_key:
+                fields = [fields_by_key[field]]
+            else:
+                return models.Q(pk__in=[])
+            for permission in permissions:
+                fields_by_permission.setdefault(permission, []).extend(fields)
+
+        for permission, fields in fields_by_permission.items():
+            field_rows = self.annotate_field_permissions(
+                model._base_manager.filter(pk=models.OuterRef("pk")), fields, permission,
+            ).filter(**{field_access_annotation_name(field): True for field in fields})
+            matches &= models.Q(models.Exists(field_rows))
+        return matches
+
     def has_global_permission(
         self,
         model_or_content_type: Type[models.Model] | ContentType,
@@ -614,20 +633,23 @@ class UserPolicyManager:
         model, content_type = resolve_model_and_content_type(model_or_content_type)
         if getattr(self.user, "is_superuser", False):
             return True
-        if self.is_anonymous and self._token_rule(model) is None:
+        standalone_rule = self._permission_token_rule(model)
+        if self.is_anonymous and standalone_rule is None:
             return False
 
         requested = PolicyManager._qualify_permission_codenames(model, permissions)
+        available = self._existing_permission_codenames.get(content_type.pk, set())
         policy_grants = {
-            permission.codename
-            for policy in self.get_user_policies()
-            for permission in policy.global_permissions.all()
-            if permission.content_type_id == content_type.pk
-            and permission.codename in requested
+            permission
+            for policy in self._stored_policies.get(content_type, [])
+            for permission in policy.global_permissions
+            if permission in available
         }
-        token_rule = self._token_rule(model)
-        if token_rule is not None:
-            for row in token_rule.row_permissions:
+        request_policy = self._request_policy(model)
+        if request_policy is not None:
+            policy_grants.update(PolicyManager._qualify_permission_codenames(model, request_policy.global_permissions))
+        if standalone_rule is not None:
+            for row in standalone_rule.row_permissions:
                 policy_grants.update(PolicyManager._qualify_permission_codenames(model, row.permissions))
         checks = [
             (not self.is_anonymous and self.user.has_perm(f"{content_type.app_label}.{codename}"))
@@ -645,7 +667,7 @@ class UserPolicyManager:
         """Return fields accessible on a persisted object, including lazy model wrappers."""
         model, content_type = resolve_model_and_content_type(obj._meta.model)
         fields = self._field_queryset(content_type)
-        if obj.pk is None or (self.is_anonymous and self._token_rule(model) is None):
+        if obj.pk is None or (self.is_anonymous and not self._token_access_rules(model)):
             return fields.none()
         if getattr(self.user, "is_superuser", False):
             return fields
@@ -667,45 +689,7 @@ class UserPolicyManager:
             user=self.user,
             model=model,
         ).compile(requested, match)
-        if not compilation.field_filters:
-            return fields.none()
-
-        annotations = {}
-        fields_by_annotation: dict[str, list[ApplicationField]] = {}
-        for index, (row_filter, allowed_fields) in enumerate(
-            compilation.field_filters.items()
-        ):
-            alias = f"_bloomerp_access_rule_{index}"
-            annotations[alias] = (
-                Value(True, output_field=BooleanField())
-                if not row_filter.children
-                else Max(
-                    Case(
-                        When(row_filter, then=Value(1)),
-                        default=Value(0),
-                        output_field=IntegerField(),
-                    )
-                )
-            )
-            fields_by_annotation[alias] = allowed_fields
-
-        match_values = (
-            model.objects.filter(pk=obj.pk)
-            .filter(compilation.row_filter)
-            .annotate(**annotations)
-            .values(*annotations)
-            .first()
-        )
-        if match_values is None:
-            return fields.none()
-
-        allowed_ids = {
-            field.pk
-            for alias, allowed_fields in fields_by_annotation.items()
-            if match_values[alias]
-            for field in allowed_fields
-        }
-        return fields.filter(pk__in=allowed_ids)
+        return fields.filter(pk__in={field.pk for field in compilation.fields_for_object(obj)})
 
     def annotate_field_permissions(
         self,
@@ -780,7 +764,7 @@ class UserPolicyManager:
         permissions: list[str] | list[BloomerpPermission] | str | BloomerpPermission, 
         match: PermissionMatch = PermissionMatch.ANY
         ) -> dict[Type[models.Model], QuerySet[ApplicationField]]:
-        """Returns a dictionary mapping models to their accessible fields for the user.
+        """Map models with assigned policies to the user's accessible fields.
 
         Returns:
             dict[Type[models.Model], QuerySet[ApplicationField]]: A dictionary where keys are models and values are querysets of accessible fields.
@@ -794,10 +778,7 @@ class UserPolicyManager:
         
         
         tables_and_fields: dict[Type[models.Model], QuerySet[ApplicationField]] = {}
-        row_policies = self.get_row_policies().select_related("content_type")
-
-        for row_policy in row_policies:
-            content_type = row_policy.content_type
+        for content_type in self._stored_policies:
             model: Type[models.Model] | None = content_type.model_class()
             if model is None:
                 continue
@@ -808,7 +789,7 @@ class UserPolicyManager:
         return tables_and_fields
     
     def get_accessible_models(self, permissions: list[str] | list[BloomerpPermission] | str | BloomerpPermission, match: PermissionMatch = PermissionMatch.ANY) -> list[Type[models.Model]]:
-        """Returns a list of models for which the user has access based on the provided permissions.
+        """List assigned policy models that grant the requested global permissions.
 
         Args:
             permissions (list[str] | list[BloomerpPermission] | str | BloomerpPermission): The permissions to check.
@@ -818,9 +799,7 @@ class UserPolicyManager:
             return list(apps.get_models())
         
         accessible_models: list[Type[models.Model]] = []
-        row_policies = self.get_row_policies().select_related("content_type")
-        for row_policy in row_policies:
-            content_type = row_policy.content_type
+        for content_type in self._stored_policies:
             model: Type[models.Model] | None = content_type.model_class()
             if model is None:
                 continue
@@ -833,12 +812,15 @@ class UserPolicyManager:
     def validate_filters(self, model_or_content_type: type[models.Model] | ContentType, filters: Filters) -> None:
         """Authorize filter dependencies without modifying filters or querysets.
 
-        Until execution can constrain related rows, traversals require explicit
-        unconditional related-row grants. Field access must cover every row
-        that can influence the predicate; a union of field IDs is insufficient.
+        A direct foreign-key equality can use view access to the selected row.
+        Traversals require unconditional related-row grants. Field access must
+        cover every row that can influence the predicate.
         """
-        from django.core.exceptions import PermissionDenied
+        from django.core.exceptions import PermissionDenied, ValidationError
+
+        from bloomerp.filters.compiler import resolve_condition
         from bloomerp.filters.resolver import FilterFieldResolver
+        from bloomerp.lookups.builtins.equals import EQUALS
         from bloomerp.permissions.compilers.base import BasePermissionCompiler
 
         model, _ = resolve_model_and_content_type(model_or_content_type)
@@ -889,16 +871,18 @@ class UserPolicyManager:
                 raise PermissionDenied("Filtering requires field access across all rows that can influence the result")
             checked_fields.add(key)
 
+        token_view_rows = [
+            row
+            for rule in self._token_access_rules(model)
+            for row in rule.row_permissions
+            if BasePermissionCompiler.matches_requested_permissions(row.permissions, ["view"], PermissionMatch.ANY)
+            and not (row.connector == "OR" and not row.conditions)
+        ]
         for group in filters:
             for condition in group.conditions:
-                token_rule = self._token_rule(model)
-                # The issuer already authorized this exact frozen predicate. Editing
-                # its path, lookup, or value still requires ordinary filter permissions.
-                if token_rule is not None and any(
-                    row.connector == "AND"
-                    and BasePermissionCompiler.matches_requested_permissions(row.permissions, ["view"], PermissionMatch.ANY)
-                    and condition in row.conditions
-                    for row in token_rule.row_permissions
+                # The frozen predicate must already hold across every token view grant.
+                if token_view_rows and all(
+                    row.connector == "AND" and condition in row.conditions for row in token_view_rows
                 ):
                     continue
                 traversed_relation = False
@@ -909,13 +893,31 @@ class UserPolicyManager:
                     if application_field is None:
                         raise PermissionDenied("Filter field dependencies cannot be authorized")
                     require_field(application_field, related=traversed_relation)
-                    related_model = getattr(application_field._get_model_field(), "related_model", None)
+                    model_field = application_field._get_model_field()
+                    related_model = getattr(model_field, "related_model", None)
+                    if related_model is not None and related_model not in checked_relations:
+                        if any(unconditional(row_rule) for _, row_rule in grants(related_model)):
+                            checked_relations.add(related_model)
+                        elif (
+                            not traversed_relation
+                            and dependency.field == condition.field_path
+                            and condition.lookup_id == EQUALS.id
+                            and isinstance(model_field, models.ForeignKey)
+                            and model_field.target_field.primary_key
+                        ):
+                            try:
+                                _, _, lookup, related_pk = resolve_condition(condition, resolver=resolver)
+                            except (TypeError, ValueError, ValidationError) as error:
+                                raise PermissionDenied("Filtering requires access to the selected related record") from error
+                            if lookup.get_q_factory() is not EQUALS.q_factory:
+                                raise PermissionDenied("Related-row filtering requires an unconditional view grant")
+                            related_rows = self.get_queryset(related_model, BloomerpPermission.VIEW)
+                            if not related_rows.filter(pk=related_pk).exists():
+                                raise PermissionDenied("Filtering requires access to the selected related record")
+                        else:
+                            raise PermissionDenied("Related-row filtering requires an unconditional view grant until scoped execution is supported")
                     if related_model is not None:
                         traversed_relation = True
-                    if related_model is not None and related_model not in checked_relations:
-                        if not any(unconditional(row_rule) for _, row_rule in grants(related_model)):
-                            raise PermissionDenied("Related-row filtering requires an unconditional view grant until scoped execution is supported")
-                        checked_relations.add(related_model)
 
     def can_execute_filters(self, model_or_content_type, filters: Filters) -> bool:
         """Compatibility boolean wrapper; malformed filters still raise errors."""
@@ -932,15 +934,15 @@ class UserPolicyManager:
         permissions: list[str] | list[BloomerpPermission] | str | BloomerpPermission = BloomerpPermission.VIEW,
         match: PermissionMatch = PermissionMatch.ANY,
     ) -> CompiledSqlAccess:
-        """Compile user SQL against model, row, and field permissions."""
+        """Compile user SQL against the grants in assigned model policies."""
         if getattr(self.user, "is_superuser", False):
             return CompiledSqlAccess(query=sql)
         if self.is_anonymous:
             raise PermissionError("Anonymous users cannot execute SQL queries")
 
         rules: dict[Type[models.Model], list[AccessRule]] = {}
-        for row_policy in self.get_row_policies().select_related("content_type"):
-            model = row_policy.content_type.model_class()
+        for content_type in self._stored_policies:
+            model = content_type.model_class()
             if model is None or model in rules:
                 continue
             if not self.has_global_permission(model, permissions, match):
@@ -964,7 +966,7 @@ class UserPolicyManager:
             return False
         if getattr(self.user, "is_superuser", False):
             return True
-        if self.is_anonymous and self._token_rule(type(candidate)) is None:
+        if self.is_anonymous and not self._token_access_rules(type(candidate)):
             return False
 
         requested = PolicyManager._qualify_permission_codenames(type(candidate), permissions)
@@ -989,20 +991,20 @@ class UserPolicyManager:
         match: PermissionMatch = PermissionMatch.ANY,
     ) -> list[ModuleConfig]:
         """Return enabled, visible modules with access to a direct or descendant model."""
-        from bloomerp.modules.definition import module_registry
+        from bloomerp.modules.definition import MODULE_REGISTRY
 
         if self.is_anonymous:
             return []
         accessible = set(self.get_accessible_models(permissions, match))
         return [
             module
-            for module in module_registry.get_enabled().values()
+            for module in MODULE_REGISTRY.get_enabled().values()
             if module.visible
             and (
                 getattr(self.user, "is_superuser", False)
                 or any(
                     model in accessible
-                    for model in module_registry.get_models_for_module(
+                    for model in MODULE_REGISTRY.get_models_for_module(
                         module.full_id or module.id, include_descendants=True
                     )
                 )
@@ -1018,23 +1020,20 @@ class PolicyManager:
         *,
         required_scope: PermissionScope | None = None,
     ) -> list[str]:
-        values = permissions if isinstance(permissions, (list, tuple, set)) else [permissions]
-        for permission in values:
-            if (
-                required_scope is not None
-                and isinstance(permission, BloomerpPermission)
-                and required_scope not in permission.value.scopes
-            ):
-                raise ValueError(
-                    f"Permission '{permission.value.codename}' does not support "
-                    f"the '{required_scope.value}' scope"
-                )
-
-        model_suffix = f"_{model._meta.model_name}"
+        """Normalize each codename and enforce any scope declared for its action."""
+        model_name = model._meta.model_name
+        model_suffix = f"_{model_name}"
         qualified: list[str] = []
         for codename in resolve_permission_codenames(permissions):
             if not codename.endswith(model_suffix):
                 codename = create_permission_str(model, codename)
+            if required_scope is not None and required_scope not in BloomerpPermission.scopes_for_model_codename(
+                codename, model_name,
+            ):
+                raise ValueError(
+                    f"Permission '{codename.removesuffix(model_suffix)}' does not support "
+                    f"the '{required_scope.value}' scope"
+                )
             if codename not in qualified:
                 qualified.append(codename)
         return qualified
@@ -1059,196 +1058,112 @@ class PolicyManager:
             )
         return [permissions_by_codename[codename] for codename in codenames]
 
-    @staticmethod
-    def _normalize_row_rule(
-        content_type: ContentType,
-        rule: RowPolicyRuleContent,
-    ) -> dict:
-        if not isinstance(rule, RowPolicyRuleContent):
-            rule = RowPolicyRuleContent.model_validate(rule)
-
-        if rule._legacy_content_type_ids - {content_type.pk}:
-            raise ValueError("Field belongs to a different content type")
-        from django.core.exceptions import ValidationError as DjangoValidationError
-        from bloomerp.filters.resolver import FilterFieldResolver, resolve_lookup
-        resolver = FilterFieldResolver.for_model(content_type.model_class())
-        for condition in rule.conditions:
-            try:
-                field, target = resolver.resolve(condition.field_path)
-            except DjangoValidationError as exc:
-                raise ValueError(f"Unknown field '{condition.field_path}'") from exc
-            lookup = resolve_lookup(field, target, condition.lookup_id)
-            if lookup.nested:
-                raise ValueError("A row condition requires a terminal lookup")
-        return rule.model_dump(exclude={"permissions"}, exclude_none=True)
-
     @classmethod
-    @transaction.atomic
-    def _create_policy(
+    def build_content(
         cls,
-        model_or_content_type: Type[models.Model] | models.Model | ContentType,
-        field_permissions: dict[
-            str | ApplicationField,
-            list[str] | list[BloomerpPermission] | str | BloomerpPermission,
-        ],
-        row_permissions: list[RowPolicyRuleContent],
-        global_permissions: Optional[list[str] | list[BloomerpPermission] | str | BloomerpPermission] = None,
-    ) -> Policy:
-        """Provides a simple interface to create a particular policy
+        content_type: ContentType,
+        access_rules: Sequence[AccessRule],
+        global_permissions: list[str] | list[BloomerpPermission] | str | BloomerpPermission | None,
+    ) -> PolicyContent:
+        """Validate and normalize policy grants for storage under one content type."""
+        model = content_type.model_class()
+        if model is None:
+            raise ValueError("Policy content type has no installed model")
 
-        Args:
-            model_or_content_type (Type[models.Model] | ContentType): The model or content type for which to create a policy
-            field_permissions (dict[str, list[str]  |  list[BloomerpPermission]]): The field permissions
-            row_permissions (list[RowPolicyRuleContent]): The row permissions
-            global_permissions (Optional[list[str]  |  list[BloomerpPermission]  |  str  |  BloomerpPermission], optional): Optional global permissions. Defaults to None.
-                Note: if global_permissions are None, it will infer the global permissions from the field permissions and row permissions.
-
-        Returns:
-            Policy: The created policy instance
-        """
-        
-        model, content_type = resolve_model_and_content_type(model_or_content_type)
-        if not isinstance(field_permissions, dict):
-            raise TypeError("field_permissions must be a dictionary")
-        if not isinstance(row_permissions, (list, tuple)):
-            raise TypeError("row_permissions must be a list of row policy rules")
-
-        field_rule: dict[str, list[str]] = {}
-        inferred_codenames: list[str] = []
-        for field, permissions in field_permissions.items():
-            if field == "__all__":
-                field_id = "__all__"
-            else:
-                application_field = ApplicationField.resolve_for_content_type(
-                    content_type,
-                    field,
+        inferred: set[str] = set()
+        normalized_rules: list[AccessRule] = []
+        for rule in access_rules:
+            fields: dict[str, list[str]] = {}
+            for field, permissions in rule.field_permissions.items():
+                if field == "__all__":
+                    key = field
+                elif field.isdecimal():
+                    if not ApplicationField.objects.filter(content_type=content_type, pk=field).exists():
+                        raise ValueError(f"Unknown field '{field}' for '{content_type}'")
+                    key = field
+                else:
+                    key = str(ApplicationField.resolve_for_content_type(content_type, field).pk)
+                codenames = cls._qualify_permission_codenames(
+                    model, permissions, required_scope=PermissionScope.FIELD,
                 )
-                field_id = str(application_field.pk)
-            field_codenames = cls._qualify_permission_codenames(
-                model,
-                permissions,
-                required_scope=PermissionScope.FIELD,
-            )
-            if not field_codenames:
-                raise ValueError(f"At least one permission is required for field '{field}'")
-            field_rule[field_id] = field_codenames
-            for codename in field_codenames:
-                if codename not in inferred_codenames:
-                    inferred_codenames.append(codename)
+                if not codenames:
+                    raise ValueError(f"At least one permission is required for field '{field}'")
+                fields[key] = codenames
+                inferred.update(codenames)
 
-        normalized_row_rules: list[tuple[RowPolicyRuleContent, list[str]]] = []
-        for row_rule in row_permissions:
-            if not isinstance(row_rule, RowPolicyRuleContent):
-                row_rule = RowPolicyRuleContent.model_validate(row_rule)
-            row_codenames = cls._qualify_permission_codenames(
-                model,
-                row_rule.permissions,
-                required_scope=PermissionScope.ROW,
-            )
-            if not row_codenames:
-                raise ValueError("Each row policy rule requires at least one permission")
-            normalized_row_rules.append((row_rule, row_codenames))
-            for codename in row_codenames:
-                if codename not in inferred_codenames:
-                    inferred_codenames.append(codename)
-
-        if global_permissions is None:
-            global_codenames = inferred_codenames
-        else:
-            global_codenames = cls._qualify_permission_codenames(
-                model,
-                global_permissions,
-                required_scope=PermissionScope.GLOBAL,
-            )
-            missing_global_grants = [
-                codename for codename in inferred_codenames if codename not in global_codenames
-            ]
-            if missing_global_grants:
-                raise ValueError(
-                    "Row and field permissions must also be global permissions: "
-                    + ", ".join(missing_global_grants)
+            rows: list[RowPolicyRuleContent] = []
+            for row in rule.row_permissions:
+                codenames = cls._qualify_permission_codenames(
+                    model, row.permissions, required_scope=PermissionScope.ROW,
                 )
+                if not codenames:
+                    raise ValueError("Each row policy rule requires at least one permission")
+                try:
+                    validate_row_rule(content_type, row)
+                except ValidationError as exc:
+                    raise ValueError(" ".join(exc.messages)) from exc
+                rows.append(row.model_copy(update={"permissions": codenames}))
+                inferred.update(codenames)
 
-        permission_objects = cls._get_permissions(content_type, global_codenames)
-        model_label = str(model._meta.verbose_name).title()
-        row_policy = RowPolicy.objects.create(
-            content_type=content_type,
-            name=f"{model_label} row policy",
+            normalized_rules.append(AccessRule(row_permissions=rows, field_permissions=fields))
+
+        global_codenames = cls._qualify_permission_codenames(
+            model,
+            sorted(inferred) if global_permissions is None else global_permissions,
+            required_scope=PermissionScope.GLOBAL,
         )
-        for row_rule, row_codenames in normalized_row_rules:
-            rule = RowPolicyRule.objects.create(
-                row_policy=row_policy,
-                rule=cls._normalize_row_rule(content_type, row_rule),
+        missing = sorted(inferred.difference(global_codenames))
+        if missing:
+            raise ValueError(
+                "Row and field permissions must also be global permissions: " + ", ".join(missing)
             )
-            rule.permissions.set(cls._get_permissions(content_type, row_codenames))
+        cls._get_permissions(content_type, global_codenames)
+        return PolicyContent(global_permissions=global_codenames, access_rules=normalized_rules)
 
-        field_policy = FieldPolicy.objects.create(
-            content_type=content_type,
-            name=f"{model_label} field policy",
-            rule=field_rule,
-        )
-        policy = Policy.objects.create(
-            name=f"{model_label} policy",
-            row_policy=row_policy,
-            field_policy=field_policy,
-        )
-        policy.global_permissions.set(permission_objects)
-        return policy
-    
     @classmethod
     @transaction.atomic
     def create_policy(
         cls,
         model_or_content_type: Type[models.Model] | models.Model | ContentType,
         access_rule: AccessRule | None = None,
-        global_permissions: Optional[list[str] | list[BloomerpPermission] | str | BloomerpPermission] = None,
+        global_permissions: list[str] | list[BloomerpPermission] | str | BloomerpPermission | None = None,
         *,
+        access_rules: Sequence[AccessRule] | None = None,
         rule: AccessRule | None = None,
-        field_permissions: Optional[
-            dict[
-                str | ApplicationField,
-                list[str] | list[BloomerpPermission] | str | BloomerpPermission,
-            ]
-        ] = None,
-        row_permissions: Optional[list[RowPolicyRuleContent]] = None,
+        field_permissions: dict[
+            str | ApplicationField,
+            list[str] | list[BloomerpPermission] | str | BloomerpPermission,
+        ] | None = None,
+        row_permissions: list[RowPolicyRuleContent] | None = None,
     ) -> Policy:
-        """Provides a simple interface to create a particular policy
-
-        Args:
-            model_or_content_type (Type[models.Model] | ContentType): The model or content type for which to create a policy
-            field_permissions (dict[str, list[str]  |  list[BloomerpPermission]]): The field permissions
-            row_permissions (list[RowPolicyRuleContent]): The row permissions
-            global_permissions (Optional[list[str]  |  list[BloomerpPermission]  |  str  |  BloomerpPermission], optional): Optional global permissions. Defaults to None.
-                Note: if global_permissions are None, it will infer the global permissions from the field permissions and row permissions.
-
-        Returns:
-            Policy: The created policy instance
-        """
-        selected_rule = rule or access_rule
-        if rule is not None and access_rule is not None:
-            raise TypeError("Pass either access_rule or rule, not both")
-        if selected_rule is not None:
+        """Create an assignable policy from one or more row and field grants."""
+        selected = [value is not None for value in (access_rule, access_rules, rule)]
+        if sum(selected) > 1:
+            raise TypeError("Pass only one of access_rule, access_rules and rule")
+        model, content_type = resolve_model_and_content_type(model_or_content_type)
+        if any(selected):
             if field_permissions is not None or row_permissions is not None:
-                raise TypeError(
-                    "AccessRule cannot be combined with field_permissions or "
-                    "row_permissions"
-                )
-            field_permissions = selected_rule.field_permissions
-            row_permissions = selected_rule.row_permissions
+                raise TypeError("Access rules cannot be combined with field_permissions or row_permissions")
+            if access_rules is None:
+                access_rules = [access_rule if access_rule is not None else rule]
+        else:
+            if not isinstance(field_permissions, dict) or not isinstance(row_permissions, (list, tuple)):
+                raise TypeError("Pass access rules or both field_permissions and row_permissions")
+            fields = {
+                str(ApplicationField.resolve_for_content_type(content_type, field).pk)
+                if isinstance(field, ApplicationField) else field:
+                cls._qualify_permission_codenames(model, permissions, required_scope=PermissionScope.FIELD)
+                for field, permissions in field_permissions.items()
+            }
+            access_rules = [AccessRule(row_permissions=row_permissions, field_permissions=fields)]
 
-        if field_permissions is None or row_permissions is None:
-            raise TypeError(
-                "Pass an AccessRule or both field_permissions and row_permissions"
-            )
-
-        return cls._create_policy(
-            model_or_content_type,
-            field_permissions=field_permissions,
-            row_permissions=row_permissions,
-            global_permissions=global_permissions,
+        content = cls.build_content(content_type, access_rules, global_permissions)
+        return Policy.objects.create(
+            name=f"{str(model._meta.verbose_name).title()} policy",
+            content_type=content_type,
+            content=content.model_dump(mode="json"),
         )
-    
-    
+
     @staticmethod
     def assign(
         policy: Policy,

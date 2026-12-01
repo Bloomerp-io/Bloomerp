@@ -77,9 +77,10 @@ class TestEmailAccountModel(BloomerpModelTestCase):
         return account.smtp_envelope_sender == "primary@example.com" and account.email_address == "alias@example.com"
 
     @staticmethod
-    def validate_incomplete_imap_account():
+    def validate_incomplete_imap_account() -> EmailAccount:
+        """Validate an IMAP account with missing connection settings."""
         account = EmailAccount(
-            provider=EmailProvider.IMAP.value.key,
+            provider=EmailProvider.IMAP.value.id,
             name="Incomplete inbox",
             email_address="incomplete@example.com",
         )

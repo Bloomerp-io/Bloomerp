@@ -9,17 +9,104 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.sessions.models import Session
-from django.db.models import Model
+from django.db.models import CharField, F, Model, Q, QuerySet, TextField, Value
+from django.db.models.functions import Concat
 from django.utils.encoding import force_str
 from pydantic import BaseModel, ConfigDict
 
 from bloomerp.models.application_field import ApplicationField
-from bloomerp.models.definition import BloomerpModelConfig
+from bloomerp.models.definition import BloomerpModelConfig, get_model_config
 from bloomerp.models.users.user import AbstractBloomerpUser
-from bloomerp.modules.definition import ModuleConfig, module_registry
+from bloomerp.modules.definition import ModuleConfig, MODULE_REGISTRY
 from bloomerp.permissions.definition import BloomerpPermission
 from bloomerp.permissions.manager import UserPolicyManager
-from bloomerp.services.object_services import string_search_on_queryset
+
+
+def string_search_on_queryset(queryset: QuerySet, query: str) -> QuerySet:
+    """
+    Search a queryset using the model's configured string search behavior.
+
+    By default this searches all local CharField and TextField fields. Models
+    can set ``bloomerp_config.string_search_settings.string_search_fields`` to control the fields that
+    are searched, including relation paths and concatenated fields such as
+    ``first_name+last_name``.
+
+    Usage:
+    ```python
+    queryset = MyModel.objects.all()
+    queryset = string_search_on_queryset(queryset, 'search query')
+    ```
+    """
+    model = queryset.model
+    model_config = get_model_config(model)
+    configured_string_fields = model_config.string_search_settings.string_search_fields if model_config else None
+    if configured_string_fields is None:
+        string_fields = [
+            field.name
+            for field in model._meta.fields
+            if isinstance(field, CharField) or isinstance(field, TextField)
+        ]
+    else:
+        string_fields = configured_string_fields
+
+    if not string_fields:
+        return queryset.none()
+
+    query = query or ""
+    query_filter = None
+    working_queryset = queryset
+
+    local_string_field_names = {
+        field.name
+        for field in model._meta.fields
+        if isinstance(field, CharField) or isinstance(field, TextField)
+    }
+    token_fields = []
+
+    for field in string_fields:
+        if "+" in field:
+            concatenated_query = query.replace(" ", "")
+            concat_fields = field.split("+")
+            annotation_name = f"_bloomerp_string_search_{len(token_fields)}"
+            concat_operation = Concat(
+                *[F(item) if item != " " else Value(" ") for item in concat_fields],
+                output_field=CharField(),
+            )
+            working_queryset = working_queryset.annotate(**{annotation_name: concat_operation})
+            condition = {f"{annotation_name}__icontains": concatenated_query}
+            for part in concat_fields:
+                if part != " ":
+                    token_fields.append(part)
+        else:
+            condition = {f"{field}__icontains": query}
+            if configured_string_fields is not None or field in local_string_field_names:
+                token_fields.append(field)
+
+        if query_filter is None:
+            query_filter = Q(**condition)
+        else:
+            query_filter |= Q(**condition)
+
+    if query_filter is None:
+        return queryset.none()
+
+    tokens = [token for token in query.split() if token]
+    token_fields = list(dict.fromkeys(token_fields))
+    if len(tokens) > 1 and token_fields:
+        tokens_query = None
+        for token in tokens:
+            token_query = Q()
+            for field in token_fields:
+                token_query |= Q(**{f"{field}__icontains": token})
+            if tokens_query is None:
+                tokens_query = token_query
+            else:
+                tokens_query &= token_query
+
+        if tokens_query is not None:
+            query_filter = query_filter | tokens_query
+
+    return working_queryset.filter(query_filter)
 
 
 def _normalize_key(value: str) -> str:
@@ -28,24 +115,24 @@ def _normalize_key(value: str) -> str:
     return normalized.strip().casefold().replace("-", "_")
 
 
-def _ensure_module_registry_models() -> None:
+def _ensure_MODULE_REGISTRY_models() -> None:
     """Ensure dynamic models are mapped into the registry before scoped search."""
     try:
-        module_registry._register_models_from_apps()
+        MODULE_REGISTRY._register_models_from_apps()
     except Exception:  # noqa: BLE001 - preserve the registry refresh fallback
-        module_registry.refresh()
+        MODULE_REGISTRY.refresh()
 
 
 def _resolve_module(module_key: str) -> ModuleConfig | None:
     """Resolve a module by identifier, code or localized name, including prefixes."""
-    _ensure_module_registry_models()
+    _ensure_MODULE_REGISTRY_models()
     normalized = _normalize_key(module_key)
-    module = module_registry.get(normalized)
+    module = MODULE_REGISTRY.get(normalized)
     if module:
         return module
     exact_matches = []
     partial_matches = []
-    for item in module_registry.get_all().values():
+    for item in MODULE_REGISTRY.get_all().values():
         code = _normalize_key(item.code)
         name = _normalize_key(item.name)
         localized_name = _normalize_key(item.localized_name)
@@ -68,7 +155,7 @@ def _resolve_models_by_name(
     model_key: str, permission_manager: UserPolicyManager
 ) -> list[type[Model]]:
     """Resolve localized and partial model names within the user's accessible models."""
-    _ensure_module_registry_models()
+    _ensure_MODULE_REGISTRY_models()
     normalized = _normalize_key(model_key)
     matched = []
     for model in permission_manager.get_accessible_models(BloomerpPermission.VIEW):
@@ -171,7 +258,7 @@ class SearchManager:
                     parsed.error = "Module not found."
                 else:
                     parsed.scope = {"module": module.localized_name}
-                    parsed.models = module_registry.get_models_for_module(
+                    parsed.models = MODULE_REGISTRY.get_models_for_module(
                         module.id,
                         include_descendants=True,
                     )
@@ -188,7 +275,7 @@ class SearchManager:
                         parsed.error = "Module not found."
                     else:
                         module_models = set(
-                            module_registry.get_models_for_module(
+                            MODULE_REGISTRY.get_models_for_module(
                                 module.id,
                                 include_descendants=True,
                             )

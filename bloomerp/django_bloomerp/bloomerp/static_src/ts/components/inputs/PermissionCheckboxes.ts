@@ -1,99 +1,77 @@
 import BaseComponent from "../BaseComponent";
 
+/** Keep individual permission checkboxes and their select-all control in sync. */
 export default class PermissionCheckboxes extends BaseComponent {
-    private checkboxes: HTMLInputElement[] = [];
-    private allCheckbox: HTMLInputElement | null = null;
+    private allCheckbox: HTMLInputElement | undefined;
     private individualCheckboxes: HTMLInputElement[] = [];
-    private allCheckboxChangeHandler: (() => void) | null = null;
-    private individualChangeHandlers: ((() => void) | null)[] = [];
-    private inputName: string = '';
     private onchangeCallback: (() => void) | null = null;
 
-
+    /** Track changes even when the group contains a single permission. */
     public initialize(): void {
-        // Get the input name from data attribute
-        this.inputName = this.element?.getAttribute('data-name') || '';
-
-        this.checkboxes = Array.from(this.element.querySelectorAll(`input[name="${this.inputName}"]`)) as HTMLInputElement[];
-        this.allCheckbox = this.checkboxes.find(cb => cb.value === '__all__') || null;
-        this.individualCheckboxes = this.checkboxes.filter(cb => cb.value !== '__all__');
-
-        if (!this.allCheckbox) return;
-
-        const updateAllCheckbox = () => {
-            const allChecked = this.individualCheckboxes.every(cb => cb.checked);
-            this.allCheckbox!.checked = allChecked;
-            this.onchangeCallback?.();
-        };
-
-        this.allCheckboxChangeHandler = () => {
-            this.individualCheckboxes.forEach(cb => cb.checked = this.allCheckbox!.checked);
-            this.onchangeCallback?.();
-        };
-
-        this.allCheckbox.addEventListener('change', this.allCheckboxChangeHandler);
-
-        this.individualChangeHandlers = this.individualCheckboxes.map(cb => {
-            const handler = updateAllCheckbox;
-            cb.addEventListener('change', handler);
-            return handler;
-        });
-
-        updateAllCheckbox();
+        if (!this.element) return;
+        const name = this.element.dataset.name;
+        const checkboxes = Array.from(this.element.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'))
+            .filter(checkbox => checkbox.name === name);
+        this.allCheckbox = checkboxes.find(checkbox => checkbox.value === "__all__");
+        this.individualCheckboxes = checkboxes.filter(checkbox => checkbox !== this.allCheckbox);
+        this.element.addEventListener("change", this.handleChange);
+        this.updateAllCheckbox();
     }
 
+    /** Release the group listener and its change callback. */
     public destroy(): void {
-        if (this.allCheckbox && this.allCheckboxChangeHandler) {
-            this.allCheckbox.removeEventListener('change', this.allCheckboxChangeHandler);
-        }
-
-        this.individualChangeHandlers.forEach((handler, index) => {
-            if (handler && this.individualCheckboxes[index]) {
-                this.individualCheckboxes[index].removeEventListener('change', handler);
-            }
-        });
-
-        this.checkboxes = [];
-        this.allCheckbox = null;
+        this.element?.removeEventListener("change", this.handleChange);
+        this.onchangeCallback = null;
+        this.allCheckbox = undefined;
         this.individualCheckboxes = [];
-        this.allCheckboxChangeHandler = null;
-        this.individualChangeHandlers = [];
+        super.destroy();
     }
 
-    /**
-     * Returns the selected values of the permission checkboxes
-     * (excluding __all__)
-     */
-    public getValues():Array<string> {
-        return this.individualCheckboxes.filter(cb => cb.checked).map(cb => cb.value);
+    /** Apply select-all to available permissions and report the final selection. */
+    private readonly handleChange = (event: Event): void => {
+        const checkbox = event.target;
+        if (checkbox === this.allCheckbox && this.allCheckbox) {
+            const checked = this.allCheckbox.checked;
+            for (const option of this.individualCheckboxes) {
+                if (!option.disabled) option.checked = checked;
+            }
+        } else if (!(checkbox instanceof HTMLInputElement) || !this.individualCheckboxes.includes(checkbox)) {
+            return;
+        }
+        this.updateAllCheckbox();
+        this.onchangeCallback?.();
+    };
+
+    /** Reflect empty, partial and complete selections in the select-all checkbox. */
+    private updateAllCheckbox(): void {
+        if (!this.allCheckbox) return;
+        const enabled = this.individualCheckboxes.filter(checkbox => !checkbox.disabled);
+        const checkedCount = enabled.filter(checkbox => checkbox.checked).length;
+        this.allCheckbox.checked = enabled.length > 0 && checkedCount === enabled.length;
+        this.allCheckbox.indeterminate = checkedCount > 0 && !this.allCheckbox.checked;
     }
 
-    /**
-     * Resets all permission checkboxes to unchecked state
-     */
+    /** Return the checked permission codenames without the select-all control. */
+    public getValues(): string[] {
+        return this.individualCheckboxes.filter(checkbox => checkbox.checked).map(checkbox => checkbox.value);
+    }
+
+    /** Clear all selected permissions. */
     public reset(): void {
-        this.checkboxes.forEach(cb => cb.checked = false);
+        this.setValues([]);
     }
 
-    /**
-     * Sets the selected values of the permission checkboxes.
-     */
+    /** Restore the selected permission codenames and refresh select-all. */
     public setValues(values: string[]): void {
         const selected = new Set(values);
-        this.individualCheckboxes.forEach((checkbox) => {
+        for (const checkbox of this.individualCheckboxes) {
             checkbox.checked = selected.has(checkbox.value);
-        });
-
-        if (this.allCheckbox) {
-            this.allCheckbox.checked = this.individualCheckboxes.length > 0
-                && this.individualCheckboxes.every((checkbox) => checkbox.checked);
         }
+        this.updateAllCheckbox();
     }
 
-    /**
-     * Sets the onchange callback function
-     */
-    public setOnChange(callback: () => void): void {
+    /** Set or clear the callback for user selection changes. */
+    public setOnChange(callback: (() => void) | null): void {
         this.onchangeCallback = callback;
     }
 }

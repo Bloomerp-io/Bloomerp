@@ -5,16 +5,19 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Type
 
 from django import forms
-from django.db.models import Expression, Q, Model
+from django.db.models import Expression, Model, Q
+from pydantic import ConfigDict, Field
 
-
-
+from bloomerp.utils.registry import RegistryDefinition
 
 if TYPE_CHECKING:
     from bloomerp.field_types.registry import FieldTypeDefinition
-    from bloomerp.filters.definition import FilterField
-    from bloomerp.models.application_field import ApplicationField
     from bloomerp.filters.definition import FilterFieldGroup
+    from bloomerp.models.application_field import ApplicationField
+else:
+    # The registry loads before Django's models and the filter definitions.
+    # Runtime validation checks that these callbacks are callable.
+    ApplicationField = FilterFieldGroup = Any
 
 LookupExpression = str
 LookupValue = Any
@@ -107,25 +110,111 @@ def default_q_factory(
     return CompiledLookup(predicate=Q(**{resolved_path: value}))
 
 
-@dataclass(frozen=True)
-class LookupDefinition:
-    """Field-independent defaults for a lookup operator."""
+class LookupDefinition(RegistryDefinition):
+    """Declare a reusable filter operator and the expressions it supports.
 
-    id: str
-    label: str
-    expressions: tuple[LookupExpression, ...]
-    description: str | None = None
-    nested: bool = False
+    Register the operator by ID. Include it in each field type that should
+    offer it. The default compiler builds a Django ORM filter from the
+    selected expression. Provide a Python evaluator if the operator also
+    needs to match unsaved form values.
 
-    q_factory: QFactory | None = None
-    sql_factory: SQLFactory | None = None
-    python_evaluator: PythonEvaluator | None = None
-    default_form_factory: LookupFormFactory | None = None
-    nested_fields_factory: Callable[[Type[Model], FieldPath], list[FilterFieldGroup]] | None = None
-    
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "expressions", tuple(self.expressions))
+    <!--START_BLOOMERP_EXAMPLE title="Register an exact reference lookup" kind="extension"-->
+    Use Django’s default equality compilation with a label specific to your
+    domain.
 
+    ```python
+    from bloomerp.lookups.definition import LookupDefinition
+    from bloomerp.lookups.registry import LOOKUP_REGISTRY
+
+    reference_match = LookupDefinition(
+        id="example_reference_match",
+        label="Reference matches",
+        description="Compare the field with the supplied reference.",
+        expressions=("exact",),
+    )
+    LOOKUP_REGISTRY.register(reference_match.id, reference_match)
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+
+    <!--START_BLOOMERP_EXAMPLE title="Let a lookup match draft form values" kind="extension"-->
+    Use an evaluator with the same case handling as the database expression.
+
+    ```python
+    from bloomerp.lookups.definition import LookupDefinition
+    from bloomerp.lookups.registry import LOOKUP_REGISTRY
+
+
+    def matches_prefix(value: object, expected: object) -> bool:
+        '''Match a text prefix without regard to case.'''
+        return (
+            isinstance(value, str)
+            and isinstance(expected, str)
+            and value.casefold().startswith(expected.casefold())
+        )
+
+
+    prefix = LookupDefinition(
+        id="example_reference_prefix",
+        label="Starts with reference",
+        expressions=("istartswith",),
+        python_evaluator=matches_prefix,
+    )
+    LOOKUP_REGISTRY.register(prefix.id, prefix)
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+    """
+
+    model_config = ConfigDict(frozen=True)
+    _positional_fields = (
+        "id",
+        "label",
+        "expressions",
+        "description",
+        "nested",
+        "q_factory",
+        "sql_factory",
+        "python_evaluator",
+        "default_form_factory",
+        "nested_fields_factory",
+    )
+
+    id: str = Field(description="Stable operator ID stored in filter conditions.")
+    label: str = Field(description="Label shown for this operator in the filter editor.")
+    expressions: tuple[LookupExpression, ...] = Field(
+        description="Django lookup expressions accepted by this operator.",
+    )
+    description: str | None = Field(
+        default=None,
+        description="Summary of which values the operator matches.",
+    )
+    nested: bool = Field(
+        default=False,
+        description="Whether the operator delegates to a filter on a related model.",
+    )
+
+    q_factory: QFactory | None = Field(
+        default=None,
+        description="Callback that compiles a filter condition to a Django Q object.",
+    )
+    sql_factory: SQLFactory | None = Field(
+        default=None,
+        description="Optional callback that compiles the condition for SQL filters.",
+    )
+    python_evaluator: PythonEvaluator | None = Field(
+        default=None,
+        description="Optional callback that evaluates the condition against a Python value.",
+    )
+    default_form_factory: LookupFormFactory | None = Field(
+        default=None,
+        description="Callback that builds the default operator input.",
+    )
+    nested_fields_factory: Callable[[Type[Model], FieldPath], list[FilterFieldGroup]] | None = Field(
+        default=None,
+        description="Callback that returns filterable fields for nested conditions.",
+    )
+
+    def model_post_init(self, _context: Any) -> None:
+        """Validate lookup invariants and supply the default ORM compiler."""
         if not self.id:
             raise ValueError("A lookup requires a non-empty ID.")
         if not self.expressions and not self.nested:

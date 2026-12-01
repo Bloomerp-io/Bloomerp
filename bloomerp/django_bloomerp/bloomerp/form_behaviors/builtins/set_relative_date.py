@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from functools import partial
 from typing import Any
 
 from django import forms
@@ -21,6 +22,7 @@ from bloomerp.form_behaviors.definition import (
 )
 from bloomerp.form_behaviors.shared.temporal import (
     shift_temporal,
+    TemporalKind,
     temporal_fields,
     temporal_kind,
 )
@@ -43,11 +45,16 @@ def set_relative_date_config_form_factory(
     target: ApplicationField | None,
     listener: ApplicationField | None,
     request: HttpRequest | None = None,
+    *,
+    describe: TemporalKind | None = None,
 ) -> type[forms.Form]:
     """Build an integer offset editor whose unit follows the selected target."""
-    if target is None:
+    if describe is not None:
+        kind = describe
+    elif target is None:
         raise forms.ValidationError(_("Select a target field first."))
-    kind = temporal_kind(target)
+    else:
+        kind = temporal_kind(target)
     if kind is None:
         raise forms.ValidationError(
             _("Select an editable scalar date or datetime target field.")
@@ -112,6 +119,30 @@ SET_RELATIVE_DATE = BehaviorActionDefinition(
     requires_target_field=True,
     execute=set_relative_date,
     config_form_factory=set_relative_date_config_form_factory,
+    config_forms_for_docs={
+        "Date target": partial(set_relative_date_config_form_factory, None, None, describe="date"),
+        "Datetime target": partial(set_relative_date_config_form_factory, None, None, describe="datetime"),
+    },
     get_target_fields=set_relative_date_targets,
     group=_("Field values"),
+    documentation="""
+    <!--START_BLOOMERP_EXAMPLE title="Suggest a due date two weeks from today" kind="usage"-->
+    Use an `initial` rule and target a date field. The offset is in days for a
+    date field and in minutes for a datetime field. The write policy fills an
+    empty due date.
+
+    ```python
+    from bloomerp.form_behaviors.definition import BehaviorAction
+
+    action = BehaviorAction(
+        action="set_relative_date",
+        target_field="due_date",
+        config={
+            "offset": 14,
+            "write_policy": "if_empty",
+        },
+    )
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+    """,
 )

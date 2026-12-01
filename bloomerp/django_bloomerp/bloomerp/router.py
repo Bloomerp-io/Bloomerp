@@ -1,10 +1,10 @@
 from dataclasses import dataclass
 from enum import Enum
 from django.views import View
+from django.urls import NoReverseMatch, reverse
 from django.apps import AppConfig, apps
 from django.utils.encoding import force_str
 from django.utils.translation import gettext, pgettext
-from typing import Union
 import logging
 from operator import attrgetter
 from typing import Optional
@@ -15,11 +15,15 @@ import re
 from functools import wraps
 from typing import Any, Callable, List, Literal
 
+from pydantic import ConfigDict, Field
+
 from bloomerp.sdk.definition import SdkEndpoint, SdkEndpoints, normalize_sdk_endpoints
 from bloomerp.mcp.definition import McpContract, McpResource, McpResourceTemplate, McpTool
 from bloomerp.models.definition import get_model_config
 from bloomerp.i18n.models import model_verbose_name_in_source_language
-from bloomerp.modules.definition import BloomerpModule, ModuleConfig, module_registry
+from bloomerp.modules.definition import BloomerpModule, ModuleConfig, MODULE_REGISTRY
+from bloomerp.utils.callables import ModelSelector, model_matches_selector, resolve_model_selector
+from bloomerp.utils.registry import RegistryDefinition
 logger = logging.getLogger(__name__)
 
 MCP_TOOL_NAME_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{1,128}$")
@@ -151,17 +155,198 @@ def _generate_name(
 # ------------------------
 # Data classes
 # ------------------------
+class RouteDefinition(RegistryDefinition):
+    """Describe one of the framework's built-in route types."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: str = Field(min_length=1, description="Stable route type ID accepted by the router.")
+    description: str = Field(description="When developers should use this route type.")
+    transport: Literal["http", "websocket", "mcp"] = Field(
+        default="http", description="The transport that dispatches this route type."
+    )
+    path_example: str | None = Field(
+        default=None, description="Example of the resulting URL path, when the route has one."
+    )
+    url_name_prefix: str = Field(default="", description="Fixed prefix applied to the reverse name.")
+    requires_model: bool = Field(default=False, description="Whether the route is generated per model.")
+    requires_module: bool = Field(
+        default=False, description="Whether the route needs an explicit or model-derived module."
+    )
+    in_global_search: bool = Field(
+        default=False, description="Whether the route is searchable by default."
+    )
+    translatable: bool = Field(
+        default=False, description="Whether route names and descriptions are translated by default."
+    )
+
+
 class RouteType(Enum):
-    APP = "app"
-    MODEL = "model"
-    DETAIL = "detail"
-    MODULE = "module"
-    API = "api"
-    API_MODEL = "api_model"
-    API_DETAIL = "api_detail"
-    WEBSOCKET = "websocket"
-    MCP = "mcp"
-    MCP_RESOURCE = "mcp_resource"
+    """The fixed set of route types supported by the Bloomerp router."""
+
+    APP = RouteDefinition(
+        id="app",
+        description="A global application page.",
+        documentation=(
+            "Use `app` for a page shared across the application, such as settings or the inbox. "
+            "Declare `path` relative to the application root. For example, `path=\"settings/\"` "
+            "mounts the page at `/settings/`. Give the route a stable `url_name` so templates "
+            "and views can reverse it."
+        ),
+        path_example="/settings/",
+        in_global_search=True,
+        translatable=True,
+    )
+    MODEL = RouteDefinition(
+        id="model",
+        description="A page for a model's collection. The router resolves the model's module.",
+        documentation=(
+            "Use `model` for a page that works with a model's collection, such as a list, "
+            "creation form, or import wizard. Select the models through `models`. The router "
+            "uses each model's registered module and plural name to build the collection URL, "
+            "then appends your `path`. For example, `path=\"import/\"` can resolve to "
+            "`/sales/customers/import/`."
+        ),
+        path_example="/sales/customers/import/",
+        requires_model=True,
+        requires_module=True,
+        in_global_search=True,
+        translatable=True,
+    )
+    DETAIL = RouteDefinition(
+        id="detail",
+        description="A page for one model record. The router adds the record's primary-key parameter.",
+        documentation=(
+            "Use `detail` for a page tied to one record, such as a details tab or a confirmation form. "
+            "Select the models through `models` and declare a path relative to the record. The router "
+            "inserts `<int_or_uuid:pk>` before that path. Reverse the route with the record's primary "
+            "key as `pk`."
+        ),
+        path_example="/sales/customers/<int_or_uuid:pk>/details/",
+        requires_model=True,
+        requires_module=True,
+        in_global_search=True,
+        translatable=True,
+    )
+    MODULE = RouteDefinition(
+        id="module",
+        description="A page mounted under a module supplied via `modules`.",
+        documentation=(
+            "Use `module` for a page that belongs to a module, such as its dashboard. "
+            "Pass a module ID, a module definition, or a list through `modules`. The router "
+            "mounts the view under each selected module's resolved path. For a module mounted "
+            "at `/sales/`, `path=\"dashboard/\"` resolves to `/sales/dashboard/`."
+        ),
+        path_example="/sales/dashboard/",
+        requires_module=True,
+        in_global_search=True,
+        translatable=True,
+    )
+    COMPONENT = RouteDefinition(
+        id="component",
+        description=(
+            "A global component endpoint, typically used by HTMX. "
+            "The router prefixes `path` with `/components/` and preserves complete `re_path` patterns."
+        ),
+        documentation=(
+            "Use `component` for a separately requested part of a page, such as an HTML fragment "
+            "loaded through HTMX. Declare `path=\"widgets/preview/\"` and a reverse name such as "
+            "`widget_preview` to get `/components/widgets/preview/` and `components_widget_preview`. "
+            "If you use `re_path`, supply the complete URL pattern."
+        ),
+        path_example="/components/widgets/preview/",
+        url_name_prefix="components_",
+    )
+    API = RouteDefinition(
+        id="api",
+        description="A global HTTP API endpoint mounted under `/api/`.",
+        documentation=(
+            "Use `api` for an HTTP endpoint with application-wide scope, such as a status endpoint. "
+            "The router mounts `path=\"status/\"` at `/api/status/`. Supply an `sdk` contract "
+            "when the endpoint should appear in the generated SDK."
+        ),
+        path_example="/api/status/",
+    )
+    API_MODEL = RouteDefinition(
+        id="api_model",
+        description="An HTTP API endpoint mounted under a model's collection path.",
+        documentation=(
+            "Use `api_model` for collection operations such as listing or creating records. "
+            "Select the models through `models`. Each route starts at the model's API collection "
+            "path, such as `/api/customers/`. Use `path=\"/\"` for the collection itself or "
+            "supply a suffix for a separate collection operation."
+        ),
+        path_example="/api/customers/",
+        requires_model=True,
+    )
+    API_DETAIL = RouteDefinition(
+        id="api_detail",
+        description="An HTTP API endpoint for one model record.",
+        documentation=(
+            "Use `api_detail` for an operation on one record, such as retrieving or updating it. "
+            "Select the models through `models`. The router inserts `<int_or_uuid:pk>` "
+            "after the model's API collection path and before any suffix you supply. "
+            "The view can use the captured `pk` to resolve the record."
+        ),
+        path_example="/api/customers/<int_or_uuid:pk>/",
+        requires_model=True,
+    )
+    WEBSOCKET = RouteDefinition(
+        id="websocket",
+        description="A Channels consumer registered in the WebSocket URL patterns.",
+        documentation=(
+            "Use `websocket` for a Django Channels consumer that handles live messages or "
+            "notifications. Register the consumer class so the router can call `as_asgi()`. "
+            "Declare the full path, such as `path=\"ws/notifications/\"`, for the WebSocket "
+            "URL configuration."
+        ),
+        transport="websocket",
+        path_example="/ws/notifications/",
+        in_global_search=True,
+        translatable=True,
+    )
+    MCP = RouteDefinition(
+        id="mcp",
+        description="A pathless MCP tool registered with a tool contract.",
+        documentation=(
+            "Use `mcp` for an operation that an MCP client can invoke as a tool. "
+            "Supply a `McpTool` contract through `mcp` to declare the tool's inputs "
+            "and behavior. The registered `url_name` identifies the tool. "
+            "Leave `path` and `re_path` unset for an MCP-only route."
+        ),
+        transport="mcp",
+    )
+    MCP_RESOURCE = RouteDefinition(
+        id="mcp_resource",
+        description="A pathless MCP resource registered under a URI or URI template.",
+        documentation=(
+            "Use `mcp_resource` for content an MCP client can read by URI, such as a guide "
+            "or an application reference. Supply a `McpResource` for a fixed URI or a "
+            "`McpResourceTemplate` for parameterized content. The contract supplies the "
+            "resource address, so leave `path` and `re_path` unset."
+        ),
+        transport="mcp",
+    )
+
+    def __new__(cls, definition: RouteDefinition) -> "RouteType":
+        """Attach route metadata while keeping the public enum value equal to its ID."""
+        member = object.__new__(cls)
+        member._value_ = definition.id
+        member._definition = definition
+        return member
+
+    @property
+    def definition(self) -> RouteDefinition:
+        """Return the metadata for this built-in route type."""
+        return self._definition
+
+
+def _has_component_marker(path: str | None, url_name: str) -> bool:
+    """Recognize legacy component routes by their path or reverse name."""
+    return (
+        (path or "").removeprefix("^").lstrip("/").startswith("components/")
+        or url_name.startswith("components_")
+    )
 
 class ViewType(Enum):
     CLASS = "class"
@@ -190,6 +375,11 @@ class BloomerpRoute:
     base_url_name: Optional[str] = None
     mcp: Optional[McpContract] = None
     sdk: SdkEndpoints | None = None
+
+    @property
+    def is_component(self) -> bool:
+        """Identify explicit component routes and existing component registrations."""
+        return self.route_type == RouteType.COMPONENT or _has_component_marker(self.path, self.url_name)
 
     @property
     def sdk_endpoints(self) -> tuple[SdkEndpoint, ...]:
@@ -283,7 +473,7 @@ def _resolve_module(
 ) -> ModuleConfig:
     """Normalize a module reference, preferring its registered runtime config."""
     if isinstance(module, str):
-        resolved = module_registry.get(module)
+        resolved = MODULE_REGISTRY.get(module)
         if resolved is None:
             raise ValueError("Module not found in registry")
         return resolved
@@ -304,25 +494,18 @@ def _resolve_module(
         if module.parent_module_id
         else module.id
     )
-    return module_registry.get(module_id) or module
+    return MODULE_REGISTRY.get(module_id) or module
 
 
-def _resolve_model_selector(selector):
-    """Evaluate a deferred model selector without calling model classes."""
-    if callable(selector) and not (
-        isinstance(selector, type) and issubclass(selector, Model)
-    ):
-        return selector()
-    return selector
-
-
-def _retrieve_models(models, exclude_models, route_type: RouteType) -> list[Model]:
+def _retrieve_models(
+    models: ModelSelector, exclude_models: ModelSelector, route_type: RouteType,
+) -> list[type[Model] | None]:
     """Retrieves the used models from the parameters"""
-    if route_type in [RouteType.APP, RouteType.MODULE, RouteType.API]:
+    if not route_type.definition.requires_model:
         return [None]  # App routes don't need models
 
-    models = _resolve_model_selector(models)
-    exclude_models = _resolve_model_selector(exclude_models)
+    models = resolve_model_selector(models)
+    exclude_models = resolve_model_selector(exclude_models)
     
     if not models and not exclude_models:
         return [None]
@@ -351,16 +534,13 @@ def _retrieve_models(models, exclude_models, route_type: RouteType) -> list[Mode
 
 
 def _is_model_route(route_type: RouteType) -> bool:
-    return route_type in {
-        RouteType.MODEL,
-        RouteType.DETAIL,
-        RouteType.API_MODEL,
-        RouteType.API_DETAIL,
-    }
+    """Check whether the route is generated per model."""
+    return route_type.definition.requires_model
 
 
 def _is_module_model_route(route_type: RouteType) -> bool:
-    return route_type in {RouteType.MODEL, RouteType.DETAIL}
+    """Check whether a model route resolves its module at registration."""
+    return route_type.definition.requires_model and route_type.definition.requires_module
 
 
 def _is_api_route(route_type: RouteType) -> bool:
@@ -372,6 +552,7 @@ def _is_api_route(route_type: RouteType) -> bool:
 
 
 def _is_websocket_route(route_type: RouteType) -> bool:
+    """Check whether to build a Channels URL pattern."""
     return route_type == RouteType.WEBSOCKET
 
 
@@ -379,15 +560,16 @@ def _get_api_model_path(model: Model) -> str:
     return model_verbose_name_in_source_language(model, plural=True).replace(" ", "_").lower()
 
 
-def _with_api_prefix(path: Optional[str], default_path: str = "") -> str:
+def _with_route_prefix(path: str | None, prefix: str, default_path: str = "") -> str:
+    """Add the route prefix once and normalize the surrounding slashes."""
     raw_path = path if path else default_path
     raw_path = str(raw_path or "").strip("/")
 
     if not raw_path:
-        return "/api/"
-    if raw_path == "api" or raw_path.startswith("api/"):
+        return f"/{prefix}/"
+    if raw_path == prefix or raw_path.startswith(f"{prefix}/"):
         return f"/{raw_path}/"
-    return f"/api/{raw_path}/"
+    return f"/{prefix}/{raw_path}/"
 
 
 def _generate_path(path: str, route_type: RouteType, model: Optional[Model] = None, module: Optional[ModuleConfig] = None) -> str:
@@ -395,7 +577,7 @@ def _generate_path(path: str, route_type: RouteType, model: Optional[Model] = No
     # Validate that models are provided for routes that need them
     if _is_model_route(route_type) and not model:
         raise ValueError(f"Model required for route type '{route_type.value}'")
-    if route_type in [RouteType.DETAIL, RouteType.MODEL, RouteType.MODULE] and not module:
+    if route_type.definition.requires_module and not module:
         raise ValueError(f"Module required for route type '{route_type.value}'")
 
     # Ensure path has proper slashes
@@ -407,6 +589,9 @@ def _generate_path(path: str, route_type: RouteType, model: Optional[Model] = No
     # Handle different route types
     if route_type == RouteType.APP:
         return path if path else "/app-route/"
+
+    elif route_type == RouteType.COMPONENT:
+        return _with_route_prefix(path, "components")
 
     elif route_type == RouteType.MODULE:
         module_path = f"/{(module.route_path or module.id.lower()).strip('/')}/"
@@ -428,19 +613,19 @@ def _generate_path(path: str, route_type: RouteType, model: Optional[Model] = No
             return f"/{module_path}/{model_name}/<int_or_uuid:pk>{path}"
         return f"/{module_path}/{model_name}/<int_or_uuid:pk>/"
     elif route_type == RouteType.API:
-        return _with_api_prefix(path, "auto-route")
+        return _with_route_prefix(path, "api", "auto-route")
 
     elif route_type == RouteType.API_MODEL:
         model_path = _get_api_model_path(model)
         if path:
-            return _with_api_prefix(f"{model_path}{path}")
-        return _with_api_prefix(model_path)
+            return _with_route_prefix(f"{model_path}{path}", "api")
+        return _with_route_prefix(model_path, "api")
 
     elif route_type == RouteType.API_DETAIL:
         model_path = _get_api_model_path(model)
         if path:
-            return _with_api_prefix(f"{model_path}/<int_or_uuid:pk>{path}")
-        return _with_api_prefix(f"{model_path}/<int_or_uuid:pk>")
+            return _with_route_prefix(f"{model_path}/<int_or_uuid:pk>{path}", "api")
+        return _with_route_prefix(f"{model_path}/<int_or_uuid:pk>", "api")
     else:
         return path if path else "/auto-route/"
 
@@ -459,8 +644,10 @@ def _auto_generate_url_name(name: Optional[str], route_type: RouteType, model: O
         raise ValueError("Module required for 'module' route type")
 
     match route_type:
-        case RouteType.APP:
-            return _transform_str(name)
+        case RouteType.APP | RouteType.COMPONENT:
+            url_name = _transform_str(name)
+            prefix = route_type.definition.url_name_prefix
+            return url_name if url_name.startswith(prefix) else f"{prefix}{url_name}"
         case RouteType.API:
             return _transform_str(name)
         case RouteType.WEBSOCKET:
@@ -503,8 +690,12 @@ class BloomerpRouteRegistry:
         self._model_route_templates: List[dict] = []
 
     def _routes_conflict(self, existing: BloomerpRoute, incoming: BloomerpRoute) -> bool:
-        """Compare pathless MCP registrations by tool name or resource identity."""
-        if existing.route_type != incoming.route_type:
+        """Compare route identities, including explicit overrides of legacy components."""
+        if existing.route_type != incoming.route_type and not (
+            {existing.route_type, incoming.route_type} == {RouteType.APP, RouteType.COMPONENT}
+            and existing.is_component
+            and incoming.is_component
+        ):
             return False
         if incoming.route_type == RouteType.MCP:
             return existing.url_name == incoming.url_name
@@ -694,14 +885,14 @@ class BloomerpRouteRegistry:
         self,
         path: str = None,
         re_path: Optional[str] = None,
-        route_type: Literal['app', 'module', 'detail', 'model', 'api', 'api_model', 'api_detail', 'websocket', 'mcp', 'mcp_resource'] | RouteType | None = None,
-        models: Union[Model, List[Model], str, None] = None,
+        route_type: RouteType | str | None = None,
+        models: ModelSelector = None,
         modules: (
             ModuleConfig | type[BloomerpModule] | BloomerpModule | str
             | list[ModuleConfig | type[BloomerpModule] | BloomerpModule | str]
             | None
         ) = None,
-        exclude_models:Union[Model, List[Model], str, None] = None,
+        exclude_models: ModelSelector = None,
         name: Optional[str] = None,
         description: Optional[str] = None,
         url_name: Optional[str] = None,
@@ -719,9 +910,10 @@ class BloomerpRouteRegistry:
         Args:
             path: A Django ``path()`` pattern (optional, auto-generated if omitted)
             re_path: A complete Django ``re_path()`` regular expression
-            models: The model(s) associated with this route
+            models: A model class, a list of model classes, "__all__", or a zero-argument
+                callable that supplies the model selector when routes are resolved.
             modules: Module IDs, definitions, or configs associated with this route
-            route_type: Type of route ('app', 'module', 'detail', 'model', 'api', 'api_model', 'api_detail')
+            route_type: A RouteType member or its string ID.
             name: Name for the route (optional, derived from view if not provided)
             description: Description of the route
             override: Whether to override existing routes with same path
@@ -751,6 +943,7 @@ class BloomerpRouteRegistry:
                 else RouteType.APP
             )
             _route_type = selected_type if isinstance(selected_type, RouteType) else RouteType(str(selected_type).lower())
+            definition = _route_type.definition
             _modules = modules
 
             if _route_type in {RouteType.MCP, RouteType.MCP_RESOURCE} and (_path is not None or _re_path is not None):
@@ -772,20 +965,16 @@ class BloomerpRouteRegistry:
                 actual_description: str,
             ) -> dict[str, Any]:
                 """Build shared metadata for the route being registered."""
-                is_component = (
-                    actual_path.lstrip("/").startswith("components/")
-                    or actual_url_name.startswith("components_")
-                )
-                is_api = _is_api_route(_route_type) or _route_type in {RouteType.MCP, RouteType.MCP_RESOURCE}
+                is_legacy_component = _has_component_marker(actual_path, actual_url_name)
                 should_translate = (
                     translatable
                     if translatable is not None
-                    else not is_component and not is_api
+                    else definition.translatable and not is_legacy_component
                 )
                 should_search = (
                     searchable
                     if searchable is not None
-                    else not is_component and not is_api
+                    else definition.in_global_search and not is_legacy_component
                 )
                 return {
                     "base_url_name": _url_name or _name or actual_url_name,
@@ -874,9 +1063,11 @@ class BloomerpRouteRegistry:
                         )
                     )
 
-                case RouteType.APP:
+                case RouteType.APP | RouteType.COMPONENT:
                     if _modules or models or exclude_models:
-                        raise ValueError("Modules and models parameters are not applicable for 'app' route type")
+                        raise ValueError(
+                            f"Modules and models parameters are not applicable for '{_route_type.value}' route type"
+                        )
 
                     actual_name = _generate_name(
                         _name,
@@ -922,7 +1113,7 @@ class BloomerpRouteRegistry:
                         raise ValueError("Modules parameter is required for 'module' route type")
 
                     if _modules == "__all__":
-                        modules_list = module_registry.get_all().values()
+                        modules_list = MODULE_REGISTRY.get_all().values()
                     else:
                         module_refs = _modules if isinstance(_modules, list) else [_modules]
                         modules_list = [_resolve_module(module) for module in module_refs]
@@ -1011,7 +1202,7 @@ class BloomerpRouteRegistry:
                         
                         actual_path = _auto_path()
 
-                        module = module_registry.get_module_for_model(model) if _is_module_model_route(_route_type) else None
+                        module = MODULE_REGISTRY.get_module_for_model(model) if _is_module_model_route(_route_type) else None
                         if _is_module_model_route(_route_type) and not module:
                             continue
 
@@ -1160,7 +1351,7 @@ class BloomerpRouteRegistry:
 
         This is useful when a model is created after the initial import (e.g.
         dynamic test models created in ``setUpClass``). Call this after adding
-        the model to Django's app registry and to the module_registry so that
+        the model to Django's app registry and to the MODULE_REGISTRY so that
         route paths and URL names are generated correctly.
         """
         self._auto_import_views()  # Ensure templates are populated
@@ -1170,7 +1361,7 @@ class BloomerpRouteRegistry:
                 continue
 
             route_type = template['route_type']
-            module = module_registry.get_module_for_model(model) if _is_module_model_route(route_type) else None
+            module = MODULE_REGISTRY.get_module_for_model(model) if _is_module_model_route(route_type) else None
             if _is_module_model_route(route_type) and not module:
                 continue
 
@@ -1205,11 +1396,8 @@ class BloomerpRouteRegistry:
             owner_app = apps.get_containing_app_config(
                 getattr(template['view'], "__module__", "")
             )
-            is_component = (
-                generated_path.lstrip("/").startswith("components/")
-                or url_name.startswith("components_")
-            )
-            is_api = _is_api_route(route_type)
+            definition = route_type.definition
+            is_legacy_component = _has_component_marker(generated_path, url_name)
             translatable = template['translatable']
             searchable = template['searchable']
 
@@ -1242,12 +1430,12 @@ class BloomerpRouteRegistry:
                 translatable=(
                     translatable
                     if translatable is not None
-                    else not is_component and not is_api
+                    else definition.translatable and not is_legacy_component
                 ),
                 searchable=(
                     searchable
                     if searchable is not None
-                    else not is_component and not is_api
+                    else definition.in_global_search and not is_legacy_component
                 ),
                 message_format_values=template.get('message_format_values'),
                 mcp=template.get('mcp'),
@@ -1255,38 +1443,54 @@ class BloomerpRouteRegistry:
             )
             self._add_route(route)
 
-    def _template_applies_to_model(self, template: dict, model: Model) -> bool:
+    def _template_applies_to_model(self, template: dict[str, Any], model: type[Model]) -> bool:
+        """Check whether a deferred route includes the model being registered."""
         models = template.get('models')
         exclude_models = template.get('exclude_models')
 
         if models == "__all__":
-            return not self._model_matches_selector(model, exclude_models)
+            return not model_matches_selector(model, exclude_models)
 
         if models:
-            return self._model_matches_selector(model, models)
+            return model_matches_selector(model, models)
 
         if exclude_models:
-            return not self._model_matches_selector(model, exclude_models)
+            return not model_matches_selector(model, exclude_models)
 
         return False
-
-    def _model_matches_selector(self, model: Model, selector) -> bool:
-        selector = _resolve_model_selector(selector)
-        if not selector:
-            return False
-
-        if selector == "__all__":
-            return True
-
-        if isinstance(selector, list):
-            return any(self._model_matches_selector(model, item) for item in selector)
-
-        return selector is model
 
     def get_routes(self) -> List[BloomerpRoute]:
         """Get all registered routes."""
         self._auto_import_views()  # Ensure views are imported before returning routes
         return self.routes.copy()
+
+    def get_link_route_suggestions(self) -> list[dict[str, str]]:
+        """Return navigable application routes for the editable URL datalist."""
+        suggestions: list[dict[str, str]] = []
+        seen_urls: set[str] = set()
+        for route in self.get_routes():
+            path = route.path or ""
+            if (
+                route.route_type == RouteType.COMPONENT
+                or path.lstrip("/").startswith(("api/", "components/"))
+                or route.nr_of_args() > 0
+            ):
+                continue
+            try:
+                url = reverse(route.url_name)
+            except NoReverseMatch:
+                continue
+            if url in seen_urls:
+                continue
+            seen_urls.add(url)
+            suggestions.append(
+                {
+                    "url": url,
+                    "name": route.localized_name or url,
+                    "description": " ".join(route.localized_description.split()),
+                }
+            )
+        return sorted(suggestions, key=lambda suggestion: (suggestion["name"].lower(), suggestion["url"]))
 
     def get_routes_by_model(self, model: Model) -> List[BloomerpRoute]:
         """Get all routes registered for a specific model."""

@@ -1,25 +1,36 @@
+from typing import Literal
+
 """Readable dataview scenarios for the draft unified filtering pipeline."""
+import json
 from collections.abc import Callable
 from datetime import timedelta
-from django.utils import timezone
-from unittest import skip
+from functools import partial
+from unittest.mock import patch
+from urllib.parse import parse_qsl, urlsplit
 
 from bs4 import BeautifulSoup
 from django.contrib.auth.models import Permission
 from django.contrib.contenttypes.models import ContentType
+from django.core import signing
 from django.db.models import Model, QuerySet
 from django.http import HttpResponse
+from django.urls import reverse
+from django.utils import timezone
 from pydantic import TypeAdapter
 
-from bloomerp.dataviews.card.config import CardDataView
-from bloomerp.dataviews.definition import BaseDataview, DataviewTypeDefinition
-from bloomerp.dataviews.kanban.config import KanbanDataView
+from bloomerp.dataviews.definition import BaseDataview
 from bloomerp.dataviews.registry import DATAVIEW_REGISTRY
 from bloomerp.dataviews.table.config import TableDataView
 from bloomerp.filters.definition import Filter, FilterCondition, Filters
+from bloomerp.actions.builtins.object.call_dataview import call_dataview_action
+from bloomerp.actions.definition import DataviewActionContext
+from bloomerp.actions.shortcuts import dataview_action_factory
 from bloomerp.models.application_field import ApplicationField
-from bloomerp.models.communication.label import Label
-from bloomerp.models.communication.object_label import ObjectLabel
+from bloomerp.models.definition import (
+    FieldLayout,
+    LayoutItem,
+    LayoutRow,
+)
 from bloomerp.models.document_templates.document_template import DocumentTemplate
 from bloomerp.models.filters.filter import SavedFilter
 from bloomerp.models.project_management.initiative import Initiative
@@ -29,16 +40,24 @@ from bloomerp.models.users.user_list_view_preference import UserListViewPreferen
 from bloomerp.permissions.definition import (
     AccessRule,
     BloomerpPermission,
-    PermissionToken,
-    RowPolicyRuleCondition,
+    PolicyContent,
     RowPolicyRuleContent,
 )
-from bloomerp.permissions.manager import PolicyManager
+from bloomerp.permissions.manager import PolicyManager, field_access_annotation_name
+from bloomerp.services.action_services import render_action
 from bloomerp.services.preference_services import PreferenceManager
+from bloomerp.templatetags.bloomerp import render_object_action
 from bloomerp.tests.base import (
     BloomerpComponentTestCase,
     ExpectedResult,
     RequestScenario,
+)
+from bloomerp.tokens import (
+    REQUEST_TOKEN_HEADER,
+    REQUEST_TOKEN_QUERY_KEYS,
+    DataviewToken,
+    DetailViewToken,
+    RequestToken,
 )
 
 
@@ -234,6 +253,122 @@ class TestDataviewComponent(BloomerpComponentTestCase):
             for menu in soup.select("[data-dropdown-panel]")
         )
 
+    def prepare_dataview_action(
+        self, scenario: RequestScenario, *, target: Literal["main", "modal", "drawer"],
+        detail_view_token: DetailViewToken | None = None,
+        from_toolbar: bool = False,
+    ) -> None:
+        """Render an action and extract its filtered URL and context header."""
+        layout = DataviewToken(
+            dataview=TableDataView(display_fields=["first_name"]),
+        )
+        token = RequestToken(
+            dataviews={self.CustomerModel: layout},
+            detail_views={self.CustomerModel: detail_view_token} if detail_view_token is not None else {},
+        )
+        filters = [Filter(connector="AND", conditions=[
+            FilterCondition(field_path="first_name", lookup_id="equals", value="First Name 3"),
+        ])]
+        request = self.authenticated_context_request(self.admin_user)
+        if from_toolbar:
+            action = dataview_action_factory(
+                id="open-customers",
+                action_type="dataview",
+                label="Open customers",
+                model=self.CustomerModel,
+                target=target,
+                request_token=lambda _: token,
+                filters=lambda _: filters,
+            )
+            context = DataviewActionContext(
+                request=request,
+                model=Todo,
+                content_type=ContentType.objects.get_for_model(Todo),
+                preference=None,
+                queryset=Todo.objects.all(),
+                selected_ids=["12"],
+            )
+            markup = render_action(action, context, {}, lambda _: "")
+        else:
+            action = call_dataview_action(
+                "open-customers", self.CustomerModel, "Open customers",
+                target=target, request_token=token, filters=filters,
+            )
+            markup = render_object_action(action, self.CustomerModel.objects.first(), request)
+        button = BeautifulSoup(markup, "html.parser").select_one("button[hx-get]")
+        self.assertIsNotNone(button)
+        if from_toolbar:
+            self.assertNotIn("data-dataview-action", button.attrs)
+        if target == "main":
+            self.assertEqual(button["hx-target"], "#main-content")
+            self.assertEqual(button["hx-push-url"], "true")
+        else:
+            self.assertEqual(button[f"bloomerp-open-{target}"], f"bloomerp-general-use-{target}")
+            self.assertEqual(button["hx-target"], f"#bloomerp-general-use-{target}-body")
+            self.assertEqual(button["hx-push-url"], "false")
+            self.assertEqual(button["hx-animation"], "skeleton")
+        self.assertEqual(urlsplit(button["hx-get"]).path, reverse(self.view_name, kwargs=scenario.view_kwargs))
+        scenario.query_params = dict(parse_qsl(urlsplit(button["hx-get"]).query))
+        self.assertFalse(REQUEST_TOKEN_QUERY_KEYS.intersection(scenario.query_params))
+        scenario.headers = {**(scenario.headers or {}), **json.loads(button["hx-headers"])}
+
+    def renders_action_context(self, response: HttpResponse) -> bool:
+        """Make the opening header visible to later row navigation."""
+        self.assertEqual(response.context["dataview_request_context_id"], response.wsgi_request.headers[REQUEST_TOKEN_HEADER])
+        return True
+
+    def prepare_cached_signed_layouts(self, scenario: RequestScenario) -> None:
+        """Store a legacy context whose unrelated detail override has an older expiry."""
+        context = RequestToken()
+        payload = context.serialize()
+        model_label = self.CustomerModel._meta.label_lower
+        audience = str(self.admin_user.pk)
+        payload["dataviews"] = {model_label: signing.dumps({
+            "model_label": model_label,
+            "audience": audience,
+            "expiry": context.expiry.isoformat(),
+            "dataview": TableDataView(display_fields=["first_name"]).model_dump(mode="json"),
+        }, salt="bloomerp.tokens.dataview.v1")}
+        payload["detail_views"] = {Todo._meta.label_lower: signing.dumps({
+            "model_label": Todo._meta.label_lower,
+            "audience": audience,
+            "expiry": (timezone.now() - timedelta(minutes=1)).isoformat(),
+            "tab_configuration": {"tabs": []},
+        }, salt="bloomerp.tokens.detail_view.v1")}
+        with patch.object(RequestToken, "serialize", return_value=payload):
+            scenario.headers = self.request_context_headers(context, self.admin_user)
+
+    def prepare_scoped_access(self, scenario: RequestScenario, *, global_view: bool = True) -> None:
+        """Issue two independent row and field grants on the request context."""
+        self.set_view_type(TableDataView(display_fields=["age", "first_name"]))(scenario)
+        age_field_id = str(ApplicationField.get_for_model(self.CustomerModel).get(field="age").pk)
+        policy = PolicyContent(
+            global_permissions=["view"] if global_view else [],
+            access_rules=[
+                AccessRule(
+                    row_permissions=[RowPolicyRuleContent(
+                        permissions=[BloomerpPermission.VIEW],
+                        conditions=[FilterCondition(field_path="age", lookup_id="equals", value=age)],
+                    )],
+                    field_permissions={field: [BloomerpPermission.VIEW]},
+                )
+                for age, field in ((5, age_field_id), (7, "first_name"))
+            ],
+        )
+        scenario.headers = self.request_context_headers(
+            RequestToken(policies={self.CustomerModel: policy}), self.normal_user,
+        )
+
+    def scoped_fields_follow_each_rule(self, response: HttpResponse) -> bool:
+        """Check that the token preserves the field grants on each matching row."""
+        fields = {field.field: field for field in response.context["dataview_render_fields"]}
+        age_access = field_access_annotation_name(fields["age"])
+        name_access = field_access_annotation_name(fields["first_name"])
+        return {
+            entry.age: (getattr(entry, age_access), getattr(entry, name_access))
+            for entry in response.context["queryset"]
+        } == {5: (True, False), 7: (False, True)}
+
     def get_test_scenarios(self) -> list[RequestScenario]:
         """Exercise rendering, filtering, and permission-aware field choices."""
         for i in range(10):
@@ -246,6 +381,51 @@ class TestDataviewComponent(BloomerpComponentTestCase):
 
         kwargs = {"content_type_id": self.get_content_type_for_model(self.CustomerModel).pk}
         customers = self.CustomerModel.objects
+        action_rows = self.contains_entries(customers.filter(age=3), ["first_name"])
+        detail_view_token = DetailViewToken(
+            field_layout=FieldLayout(rows=[LayoutRow(columns=1, items=[LayoutItem(id="first_name")])]),
+        )
+        overlay_targets: tuple[Literal["modal", "drawer"], ...] = ("modal", "drawer")
+        target_scenarios = [
+            RequestScenario(
+                name=f"A Data View action loads the same filtered rows in the {target}",
+                user=self.admin_user,
+                view_kwargs=kwargs,
+                headers={"HX-Request": "true", "HX-Target": f"bloomerp-general-use-{target}-body"},
+                prepare=partial(self.prepare_dataview_action, target=target),
+                expected=ExpectedResult(response_validators=[
+                    action_rows, self.does_not_contain_text('id="htmx-addendum"'),
+                ]),
+            )
+            for target in overlay_targets
+        ]
+        target_scenarios.append(RequestScenario(
+            name="A Dataview action forwards its signed row layout to the container",
+            user=self.admin_user,
+            view_kwargs=kwargs,
+            headers={"HX-Request": "true", "HX-Target": "bloomerp-general-use-drawer-body"},
+            prepare=partial(self.prepare_dataview_action, target="drawer", detail_view_token=detail_view_token),
+            expected=ExpectedResult(response_validators=[action_rows, self.renders_action_context]),
+        ))
+        target_scenarios.append(RequestScenario(
+            name="A toolbar action opens an independently filtered dataview with its own request context",
+            user=self.admin_user,
+            view_kwargs=kwargs,
+            headers={"HX-Request": "true", "HX-Target": "bloomerp-general-use-drawer-body"},
+            prepare=partial(self.prepare_dataview_action, target="drawer", from_toolbar=True),
+            expected=ExpectedResult(response_validators=[
+                action_rows,
+                self.does_not_contain_text("First Name 4"),
+                self.renders_action_context,
+            ]),
+        ))
+        target_scenarios.append(RequestScenario(
+            name="A cached request context uses its own expiry for all of its layouts",
+            user=self.admin_user,
+            view_kwargs=kwargs,
+            prepare=self.prepare_cached_signed_layouts,
+            expected=ExpectedResult(response_validators=self.contains_entries(customers.all(), ["first_name"])),
+        ))
 
         customer_content_type = ContentType.objects.get_for_model(self.CustomerModel)
         document_template_content_type = ContentType.objects.get_for_model(DocumentTemplate)
@@ -280,6 +460,27 @@ class TestDataviewComponent(BloomerpComponentTestCase):
 
 
         request_scenarios += [
+            *target_scenarios,
+            RequestScenario(
+                name="Main Data View action renders the filtered records and navigation",
+                user=self.admin_user,
+                view_kwargs=kwargs,
+                headers={"HX-Request": "true", "HX-Target": "main-content"},
+                prepare=partial(self.prepare_dataview_action, target="main"),
+                expected=ExpectedResult(response_validators=[
+                    action_rows, self.contains_text('id="htmx-addendum"'),
+                    self.contains_text('data-sync-url="true"'),
+                ]),
+            ),
+            RequestScenario(
+                name="Reloading a main Data View restores the app shell and filtered records",
+                user=self.admin_user,
+                view_kwargs=kwargs,
+                prepare=partial(self.prepare_dataview_action, target="main"),
+                expected=ExpectedResult(response_validators=[
+                    action_rows, self.contains_text('id="main-content"'),
+                ]),
+            ),
             RequestScenario(
                 name="Default Contact uses row-specific access even when the field is outside the table columns",
                 user=self.normal_user,
@@ -630,46 +831,31 @@ class TestDataviewComponent(BloomerpComponentTestCase):
                 )
             ),
             RequestScenario(
-                name="Access token provides temporary access",
+                name="Request token unions matching rows and keeps their field permissions separate",
                 user=self.normal_user,
                 view_kwargs=kwargs,
-                prepare=self.set_view_type(TableDataView(display_fields=["age"])),
-                query_params={
-                    "_permission_token" : PermissionToken(
-                        rule=AccessRule(
-                            row_permissions=[
-                                RowPolicyRuleContent(
-                                    connector="AND",
-                                    conditions=[
-                                        FilterCondition(
-                                            field_path="age",
-                                            lookup_id="equals",
-                                            value=5
-                                        )
-                                    ],
-                                    permissions=[BloomerpPermission.VIEW]
-                                )
-                            ],
-                            field_permissions={
-                                "age" : [BloomerpPermission.VIEW]
-                            }
-                        ),
-                        model_label=self.CustomerModel._meta.label_lower,
-                        audience=str(self.normal_user.pk),
-                        expiry=timezone.now() + timedelta(minutes=10),
-                    ).sign()
-                },
-            expected=ExpectedResult(
-                status_code=200,
-                response_validators=[
-                    self.contains_entries(
-                        customers.filter(
-                            age=5
-                        ),
-                        fields=["age"]
-                    )
-                ]
-            )
+                prepare=self.prepare_scoped_access,
+                expected=ExpectedResult(response_validators=[
+                    self.contains_entries(customers.filter(age__in=[5, 7]), ["age", "first_name"]),
+                    self.scoped_fields_follow_each_rule,
+                ]),
+            ),
+            RequestScenario(
+                name="Request token row grants cannot grant global view permission",
+                user=self.normal_user,
+                view_kwargs=kwargs,
+                prepare=partial(self.prepare_scoped_access, global_view=False),
+                expected=ExpectedResult(status_code=403),
+            ),
+            RequestScenario(
+                name="A request token predicate cannot filter rows from a different rule without field access",
+                user=self.normal_user,
+                view_kwargs=kwargs,
+                prepare=self.prepare_scoped_access,
+                query_params=filter_query_params(Filter(connector="AND", conditions=[
+                    FilterCondition(field_path="age", lookup_id="equals", value=5),
+                ])),
+                expected=ExpectedResult(status_code=403),
             ),
 
         ]

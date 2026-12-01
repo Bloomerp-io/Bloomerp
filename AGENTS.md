@@ -1,15 +1,20 @@
 # Coding preferences
 
-All functions and methods you create or modify must have explicit parameter and
-return type annotations (except implicit self/cls) and a descriptive docstring
-explaining their purpose. Apply this to drafts and examples too. Prefer named,
-typed, documented functions over nontrivial lambdas.
+Prefer inline lambdas for simple callbacks, such as visibility checks and small
+form factories. Prefer named functions for nontrivial logic.
+
+All named functions and methods you create or modify must have explicit
+parameter and return type annotations (except implicit self/cls) and a
+descriptive docstring explaining their purpose. Apply this to drafts and examples too.
 
 ## File structure
 
 ### Views, models, components, etc.
 
 Each endpoint & model should have a file on its own.
+
+Put code in the existing model, view, or serializer that uses it. Ask for
+approval before creating a service file.
 
 # Testing requirements
 
@@ -28,6 +33,9 @@ Do not replace generated cases with one-off or consolidated test files. Follow
 the testing guides for specialized behavior that the generated cases cannot
 express, and preserve authored tests when running the generator.
 
+## Backward compatibility
+
+When an interface that is used elsewhere, explicitly ask whether backward compatibility is required or not. Don't assume it's always required. 
 
 ## Permissions
 

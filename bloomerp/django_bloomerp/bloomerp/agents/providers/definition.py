@@ -7,7 +7,9 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
+from bloomerp.agents.definition import ModelModalities
 from bloomerp.agents.runtime import AgentRuntime, AgentRuntimeConfig
+from bloomerp.utils.registry import RegistryDefinition
 
 
 class AIProviderCredentialsSchema(BaseModel):
@@ -22,27 +24,91 @@ class DefaultAIProviderCredentialsSchema(AIProviderCredentialsSchema):
     api_key: SecretStr
 
 
-class AIProviderDefinition(BaseModel):
-    """Bind a stable provider key to its fresh runtime factory and schema classes."""
+class AIProviderDefinition(RegistryDefinition):
+    """Bind a provider ID to its runtime, settings schema, and credential schema.
+
+    The ID appears on saved provider configuration and selects the runtime.
+    Keep credentials in the separate credential schema and validated
+    provider options in the settings schema.
+
+    <!--START_BLOOMERP_EXAMPLE title="Register a project provider using an existing runtime" kind="extension"-->
+    Reuse the built-in provider’s runtime, credential schema and integration
+    under a project-owned ID.
+
+    ```python
+    from bloomerp.agents.providers.definition import AIProviderDefinition
+    from bloomerp.agents.providers.registry import AI_PROVIDER_REGISTRY
+
+    original = AI_PROVIDER_REGISTRY.openai
+    reviews = AIProviderDefinition(
+        id="example_review_provider",
+        name="Review provider",
+        description="A provider entry for document review agents.",
+        runtime=original.runtime,
+        runtime_factory=original.runtime_factory,
+        credentials_schema=original.credentials_schema,
+        config_schema=original.config_schema,
+        integration=original.integration,
+    )
+    AI_PROVIDER_REGISTRY.register(reviews.id, reviews)
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+
+    <!--START_BLOOMERP_EXAMPLE title="Constrain provider settings for a short-answer agent" kind="extension"-->
+    Pass the same settings schema to the definition and integration so both
+    validate the response length cap.
+
+    ```python
+    from pydantic import Field
+
+    from bloomerp.agents.providers.builtins.pydantic_ai_common import PydanticAIProvider, PydanticAISettings
+    from bloomerp.agents.providers.builtins.pydantic_open_ai import create_openai_model
+    from bloomerp.agents.providers.definition import AIProviderDefinition
+    from bloomerp.agents.providers.registry import AI_PROVIDER_REGISTRY, pydantic_runtime
+
+
+    class ShortAnswerSettings(PydanticAISettings):
+        '''Apply a smaller output limit for short-answer agents.'''
+
+        max_tokens: int = Field(default=256, gt=0, le=512, strict=True)
+
+
+    short_answers = AIProviderDefinition(
+        id="example_short_answers",
+        name="Short-answer provider",
+        runtime_factory=pydantic_runtime,
+        config_schema=ShortAnswerSettings,
+        integration=PydanticAIProvider(create_openai_model, ShortAnswerSettings),
+    )
+    AI_PROVIDER_REGISTRY.register(short_answers.id, short_answers)
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+    """
 
     model_config = ConfigDict(arbitrary_types_allowed=True, extra="forbid")
-    id: str = Field(min_length=1)
-    name: str = Field(min_length=1)
+    id: str = Field(min_length=1, description="Stable ID stored on the provider configuration.")
+    name: str = Field(min_length=1, description="Provider name shown when setting up a connection.")
     description: str = Field(
         default="",
         description="User-facing explanation shown when choosing this provider.",
     )
-    runtime: str = "pydantic_ai"
-    runtime_factory: Callable[[AgentRuntimeConfig], AgentRuntime]
-    credentials_schema: type[AIProviderCredentialsSchema] = (
-        DefaultAIProviderCredentialsSchema
+    runtime: str = Field(default="pydantic_ai", description="Identifier of the runtime implementation.")
+    runtime_factory: Callable[[AgentRuntimeConfig], AgentRuntime] = Field(
+        description="Callback that constructs a runtime for validated configuration."
     )
-    config_schema: type[BaseModel]
-    integration: Any = None
+    credentials_schema: type[AIProviderCredentialsSchema] = Field(
+        default=DefaultAIProviderCredentialsSchema, description="Pydantic schema for provider credentials."
+    )
+    config_schema: type[BaseModel] = Field(description="Pydantic schema for provider runtime settings.")
+    integration: Any = Field(default=None, description="Provider-specific integration metadata.")
     model_identifier_factory: (
         Callable[[AIProviderCredentialsSchema, str | None], list[tuple[str, str]]]
         | None
-    ) = None
+    ) = Field(default=None, description="Optional callback that discovers selectable model identifiers.")
+    model_modalities_factory: (
+        Callable[[str, AIProviderCredentialsSchema, str | None], ModelModalities | None]
+        | None
+    ) = Field(default=None, description="Optional callback that discovers the selected model's supported modalities.")
 
 
 AIProviderDefintion = AIProviderDefinition

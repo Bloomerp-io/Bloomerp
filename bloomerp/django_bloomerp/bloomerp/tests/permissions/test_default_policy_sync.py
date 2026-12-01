@@ -32,28 +32,28 @@ class TestDefaultPolicySync(TestCase):
         )
         with patch.object(Todo, "bloomerp_config", config):
             first = sync_default_policies([Todo])["bloomerp.todo:bulk-operator"]
-            self.assertEqual(first.field_policy.rule, {})
-            self.assertFalse(first.row_policy.rules.exists())
+            self.assertEqual(first.get_content().access_rules[0].field_permissions, {})
+            self.assertFalse(first.get_content().access_rules[0].row_permissions)
             self.assertEqual(
-                set(first.global_permissions.values_list("codename", flat=True)),
+                set(first.get_content().global_permissions),
                 {"bulk_delete_todo"},
             )
 
             # 2. An unchanged declaration keeps the stored scoped policies.
             second = sync_default_policies([Todo])["bloomerp.todo:bulk-operator"]
             self.assertEqual(second.pk, first.pk)
-            self.assertEqual(second.row_policy_id, first.row_policy_id)
+            self.assertEqual(second.content, first.content)
 
             # 3. Changing only global grants updates the same policy.
             declaration.global_permissions.append(BloomerpPermission.VIEW)
             third = sync_default_policies([Todo])["bloomerp.todo:bulk-operator"]
             self.assertEqual(third.pk, first.pk)
             self.assertEqual(
-                set(third.global_permissions.values_list("codename", flat=True)),
+                set(third.get_content().global_permissions),
                 {"bulk_delete_todo", "view_todo"},
             )
-            self.assertEqual(third.field_policy.rule, {})
-            self.assertFalse(third.row_policy.rules.exists())
+            self.assertEqual(third.get_content().access_rules[0].field_permissions, {})
+            self.assertFalse(third.get_content().access_rules[0].row_permissions)
 
     def test_sync_preserves_policy_identity_and_assignments(self) -> None:
         """
@@ -76,10 +76,10 @@ class TestDefaultPolicySync(TestCase):
             first = sync_default_policies([Todo])["bloomerp.todo:reader"]
             second = sync_default_policies([Todo])["bloomerp.todo:reader"]
             self.assertEqual(first.pk, second.pk)
-            self.assertEqual(first.row_policy_id, second.row_policy_id)
+            self.assertEqual(first.content, second.content)
             self.assertTrue(second.system_created)
             self.assertEqual(
-                list(second.global_permissions.values_list("codename", flat=True)),
+                second.get_content().global_permissions,
                 ["view_todo"],
             )
             self.assertEqual(second.description, "Can read to-dos")
@@ -93,9 +93,9 @@ class TestDefaultPolicySync(TestCase):
             third = sync_default_policies([Todo])["bloomerp.todo:reader"]
             self.assertEqual(third.pk, first.pk)
             self.assertTrue(third.groups.filter(pk=group.pk).exists())
-            self.assertIn("change_todo", third.field_policy.rule["__all__"])
+            self.assertIn("change_todo", third.get_content().access_rules[0].field_permissions["__all__"])
             self.assertEqual(
-                set(third.global_permissions.values_list("codename", flat=True)),
+                set(third.get_content().global_permissions),
                 {"view_todo", "change_todo"},
             )
 

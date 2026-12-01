@@ -16,7 +16,7 @@ from bloomerp.config.definition import BloomerpConfig
 from bloomerp.models import BloomerpModel
 from bloomerp.models.definition import BloomerpModelConfig
 from bloomerp.models.users.user import AbstractBloomerpUser
-from bloomerp.modules.definition import module_registry
+from bloomerp.modules.definition import MODULE_REGISTRY
 
 logger = logging.getLogger(__name__)
 colorama_init(autoreset=True)
@@ -242,14 +242,14 @@ class BloomerpConfigurationValidator:
         """Checks whether the BloomERP module registry contains loaded modules."""
         responses: list[ValidatorResponse] = []
 
-        if not module_registry.get_all():
+        if not MODULE_REGISTRY.get_all():
             responses.append(
                 ValidatorResponse(
                     validation_type=ValidationType.WARNING,
                     code="modules.registry_empty",
                     message="The BloomERP module registry is empty.",
-                    hint="Ensure module definitions are imported and module_registry.refresh() runs at startup.",
-                    subject="module_registry",
+                    hint="Ensure module definitions are imported and MODULE_REGISTRY.refresh() runs at startup.",
+                    subject="MODULE_REGISTRY",
                 )
             )
 

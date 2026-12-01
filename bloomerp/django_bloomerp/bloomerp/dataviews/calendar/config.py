@@ -6,7 +6,7 @@ from django import forms
 from django.db import models
 from django.db.models import QuerySet
 from django.utils.translation import gettext_lazy as _
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic.fields import FieldInfo
 
 from bloomerp.dataviews.definition import (
@@ -28,16 +28,39 @@ class CalendarViewMode(models.TextChoices):
 
 
 class CalendarDataView(BaseDataview):
-    """A declarative calendar dataview."""
+    """See dated records on a calendar or in a chronological list.
 
-    view_type: Literal["calendar"] = "calendar"
-    start_field: str | None = None
-    end_field: str | None = None
-    start_date_field: str | None = None
-    end_date_field: str | None = None
-    view_mode: Literal["normal", "split", "drawer"] = "drawer"
-    calendar_view_mode: Literal["day", "week", "month", "year", "list"] = "week"
-    color_grouping_field: str | None = None
+    Map model fields to event dates or times. You can show timed events and
+    all-day events together, choose a day, week, month, year, or list view,
+    and color events by a field such as status. Use a calendar for appointments,
+    deadlines, or other records you want to find by date.
+    """
+
+    view_type: Literal["calendar"] = Field(default="calendar", description="Select the calendar view.")
+    dataview_component_id: str | None = Field(
+        default="calendar", description="Registered component that renders the calendar body."
+    )
+    start_field: str | None = Field(
+        default=None, description="Date or date-time field that places the start of each event."
+    )
+    end_field: str | None = Field(
+        default=None, description="Date or date-time field that sets the end of each event range."
+    )
+    start_date_field: str | None = Field(
+        default=None, description="Start date for an all-day event. Configure this with `end_date_field`."
+    )
+    end_date_field: str | None = Field(
+        default=None, description="Exclusive end date for an all-day event. Configure this with `start_date_field`."
+    )
+    view_mode: Literal["normal", "split", "drawer"] = Field(
+        default="drawer", description="Choose how the calendar opens the details of a selected event."
+    )
+    calendar_view_mode: Literal["day", "week", "month", "year", "list"] = Field(
+        default="week", description="Calendar period or list layout to display by default."
+    )
+    color_grouping_field: str | None = Field(
+        default=None, description="Field whose values determine event colors and the legend."
+    )
     application_field_options: ClassVar[dict[str, Literal["single", "multiple"]]] = {
         "start_field": "single",
         "end_field": "single",

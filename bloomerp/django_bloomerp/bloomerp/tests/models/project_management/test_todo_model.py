@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from bloomerp.models.definition import ObjectAction, ObjectHTMLAction, get_object_actions
+from bloomerp.services.action_services import get_object_actions, iter_actions
 from bloomerp.models.project_management.todo import Todo, TodoStatus
 from bloomerp.tests.base import BloomerpModelTestCase, ModelScenario
 
@@ -17,14 +17,8 @@ class TestTodoModel(BloomerpModelTestCase):
         """Keep completion and developer branch-copy actions out of the framework."""
         config = self.get_model_config()
         self.assertIsNotNone(config)
-        for action in get_object_actions(Todo, surface="detail"):
-            with self.subTest(action=action):
-                if isinstance(action, ObjectAction):
-                    self.assertNotEqual(action.id, "mark_as_completed")
-                if isinstance(action, ObjectHTMLAction):
-                    self.assertNotEqual(
-                        action.template_name, "models/todo/copy_git_branch_name.html"
-                    )
+        ids = {action.id for action in iter_actions(get_object_actions(Todo, surface="detail"))}
+        self.assertTrue(ids.isdisjoint({"mark_as_completed", "copy_git_branch_name"}))
 
     def test_existing_branch_name_property_remains_compatible(self) -> None:
         """Keep the public branch-name helper stable for existing client callers."""

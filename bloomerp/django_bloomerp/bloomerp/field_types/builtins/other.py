@@ -55,6 +55,7 @@ if TYPE_CHECKING:
 
 PROPERTY = FieldTypeDefinition(
     id="Property",
+    description="Expose a computed model attribute as a field in Bloomerp.",
     icon="fa-solid fa-sliders",
     label="Property",
     lookups=(),
@@ -64,6 +65,7 @@ PROPERTY = FieldTypeDefinition(
 
 FILE_FIELD = FieldTypeDefinition(
     id="FileField",
+    description="Store a reference to an uploaded file in Django storage.",
     icon="fa-solid fa-file",
     model_field_cls=models.FileField,
     label="File Field",
@@ -85,6 +87,7 @@ FILE_FIELD = FieldTypeDefinition(
 
 IMAGE_FIELD = FieldTypeDefinition(
     id="ImageField",
+    description="Store an uploaded image and validate it as an image.",
     icon="fa-solid fa-image",
     model_field_cls=models.ImageField,
     label="Image Field",
@@ -103,6 +106,7 @@ IMAGE_FIELD = FieldTypeDefinition(
 
 UUID_FIELD = FieldTypeDefinition(
     id="UUIDField",
+    description="Store a universally unique identifier.",
     icon="fa-solid fa-fingerprint",
     model_field_cls=models.UUIDField,
     label="UUID Field",
@@ -113,6 +117,7 @@ UUID_FIELD = FieldTypeDefinition(
 
 BINARY_FIELD = FieldTypeDefinition(
     id="BinaryField",
+    description="Store raw bytes in a database field.",
     icon="fa-solid fa-code",
     model_field_cls=models.BinaryField,
     label="Binary Field",
@@ -123,6 +128,7 @@ BINARY_FIELD = FieldTypeDefinition(
 JSON_FIELD = FieldTypeDefinition(
     form_factory=form(forms.JSONField),
     id="JSONField",
+    description="Store JSON values, including objects, arrays, and nested data.",
     icon="fa-solid fa-code",
     model_field_cls=models.JSONField,
     label="JSON Field",
@@ -147,6 +153,7 @@ JSON_FIELD = FieldTypeDefinition(
 
 ARRAY_FIELD = FieldTypeDefinition(
     id="ArrayField",
+    description="Expose the values in a PostgreSQL array as a field in Bloomerp.",
     icon="fa-solid fa-list-ol",
     label="Array Field",
     lookups=(lookups.CONTAINS, lookups.IS_NULL),
@@ -155,6 +162,7 @@ ARRAY_FIELD = FieldTypeDefinition(
 
 HSTORE_FIELD = FieldTypeDefinition(
     id="HStoreField",
+    description="Expose a PostgreSQL mapping of text keys to values as a field in Bloomerp.",
     icon="fa-solid fa-box-archive",
     label="HStore Field",
     lookups=(),
@@ -163,6 +171,7 @@ HSTORE_FIELD = FieldTypeDefinition(
 
 STATUS_FIELD = FieldTypeDefinition(
     id="StatusField",
+    description="Store a status choice with an associated color for display.",
     icon="fa-solid fa-signal",
     label="Status Field",
     model_field_cls=StatusField,
@@ -227,6 +236,7 @@ def file_field_is_null_q_factory(
 
 BLOOMERP_FILE_FIELD = FieldTypeDefinition(
     id="BloomerpFileField",
+    description="Attach one or more files to a record through Bloomerp's file library.",
     icon="fa-solid fa-file-lines",
     label="Bloomerp File Field",
     model_field_cls=BloomerpFileField,

@@ -63,7 +63,7 @@ def notification_filters(
 
 
 IN_APP_NOTIFICATIONS = InboxFolderTypeDefinition(
-    key="in_app_notifications",
+    id="in_app_notifications",
     name="Notifications",
     description="All in-app notifications",
     icon="fa fa-bell",
@@ -86,7 +86,7 @@ IN_APP_NOTIFICATIONS = InboxFolderTypeDefinition(
     is_default=True,
     default_sources=[
         InboxSignalSource(
-            key="document_signing.signature_required",
+            id="document_signing.signature_required",
             signal="django.db.models.signals.post_save",
             sender="bloomerp.models.document_signing.signature_event.SignatureEvent",
             dispatch_uid="bloomerp.inbox.document_signing.signature_required",
@@ -105,19 +105,19 @@ IN_APP_NOTIFICATIONS = InboxFolderTypeDefinition(
             run_async=False,
         ),
         InboxEventSource(
-            key="mentions.created",
+            id="mentions.created",
             folder_qs_resolver="bloomerp.communication.builtins.in_app_notifications.mention.resolve_mention_folders",
             handler="bloomerp.communication.builtins.in_app_notifications.mention.handle_mentions",
             run_async=False,
         ),
         InboxEventSource(
-            key="workflow.result",
+            id="workflow.result",
             folder_qs_resolver="bloomerp.communication.builtins.in_app_notifications.workflow.resolve_workflow_notification_folders",
             handler="bloomerp.communication.builtins.in_app_notifications.workflow.handle_workflow_result",
             run_async=False,
         ),
         InboxEventSource(
-            key="system.message",
+            id="system.message",
             folder_qs_resolver=(
                 "bloomerp.communication.builtins.in_app_notifications.inbox_sources."
                 "resolve_system_message_folders"
@@ -129,7 +129,7 @@ IN_APP_NOTIFICATIONS = InboxFolderTypeDefinition(
             run_async=False,
         ),
         InboxSignalSource(
-            key="form.submission.created",
+            id="form.submission.created",
             signal="django.db.models.signals.post_save",
             sender="bloomerp.models.forms.form_submission.FormSubmission",
             dispatch_uid="bloomerp.inbox.form_submission.created",
@@ -148,7 +148,7 @@ IN_APP_NOTIFICATIONS = InboxFolderTypeDefinition(
             run_async=False,
         ),
         InboxSignalSource(
-            key="workflow.approval_required",
+            id="workflow.approval_required",
             signal="django.db.models.signals.post_save",
             sender="bloomerp.models.automation.workflow_run_step.WorkflowRunStep",
             folder_qs_resolver="bloomerp.communication.builtins.in_app_notifications.signals.workflow_approval_required.resolve",

@@ -26,7 +26,7 @@ def get_default_display_fields() -> dict:
               Structure: {"table": [], "kanban": [], "calendar": []}
               Each list contains ApplicationField IDs in display order.
     """
-    return {view_type.key: [] for view_type in DATAVIEW_REGISTRY.values()}
+    return {view_type.id: [] for view_type in DATAVIEW_REGISTRY.values()}
 
 
 class UserListViewPreference(DefaultFiltersMixin, BaseViewPreference):
@@ -66,7 +66,7 @@ class UserListViewPreference(DefaultFiltersMixin, BaseViewPreference):
     view_type = models.CharField(
         max_length=50,
         choices=get_dataview_type_choices,
-        default=DATAVIEW_REGISTRY.get("table").key,
+        default=DATAVIEW_REGISTRY.get("table").id,
         verbose_name=_("View Type"),
     )
     class ViewMode(models.TextChoices):

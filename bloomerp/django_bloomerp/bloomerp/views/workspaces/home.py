@@ -1,3 +1,4 @@
+import time
 from typing import Any
 
 from django.views.generic import TemplateView
@@ -24,7 +25,7 @@ class BloomerpHomeView(BaseWorkspaceView, TemplateView):
         """Render the selected workspace or the shared permission-scoped root modules."""
         context = super().get_context_data(**kwargs)
         workspace = self.get_workspace()
-
+        
         if workspace:
             context.update(self.get_workspace_template_context())
             context["show_module_selector"] = True

@@ -52,7 +52,7 @@ def process_provider(
     provider = VOIP_PROVIDER_REGISTRY.get(request.POST.get("provider", ""))
     if provider is None:
         return WizardError(message=_("Select a VoIP provider."), step=0)
-    orchestrator.set_session_data("provider", provider.key)
+    orchestrator.set_session_data("provider", provider.id)
     return None
 
 
@@ -160,7 +160,7 @@ class CreateVoIPConnectionView(WizardMixin, BaseBloomerpView, TemplateView):
             with transaction.atomic():
                 connection = VoIPConnection.objects.create(
                     name=form.configuration.name,
-                    provider=form.provider.key,
+                    provider=form.provider.id,
                     external_account_id=form.configuration.external_account_id(),
                     settings=settings,
                     status="draft",

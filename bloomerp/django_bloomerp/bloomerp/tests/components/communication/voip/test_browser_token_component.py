@@ -1,4 +1,3 @@
-from dataclasses import replace
 from unittest.mock import patch
 from bloomerp.communication.builtins.voip.registry import VOIP_PROVIDER_REGISTRY
 
@@ -63,20 +62,17 @@ class TestBrowserTokenComponent(ComponentFixtures, BloomerpComponentTestCase):
     def prepare_driver(self, scenario: RequestScenario) -> None:
         """Change only provider metadata to select a different frontend transport."""
         self.prepare_request(scenario)
-        provider = replace(
-            VOIP_PROVIDER_REGISTRY.get(self.connection.provider),
-            browser_driver="alternate-sdk",
-        )
+        original = VOIP_PROVIDER_REGISTRY.get(self.connection.provider)
+        provider = original.model_copy(update={"browser_driver": "alternate-sdk"})
         self.enterContext(
-            patch.dict(VOIP_PROVIDER_REGISTRY._registry, {provider.key: provider})
+            patch.dict(VOIP_PROVIDER_REGISTRY._registry, {provider.id: provider})
         )
 
     def prepare_no_driver(self, scenario: RequestScenario) -> None:
         """Keep voice access but declare no browser transport support."""
         self.prepare_request(scenario)
-        provider = replace(
-            VOIP_PROVIDER_REGISTRY.get(self.connection.provider), browser_driver=""
-        )
+        original = VOIP_PROVIDER_REGISTRY.get(self.connection.provider)
+        provider = original.model_copy(update={"browser_driver": ""})
         self.enterContext(
-            patch.dict(VOIP_PROVIDER_REGISTRY._registry, {provider.key: provider})
+            patch.dict(VOIP_PROVIDER_REGISTRY._registry, {provider.id: provider})
         )

@@ -237,12 +237,13 @@ class TestConversationCalling(CallFixtures, BloomerpComponentTestCase):
         """Use another provider identity with audio-only calling hooks."""
         self.prepare_browser_call(scenario)
         provider = IM_PROVIDER_REGISTRY.get("internal")
-        alternate = replace(
-            provider,
-            key="alternate",
-            calling=replace(
-                provider.calling, capabilities_resolver=audio_call_capabilities
-            ),
+        alternate = provider.model_copy(
+            update={
+                "id": "alternate",
+                "calling": replace(
+                    provider.calling, capabilities_resolver=audio_call_capabilities
+                ),
+            }
         )
         self.provider_patch = patch.dict(
             IM_PROVIDER_REGISTRY._registry, {"alternate": alternate}

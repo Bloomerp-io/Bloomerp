@@ -151,7 +151,11 @@ def completion_context(
 
 
 class SigningWizardMixin(WizardMixin):
-    """Compose three signing steps after an optional source-selection prefix."""
+    """Reuse the preparation, signing action, and completion steps for a PDF.
+
+    Implement `get_signing_file()` to supply an authorized file. Override
+    `get_signing_step_offset()` when the wizard starts with source selection.
+    """
 
     def get_signing_step_offset(self) -> int:
         """Start standalone signing at preparation; source wizards override this offset."""

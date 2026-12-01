@@ -1,0 +1,12 @@
+{% load i18n %}
+<div bloomerp-component="policy-content-editor"
+     data-content-type-field="{{ content_type_field }}"
+     data-editor-url="{{ editor_url }}">
+    <input type="hidden" name="{{ widget.name }}" value="{{ widget.value }}"
+           data-policy-content{% if widget.attrs.id %} id="{{ widget.attrs.id }}"{% endif %}
+           {% if widget.attrs.disabled %}disabled{% endif %}>
+    <div data-policy-editor-message role="status">
+        {% translate "Choose a content type to configure permissions." %}
+    </div>
+    <div data-policy-editor-target></div>
+</div>

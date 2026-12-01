@@ -146,6 +146,11 @@ export default abstract class BaseSectionedLayoutContainer<TItem extends BaseSec
         void item;
     }
 
+    /** Let a layout opt out of moving focus when its read view mounts. */
+    protected shouldFocusFirstItemOnMount(): boolean {
+        return true;
+    }
+
     /** Bind layout editing, navigation, and settings requests to this container. */
     public initialize(): void {
         if (!this.element) return;
@@ -207,11 +212,10 @@ export default abstract class BaseSectionedLayoutContainer<TItem extends BaseSec
             });
         };
 
-        this.setupDnD();
         const initEditMode = this.parseBooleanDatasetValue(this.element.dataset.initEdit);
         if (initEditMode) {
             this.setEditMode(true);
-        } else if (this.items.length > 0) {
+        } else if (this.items.length > 0 && this.shouldFocusFirstItemOnMount()) {
             this.focusItemByIndex(0);
         }
     }
@@ -266,11 +270,12 @@ export default abstract class BaseSectionedLayoutContainer<TItem extends BaseSec
         this.setEditMode(!this.editMode);
     }
 
+    /** Update layout controls and attach sortable interactions while editing. */
     protected setEditMode(enabled: boolean): void {
         this.editMode = enabled;
         this.items.forEach((item) => item.setEditMode(this.editMode));
         this.updateRowControlVisibility();
-        this.updateSortableDisabledState();
+        this.refreshSortables();
 
         if (this.editMode) {
             if (this.rowElements.length > 0) {
@@ -645,10 +650,6 @@ export default abstract class BaseSectionedLayoutContainer<TItem extends BaseSec
         }
 
         this.focusItemByIndex(this.focusedItemIndex + (key === "ArrowRight" ? 1 : -1));
-    }
-
-    protected setupDnD(): void {
-        this.refreshSortables();
     }
 
     protected reindexItems(): void {
@@ -1073,10 +1074,12 @@ export default abstract class BaseSectionedLayoutContainer<TItem extends BaseSec
         this.sidebarSortable = null;
     }
 
+    /** Create sortables only in edit mode so they cannot restore form input state in read mode. */
     protected refreshSortables(): void {
         if (!this.layoutRoot) return;
 
         this.destroySortables();
+        if (!this.editMode) return;
         this.rowSortable = Sortable.create(this.layoutRoot, {
             animation: 180,
             easing: "cubic-bezier(0.22, 1, 0.36, 1)",
@@ -1086,7 +1089,6 @@ export default abstract class BaseSectionedLayoutContainer<TItem extends BaseSec
             fallbackOnBody: true,
             fallbackTolerance: BaseSectionedLayoutContainer.DRAG_START_TOLERANCE_PX,
             swapThreshold: BaseSectionedLayoutContainer.DRAG_SWAP_THRESHOLD,
-            disabled: !this.editMode,
             ghostClass: "workspace-row--drag-ghost",
             chosenClass: "workspace-row--drag-chosen",
             dragClass: "workspace-row--dragging",
@@ -1110,7 +1112,6 @@ export default abstract class BaseSectionedLayoutContainer<TItem extends BaseSec
                     emptyInsertThreshold: 24,
                     swapThreshold: BaseSectionedLayoutContainer.DRAG_SWAP_THRESHOLD,
                     invertSwap: true,
-                    disabled: !this.editMode,
                     ghostClass: "workspace-tile--drag-ghost",
                     chosenClass: "workspace-tile--drag-chosen",
                     dragClass: "workspace-tile--dragging",
@@ -1136,19 +1137,12 @@ export default abstract class BaseSectionedLayoutContainer<TItem extends BaseSec
                 forceFallback: true,
                 fallbackOnBody: true,
                 fallbackTolerance: BaseSectionedLayoutContainer.DRAG_START_TOLERANCE_PX,
-                disabled: !this.editMode,
                 ghostClass: "workspace-sidebar-item--drag-ghost",
                 chosenClass: "workspace-sidebar-item--drag-chosen",
                 dragClass: "workspace-sidebar-item--dragging",
                 onMove: (event) => this.canDragSidebarItem(event.dragged as HTMLElement | null),
             });
         }
-    }
-
-    protected updateSortableDisabledState(): void {
-        this.rowSortable?.option("disabled", !this.editMode);
-        this.gridSortables.forEach((sortable) => sortable.option("disabled", !this.editMode));
-        this.sidebarSortable?.option("disabled", !this.editMode);
     }
 
     protected onRowSortEnd(event: SortableEvent): void {

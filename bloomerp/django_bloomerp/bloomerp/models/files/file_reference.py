@@ -12,18 +12,75 @@ from django.utils.translation import gettext_lazy as _
 
 from bloomerp.files.querysets import FileIntegrityQuerySet
 from bloomerp.models import BloomerpModel
-from bloomerp.models.definition import BloomerpModelConfig, StringSearchSettings
+from bloomerp.models.definition import BloomerpModelConfig, SearchSettings
 from bloomerp.modules.file_management import FileManagement
 
 FILE_REFERENCE_CONFIG = BloomerpModelConfig(
     module=FileManagement,
+    description="Links stored files to records, attachment fields, or rich-text placements.",
     is_internal=True,
-    string_search_settings=StringSearchSettings(allow_global_search=False),
+    string_search_settings=SearchSettings(allow_global_search=False),
 )
 
 
 class FileReference(BloomerpModel):
-    """Track one file usage without owning or deleting the underlying stored content."""
+    """Track one use of a stored file.
+
+    A file can have references from multiple records. Deleting a reference
+    leaves the file and any other references in place.
+
+    <!--START_BLOOMERP_EXAMPLE title="Attach a stored file to a to-do" kind="usage"-->
+    In server-side code, pass a saved file and a saved to-do the caller can
+    update. `create_reference()` reuses the attachment if it already exists.
+
+    ```python
+    from bloomerp.models.files.file_node import FileNode
+    from bloomerp.models.files.file_reference import FileReference
+    from bloomerp.models.project_management.todo import Todo
+
+
+    def attach_file_to_todo(file: FileNode, todo: Todo) -> FileReference:
+        '''Link an existing stored file to a to-do.'''
+        return file.create_reference(todo)
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+
+    <!--START_BLOOMERP_EXAMPLE title="Share one file across two records" kind="usage"-->
+    Starting with a saved `file`, create a separate reference for each to-do.
+    Both references point to the same stored file.
+
+    ```python
+    from bloomerp.models.project_management.todo import Todo
+
+    review = Todo.objects.create(title="Review the launch checklist")
+    publish = Todo.objects.create(title="Publish the launch checklist")
+
+    review_attachment = file.create_reference(review)
+    publish_attachment = file.create_reference(publish)
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+
+    <!--START_BLOOMERP_EXAMPLE title="List a to-do's record attachments" kind="usage"-->
+    Use the `files` relation on the saved `review` to-do. Filtering for an
+    empty `application_field` selects attachments linked directly to the
+    record. Load the file nodes in the same query with `select_related()`.
+
+    ```python
+    attachments = review.files.filter(application_field__isnull=True).select_related("file")
+    for attachment in attachments:
+        print(attachment.file.name)
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+
+    <!--START_BLOOMERP_EXAMPLE title="Remove one record's attachment" kind="usage"-->
+    Delete the reference to detach the file from the review to-do. The stored
+    file and the publish to-do's attachment remain available.
+
+    ```python
+    review_attachment.delete()
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+    """
 
     class Meta(BloomerpModel.Meta):
         db_table = "bloomerp_file_reference"

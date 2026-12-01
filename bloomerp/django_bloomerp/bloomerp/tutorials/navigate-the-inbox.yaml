@@ -1,0 +1,128 @@
+schema_version: 1
+tutorial:
+  source_key: navigate-the-inbox
+  name: Navigate the Inbox
+  description: >-
+    <p>Switch folders, find a message, and move between items without
+    leaving the Inbox.</p>
+  available_to_all: true
+  topics: [getting-started]
+  revisions:
+    - number: 1
+      published_at: "2026-11-26T00:00:00+01:00"
+      trigger_route: inbox
+      auto_start: false
+      steps:
+        - sequence: 1
+          key: open-folder-menu
+          name: Open the folder menu
+          destination_route: inbox
+          show_as_tooltip: true
+          include_backdrop: false
+          advance_mode: click
+          advance_delay_ms: 200
+          hide_next_button: true
+          text: >-
+            <p>Select the current folder name above the message list to see
+            the folders in this inbox.</p>
+          interaction:
+            highlights:
+              - {id: folders, label: Folder menu, selector: '#select-folder-dropdown > button[aria-expanded="false"]', allow_interaction: true}
+            tooltip_highlight_id: folders
+            advance_highlight_id: folders
+            before: []
+            after: []
+
+        - sequence: 2
+          key: choose-folder
+          name: Switch to Notifications
+          show_as_tooltip: true
+          include_backdrop: false
+          advance_mode: click
+          advance_delay_ms: 200
+          hide_next_button: true
+          text: >-
+            <p>Choose <strong>Notifications</strong> to see alerts from
+            BloomERP. This menu also lets you switch to <strong>All</strong>,
+            <strong>Messages</strong>, or a connected email folder.</p>
+          interaction:
+            highlights:
+              - {id: notifications, label: Notifications, selector: '#select-folder-dropdown button.inbox-folder-type-in_app_notifications', allow_interaction: true}
+            tooltip_highlight_id: notifications
+            advance_highlight_id: notifications
+            before: []
+            after: []
+
+        - sequence: 3
+          key: open-filters
+          name: Open the Filters menu
+          show_as_tooltip: true
+          include_backdrop: false
+          advance_mode: click
+          advance_delay_ms: 200
+          hide_next_button: true
+          text: >-
+            <p>Select the funnel-shaped <strong>Filters</strong> button to see
+            the choices for Notifications.</p>
+          interaction:
+            highlights:
+              - {id: filters, label: Filters, selector: '#inbox[data-inbox-folder-type="in_app_notifications"] #select-filter-dropdown > button[aria-expanded="false"]', allow_interaction: true}
+            tooltip_highlight_id: filters
+            advance_highlight_id: filters
+            before: []
+            after: []
+
+        - sequence: 4
+          key: filter-inbox
+          name: Find unread items
+          show_as_tooltip: true
+          include_backdrop: false
+          advance_mode: click
+          advance_delay_ms: 200
+          hide_next_button: true
+          text: >-
+            <p>Choose <strong>Unread</strong> to show only notifications
+            you haven’t opened yet.</p>
+          interaction:
+            highlights:
+              - {id: unread, label: Unread, selector: '#select-filter-dropdown button[data-inbox-filter-key="unread"]', allow_interaction: true}
+            tooltip_highlight_id: unread
+            advance_highlight_id: unread
+            before: []
+            after: []
+
+        - sequence: 5
+          key: search-folder
+          name: Search the current folder
+          show_as_tooltip: true
+          include_backdrop: false
+          advance_mode: input
+          advance_delay_ms: 650
+          hide_next_button: true
+          text: >-
+            <p>Type a word from a subject you recognize into <strong>Search
+            inbox</strong>. If the folder is empty, try <strong>welcome</strong>.
+            Results update as you type.</p>
+            <p>Press <strong>⌘/</strong> on Mac or <strong>Ctrl+/</strong>
+            on Windows or Linux to focus this search box.</p>
+          interaction:
+            highlights:
+              - {id: search, label: Search inbox, selector: '#inbox-search-input', allow_interaction: true}
+            tooltip_highlight_id: search
+            advance_highlight_id: search
+            before: []
+            after: []
+
+        - sequence: 6
+          key: read-message
+          name: Open and read an item
+          include_backdrop: false
+          text: >-
+            <p>Select a result to open it in the reading pane, or clear the
+            search box to return to the folder. Opening an unread
+            item marks it as read. If a conversation shows a chevron, expand
+            it to see related messages.</p>
+            <p>From the search box, press <strong>↓</strong> to move into the
+            list. Use <strong>↑</strong> and <strong>↓</strong> to move between
+            rows and <strong>Enter</strong> to open the selected item. Use
+            <strong>Close message</strong> in the reading pane to close it.</p>

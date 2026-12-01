@@ -6,14 +6,15 @@ from django.db import connection, models
 from django.db.models import Max, Min
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
-from django.utils.translation import gettext_noop
+from django.utils.translation import gettext, gettext_noop
 
+from bloomerp.actions import OBJECT_ACTION_REGISTRY, ObjectActionDefinition
+from bloomerp.actions.builtins import modal_action_attrs
 from bloomerp.automation.serialization import OUTPUT_UNSET, serialize_workflow_value
 from bloomerp.dataviews.table.config import TableDataView
 from bloomerp.models.automation import workflow
 from bloomerp.models.automation.workflow_run_step import WorkflowRunStepStatus
 from bloomerp.models.definition import (
-    get_default_object_actions,
     ActivityLogSettings,
     BloomerpModelConfig,
     DetailViewSettings,
@@ -21,7 +22,6 @@ from bloomerp.models.definition import (
     LayoutItem,
     LayoutRow,
     ModelViewSettings,
-    ObjectModalAction,
 )
 from bloomerp.models.mixins import TimestampModelMixin
 from bloomerp.models.mixins.absolute_url_model_mixin import AbsoluteUrlModelMixin
@@ -164,19 +164,6 @@ class WorkflowRun(
             )],
             skip_views=["files", "document_templates"],
         ),
-        object_actions=lambda model: [
-            *get_default_object_actions(model),
-            ObjectModalAction(
-                id="approve_step",
-                label=gettext_noop("Approve"),
-                endpoint=lambda context: reverse(
-                    "components_automation_approve_workflow_continuation",
-                    kwargs={"workflow_run_id": context.object.pk},
-                ),
-                should_render_func=lambda context: context.object.status == WorkflowRunStatus.PAUSED,
-                modal_title=gettext_noop("Approve workflow continuation")
-            )
-        ],
         activity_log_settings=ActivityLogSettings(enabled=False),
         tiles=[
             AnalyticsTileConfig(
@@ -507,3 +494,19 @@ class WorkflowRun(
         """Returns there were in the workflow
         """
         return self.steps.all().count()
+
+
+OBJECT_ACTION_REGISTRY.register(
+    "approve_step",
+    ObjectActionDefinition(
+        models=WorkflowRun,
+        id="approve_step",
+        label=gettext_noop("Approve"),
+        description="Open the continuation approval form for a paused workflow run.",
+        is_visible=lambda context: isinstance(context.object, WorkflowRun) and context.object.status == WorkflowRunStatus.PAUSED,
+        get_button_attrs=lambda context: modal_action_attrs(
+            reverse("components_automation_approve_workflow_continuation", kwargs={"workflow_run_id": context.object.pk}),
+            gettext("Approve workflow continuation"),
+        ),
+    ),
+)

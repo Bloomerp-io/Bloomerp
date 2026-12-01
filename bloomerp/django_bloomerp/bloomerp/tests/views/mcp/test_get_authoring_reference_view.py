@@ -16,9 +16,7 @@ from pydantic import Field
 from bloomerp.automation.base_executor import BaseExecutor
 from bloomerp.automation.ports import WorkflowNodeOutputPort
 from bloomerp.automation.registry import WORKFLOW_NODE_REGISTRY, WorkflowNodeDefinition
-from bloomerp.models.access_control.field_policy import FieldPolicy
 from bloomerp.models.access_control.policy import Policy
-from bloomerp.models.access_control.row_policy import RowPolicy
 from bloomerp.models.automation.workflow import Workflow
 from bloomerp.models.workspaces.workspace import Workspace
 from bloomerp.oauth import oauth_enabled
@@ -166,13 +164,12 @@ class TestGetAuthoringReferenceView(BloomerpMcpViewTestCase):
         """Grant read access through an assigned policy's global permissions."""
         permission = self.permission_for_scenario(scenario)
         policy = Policy.objects.create(
-            name="Authoring reference policy",
-            row_policy=RowPolicy.objects.create(content_type=permission.content_type),
-            field_policy=FieldPolicy.objects.create(
-                name="Authoring reference fields", content_type=permission.content_type, rule={},
-            ),
+            name='Authoring reference policy',
+            content_type=permission.content_type,
+            content={"access_rules": [{"row_permissions": [], "field_permissions": {}}]},
         )
-        policy.global_permissions.add(permission)
+        policy.content["global_permissions"] = [(permission).codename]
+        policy.save(update_fields=["content"])
         policy.users.add(scenario.user)
 
     def get_test_scenarios(self) -> list[McpRequestScenario]:
@@ -279,7 +276,8 @@ class AuthoringReferenceExtensionTests(SimpleTestCase):
         """
         tile_before = self.read_reference({"kind": "tile"})
         node_before = self.read_reference({"kind": "workflow_node"})
-        TILE_TYPE_REGISTRY.register("TARGETED_EXTENSION", TileTypeDefinition(
+        TILE_TYPE_REGISTRY.register(TileTypeDefinition(
+            id="TARGETED_EXTENSION",
             name="Extension", description="Extension tile.", model=ReferenceExtensionTile,
         ))
         self.addCleanup(TILE_TYPE_REGISTRY.unregister, "TARGETED_EXTENSION")

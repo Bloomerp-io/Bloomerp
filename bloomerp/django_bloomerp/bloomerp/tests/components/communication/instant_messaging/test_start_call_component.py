@@ -156,9 +156,8 @@ class TestStartCallComponent(CallFixtures, BloomerpComponentTestCase):
     def no_calling(self, scenario: RequestScenario) -> None:
         """Remove the capability contract from the registered provider."""
         self.prepare_call(scenario)
-        provider = replace(
-            IM_PROVIDER_REGISTRY.get(self.chat.provider_key), calling=None
-        )
+        original = IM_PROVIDER_REGISTRY.get(self.chat.provider_key)
+        provider = original.model_copy(update={"calling": None})
         self.provider_patch = patch.dict(
             IM_PROVIDER_REGISTRY._registry, {"INTERNAL": provider}
         )
@@ -169,9 +168,8 @@ class TestStartCallComponent(CallFixtures, BloomerpComponentTestCase):
         """Advertise an audio-only provider to reject a video request."""
         self.prepare_call(scenario)
         original = IM_PROVIDER_REGISTRY.get(self.chat.provider_key)
-        provider = replace(
-            original,
-            calling=replace(original.calling, capabilities_resolver=audio_only),
+        provider = original.model_copy(
+            update={"calling": replace(original.calling, capabilities_resolver=audio_only)}
         )
         self.provider_patch = patch.dict(
             IM_PROVIDER_REGISTRY._registry, {"INTERNAL": provider}
@@ -183,10 +181,11 @@ class TestStartCallComponent(CallFixtures, BloomerpComponentTestCase):
         """Use an alternate registered provider key and its own call handler."""
         self.prepare_call(scenario)
         original = IM_PROVIDER_REGISTRY.get(self.chat.provider_key)
-        provider = replace(
-            original,
-            key="custom_calls",
-            calling=replace(original.calling, start_handler=alternate_call),
+        provider = original.model_copy(
+            update={
+                "id": "custom_calls",
+                "calling": replace(original.calling, start_handler=alternate_call),
+            }
         )
         self.provider_patch = patch.dict(
             IM_PROVIDER_REGISTRY._registry, {"CUSTOM_CALLS": provider}

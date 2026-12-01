@@ -48,6 +48,8 @@ from bloomerp.field_types.registry import (
 from bloomerp.field_types.builtins.display import standard_display_options
 from bloomerp.field_types.lookups import TEXT_LOOKUPS
 
+DEFAULT_TEXT_ROWS = 8
+
 
 def choice_colors_option(application_field: ApplicationField) -> forms.Field:
     """Build editable mappings restricted to the field's current choice values."""
@@ -175,6 +177,49 @@ def char_widget(context: FieldContext) -> forms.Widget:
     return result
 
 
+def text_rows_option(application_field: ApplicationField) -> forms.IntegerField:
+    """Accept a positive number of visible editor rows."""
+    return forms.IntegerField(min_value=1)
+
+
+def include_toolbar_option(application_field: ApplicationField) -> forms.BooleanField:
+    """Let layout editors show or hide the formatting toolbar."""
+    return forms.BooleanField()
+
+
+def text_display_options(
+    application_field: ApplicationField,
+) -> tuple[FieldDisplayOption, ...]:
+    """Add height and toolbar settings to the common text field options."""
+    return (
+        *standard_display_options(application_field),
+        FieldDisplayOption(
+            id="rows",
+            label=_("Height (rows)"),
+            form_factory=text_rows_option,
+            default=DEFAULT_TEXT_ROWS,
+        ),
+        FieldDisplayOption(
+            id="include_toolbar",
+            label=_("Include toolbar"),
+            form_factory=include_toolbar_option,
+            default=True,
+        ),
+    )
+
+
+def text_widget(context: FieldContext) -> forms.Widget:
+    """Apply saved TextField display settings to the rich-text editor."""
+    try:
+        rows = int(str(context.layout_config.get("rows", DEFAULT_TEXT_ROWS)))
+    except ValueError:
+        rows = DEFAULT_TEXT_ROWS
+    attrs = {**context.attrs, "editor_rows": rows if rows > 0 else DEFAULT_TEXT_ROWS}
+    if "include_toolbar" in context.layout_config:
+        attrs["include_toolbar"] = context.layout_config["include_toolbar"]
+    return BloomerpTextEditorWidget(attrs=attrs)
+
+
 def render_choice_value(
     application_field: ApplicationField, instance: models.Model
 ) -> Any:
@@ -195,6 +240,7 @@ CHAR_FIELD = FieldTypeDefinition(
     form_factory=form(forms.CharField),
     widget_factory=char_widget,
     id="CharField",
+    description="Store short text such as a name, title, or reference number, with a configurable length limit.",
     icon="fa-solid fa-font",
     model_field_cls=models.CharField,
     label="Char Field",
@@ -206,6 +252,7 @@ CHAR_FIELD = FieldTypeDefinition(
 )
 CODE_FIELD = FieldTypeDefinition(
     id="CodeField",
+    description="Store source code and edit it with syntax highlighting for the configured language.",
     icon="fa-solid fa-code",
     model_field_cls=CodeField,
     label="Code Field",
@@ -215,6 +262,7 @@ CODE_FIELD = FieldTypeDefinition(
 CHOICE_FIELD = FieldTypeDefinition(
     render_value=render_choice_value,
     id="ChoiceField",
+    description="Store one value from a predefined set of text choices and display its human-readable label.",
     icon="fa-solid fa-list",
     model_field_cls=models.CharField,
     label="Choice Field",
@@ -228,16 +276,18 @@ CHOICE_FIELD = FieldTypeDefinition(
 TEXT_FIELD = FieldTypeDefinition(
     form_factory=form(forms.CharField),
     id="TextField",
+    description="Store longer, multiline text such as a description or note.",
     icon="fa-solid fa-align-left",
     model_field_cls=models.TextField,
     label="Text Field",
     lookups=tuple(TEXT_LOOKUPS),
     construction=FieldConstruction(options=COMMON_FIELD_OPTIONS),
-    widget_factory=widget(BloomerpTextEditorWidget, attrs={}),
-    display_options=standard_display_options,
+    widget_factory=text_widget,
+    display_options=text_display_options,
 )
 EMAIL_FIELD = FieldTypeDefinition(
     id="EmailField",
+    description="Store an email address and validate its format.",
     icon="fa-solid fa-envelope",
     model_field_cls=models.EmailField,
     label="Email Field",
@@ -252,6 +302,7 @@ EMAIL_FIELD = FieldTypeDefinition(
 )
 URL_FIELD = FieldTypeDefinition(
     id="URLField",
+    description="Store a web address and validate its URL format.",
     widget_factory=widget(URLWidget),
     icon="fa-solid fa-link",
     model_field_cls=models.URLField,
@@ -267,6 +318,7 @@ URL_FIELD = FieldTypeDefinition(
 )
 ADDRESS_FIELD = FieldTypeDefinition(
     id="AddressField",
+    description="Store a structured postal address as JSON and edit its parts in an address widget.",
     icon="fa-solid fa-location-dot",
     model_field_cls=AddressField,
     label="Address Field",
@@ -280,6 +332,7 @@ ADDRESS_FIELD = FieldTypeDefinition(
 )
 PHONE_NUMBER_FIELD = FieldTypeDefinition(
     id="PhoneNumberField",
+    description="Store a telephone number and edit it with Bloomerp's phone number widget.",
     icon="fa-solid fa-phone",
     model_field_cls=PhoneNumberField,
     label="Phone Number Field",
@@ -293,6 +346,7 @@ PHONE_NUMBER_FIELD = FieldTypeDefinition(
 )
 SLUG_FIELD = FieldTypeDefinition(
     id="SlugField",
+    description="Store a URL-friendly identifier for a record.",
     icon="fa-solid fa-tag",
     model_field_cls=models.SlugField,
     label="Slug Field",
@@ -304,6 +358,7 @@ SLUG_FIELD = FieldTypeDefinition(
 )
 IP_ADDRESS_FIELD = FieldTypeDefinition(
     id="IPAddressField",
+    description="Store an IP address using Django's generic IP address field.",
     icon="fa-solid fa-network-wired",
     model_field_cls=models.GenericIPAddressField,
     label="IP Address Field",
@@ -315,6 +370,7 @@ IP_ADDRESS_FIELD = FieldTypeDefinition(
 )
 GENERIC_IP_ADDRESS_FIELD = FieldTypeDefinition(
     id="GenericIPAddressField",
+    description="Store an IPv4 or IPv6 address, with an optional protocol restriction.",
     icon="fa-solid fa-network-wired",
     model_field_cls=models.GenericIPAddressField,
     label="Generic IP Address Field",
@@ -326,6 +382,7 @@ GENERIC_IP_ADDRESS_FIELD = FieldTypeDefinition(
 )
 ICON_FIELD = FieldTypeDefinition(
     id="IconField",
+    description="Store an icon identifier selected through Bloomerp's icon picker.",
     icon="fa-solid fa-star",
     model_field_cls=IconField,
     label="Icon Field",
@@ -339,6 +396,7 @@ ICON_FIELD = FieldTypeDefinition(
 )
 COUNTRY_FIELD = FieldTypeDefinition(
     id="CountryField",
+    description="Choose a country and store its country code.",
     icon="fa-solid fa-globe",
     model_field_cls=CountryField,
     label="Country Field",

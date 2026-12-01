@@ -2,7 +2,7 @@
 <section class="p-4 space-y-3"><h3>{{ step.label }}</h3>
 {% for option in options %}
 <form hx-post="{% url 'components_im_start_conversation' %}" hx-target="#{{ im_prefix }}im-conversation-host" hx-swap="innerHTML settle:0ms">{% csrf_token %}
-<input type="hidden" name="provider" value="{{ provider.key }}">
+<input type="hidden" name="provider" value="{{ provider.id }}">
 {% for key, value in selected.items %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
 <input type="hidden" name="{{ step.key }}" value="{{ option.value }}">
 <button type="submit" class="btn btn-primary w-full">{{ option.label }} · {{ option.description }}</button>

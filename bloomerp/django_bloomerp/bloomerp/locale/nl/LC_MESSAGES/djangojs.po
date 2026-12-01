@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-17 12:54+0000\n"
+"POT-Creation-Date: 2026-11-30 23:58+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: nl\n"
@@ -18,6 +18,11 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.16.0\n"
+
+#: static_src/ts/components/ShortcutTooltip.ts:234
+#, fuzzy
+msgid " then "
+msgstr " dan "
 
 #: static_src/ts/components/document_signing/SignDocument.ts:89
 msgid "A PDF page could not be displayed. Reopen the signing window."
@@ -31,16 +36,21 @@ msgstr "Een PDF-pagina kon niet worden gerenderd."
 msgid "A filter name is required."
 msgstr "Een filternaam is vereist."
 
-#: static_src/ts/components/PermissionsTable.ts:393
+#: static_src/ts/components/widgets/PolicyEditorWidget.ts:349
 msgid "A row policy rule requires exactly one condition group."
 msgstr "Een rijbeleidsregel vereist precies één voorwaardengroep."
 
-#: static_src/ts/components/filters/FilterContainer.ts:103
-#: static_src/ts/components/filters/FilterContainer.ts:167
+#: static_src/ts/components/filters/FilterContainer.ts:149
+#: static_src/ts/components/filters/FilterContainer.ts:219
 #: static_src/ts/components/filters/RenderedFilters.ts:85
 #: static_src/ts/components/filters/RenderedFilters.ts:136
 msgid "AND"
 msgstr "EN"
+
+#: static_src/ts/components/widgets/PolicyEditorWidget.ts:561
+#, fuzzy
+msgid "Access rule"
+msgstr "Toegangsregel"
 
 #: static_src/ts/components/inputs/BehaviorBuilder.ts:76
 msgid "Action"
@@ -55,7 +65,12 @@ msgstr "Acties"
 msgid "Add a role first."
 msgstr "Voeg eerst een rol toe."
 
-#: static_src/ts/components/pages/PageEditor.ts:260
+#: static_src/ts/components/Tutorial.ts:1429
+#, fuzzy
+msgid "Add a step before previewing."
+msgstr "Voeg een stap toe voordat je een voorbeeld bekijkt."
+
+#: static_src/ts/components/pages/PageEditor.ts:266
 #, fuzzy
 msgid "Add a title or content before sharing this page."
 msgstr "Voeg een titel of inhoud toe voordat je deze pagina deelt."
@@ -68,22 +83,32 @@ msgstr "Actie toevoegen"
 msgid "Add at least one role."
 msgstr "Voeg ten minste één rol toe."
 
-#: static_src/ts/components/filters/FilterContainer.ts:122
+#: static_src/ts/components/filters/FilterContainer.ts:181
 msgid "Add condition"
 msgstr "Voorwaarde toevoegen"
 
-#: static_src/ts/components/filters/SavedFilters.ts:69
+#: static_src/ts/components/filters/SavedFilters.ts:70
 msgid "Add filter"
 msgstr "Filter toevoegen"
 
-#: static_src/ts/components/filters/FilterContainer.ts:73
-#: static_src/ts/components/filters/FilterContainer.ts:78
+#: static_src/ts/components/filters/FilterContainer.ts:115
+#: static_src/ts/components/filters/FilterContainer.ts:121
 msgid "Add group"
 msgstr "Groep toevoegen"
 
-#: static_src/ts/components/layouts/BaseSectionedLayoutContainer.ts:364
+#: static_src/ts/components/layouts/BaseSectionedLayoutContainer.ts:369
 msgid "Add row below"
 msgstr "Rij hieronder toevoegen"
+
+#: static_src/ts/components/Tutorial.ts:608
+#, fuzzy
+msgid "Add step"
+msgstr "Stap toevoegen"
+
+#: static_src/ts/components/Tutorial.ts:1751
+#, fuzzy
+msgid "After step action {number} could not run on {target}."
+msgstr "De actie na stap {number} kon niet worden uitgevoerd op {target}."
 
 #: static_src/ts/components/text_editor/formattingActions.ts:22
 msgid "Align center"
@@ -102,12 +127,12 @@ msgstr "Rechts uitlijnen"
 msgid "Alignment"
 msgstr "Uitlijning"
 
-#: static_src/ts/components/pages/PageEditor.ts:147
+#: static_src/ts/components/pages/PageEditor.ts:153
 #, fuzzy
 msgid "All changes saved"
 msgstr "Alle wijzigingen opgeslagen"
 
-#: static_src/ts/components/PermissionsTable.ts:440
+#: static_src/ts/components/widgets/PolicyEditorWidget.ts:396
 msgid "All objects"
 msgstr "Alle objecten"
 
@@ -115,6 +140,11 @@ msgstr "Alle objecten"
 #: static_src/ts/components/filters/RenderedFilters.ts:135
 msgid "All rows"
 msgstr "Alle rijen"
+
+#: static_src/ts/components/Tutorial.ts:647
+#, fuzzy
+msgid "Allow interaction on the advance highlight while the backdrop is on."
+msgstr "Sta interactie toe met de highlight voor doorgaan wanneer de achtergrond actief is."
 
 #: static_src/ts/components/communication/Calling.ts:379
 msgid "Allow pop-ups to open the call tab. Your call controls are available here."
@@ -124,7 +154,7 @@ msgstr "Sta pop-ups toe om het oproeptabblad te openen. Je oproepbediening is hi
 msgid "Answered on another tab or device"
 msgstr "Beantwoord op een ander tabblad of apparaat"
 
-#: static_src/ts/components/filters/FilterContainer.ts:69
+#: static_src/ts/components/filters/FilterContainer.ts:111
 #: static_src/ts/components/text_editor/utils/colorPicker.ts:32
 #: static_src/ts/components/text_editor/utils/mermaidBehavior.ts:285
 msgid "Apply"
@@ -134,7 +164,7 @@ msgstr "Toepassen"
 msgid "Assigning recipients…"
 msgstr "Ontvangers toewijzen…"
 
-#: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:299
+#: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:302
 msgid "Attachment"
 msgstr "Bijlage"
 
@@ -142,11 +172,11 @@ msgstr "Bijlage"
 msgid "Audio call"
 msgstr "Audiogesprek"
 
-#: static_src/ts/components/inbox/CalendarAvailability.ts:64
+#: static_src/ts/components/inbox/CalendarAvailability.ts:62
 msgid "Availability could not be loaded."
 msgstr "Beschikbaarheid kon niet worden geladen."
 
-#: static_src/ts/components/inbox/CalendarAvailability.ts:94
+#: static_src/ts/components/inbox/CalendarAvailability.ts:93
 #: static_src/ts/components/inbox/CalendarAvailability.ts:119
 msgid "Availability unavailable"
 msgstr "Beschikbaarheid niet beschikbaar"
@@ -163,10 +193,15 @@ msgstr "Beschikbaar op een ander tabblad"
 msgid "Available — enable ringtone sound"
 msgstr "Beschikbaar — schakel het belgeluid in"
 
-#: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:395
+#: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:397
 #: static_src/ts/utils/contextMenu.ts:164
 msgid "Back"
 msgstr "Terug"
+
+#: static_src/ts/components/Tutorial.ts:1750
+#, fuzzy
+msgid "Before step action {number} could not run on {target}."
+msgstr "De actie vóór stap {number} kon niet worden uitgevoerd op {target}."
 
 #: static_src/ts/components/behaviors/FormBehaviorRuntime.ts:237
 msgid "Behavior evaluation failed ({status})."
@@ -191,7 +226,7 @@ msgstr "De revisie van het gedragsantwoord komt niet overeen met het concept."
 msgid "Behavior target '{field}' is not rendered."
 msgstr "Gedragsdoel '{field}' wordt niet weergegeven."
 
-#: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:431
+#: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:433
 #: static_src/ts/components/text_editor/formattingActions.ts:124
 msgid "Blue"
 msgstr "Blauw"
@@ -266,9 +301,19 @@ msgstr "Annuleren"
 msgid "Checklist"
 msgstr "Checklist"
 
+#: static_src/ts/components/PolicyContentEditor.ts:70
+#, fuzzy
+msgid "Choose a content type to configure permissions."
+msgstr "Kies een inhoudstype om machtigingen te configureren."
+
 #: static_src/ts/components/document_signing/PrepareSign.ts:441
 msgid "Choose document template"
 msgstr "Documentsjabloon kiezen"
+
+#: static_src/ts/components/Tutorial.ts:1084
+#, fuzzy
+msgid "Choose highlight"
+msgstr "Highlight kiezen"
 
 #: static_src/ts/components/inbox/EmailRecipients.ts:137
 msgid "Choose one email address for this role."
@@ -278,7 +323,13 @@ msgstr "Kies één e-mailadres voor deze rol."
 msgid "Choose revision"
 msgstr "Revisie kiezen"
 
-#: static_src/ts/components/filters/FilterContainer.ts:74
+#: static_src/ts/components/Tutorial.ts:1091
+#, fuzzy
+msgid "Choose target"
+msgstr "Doel kiezen"
+
+#: static_src/ts/components/filters/FilterContainer.ts:116
+#: static_src/ts/components/filters/FilterContainer.ts:122
 msgid "Clear"
 msgstr "Wissen"
 
@@ -290,7 +341,12 @@ msgstr "Opmaak wissen"
 msgid "Click a page to place the selected field"
 msgstr "Klik op een pagina om het geselecteerde veld te plaatsen"
 
-#: static_src/ts/utils/modals.ts:44
+#: static_src/ts/components/Tutorial.ts:1941
+#, fuzzy
+msgid "Click the highlighted area to continue."
+msgstr "Klik op het gemarkeerde gebied om door te gaan."
+
+#: static_src/ts/utils/modals.ts:46
 msgid "Close"
 msgstr "Sluiten"
 
@@ -298,8 +354,8 @@ msgstr "Sluiten"
 msgid "Code Block"
 msgstr "Codeblok"
 
-#: static_src/ts/components/filters/FilterContainer.ts:106
-#: static_src/ts/components/filters/FilterContainer.ts:155
+#: static_src/ts/components/filters/FilterContainer.ts:152
+#: static_src/ts/components/filters/FilterContainer.ts:208
 msgid "Collapse group"
 msgstr "Groep inklappen"
 
@@ -321,7 +377,7 @@ msgstr "Voltooi elke actie en wacht tot de configuratie ervan is geladen."
 msgid "Complete every filter condition before applying."
 msgstr "Vul alle filtervoorwaarden in voordat u ze toepast."
 
-#: static_src/ts/components/filters/FilterContainer.ts:165
+#: static_src/ts/components/filters/FilterContainer.ts:217
 msgid "Condition group"
 msgstr "Voorwaardengroep"
 
@@ -346,7 +402,7 @@ msgstr "Gekopieerd naar het klembord."
 msgid "Could not load action configuration."
 msgstr "De actieconfiguratie kan niet worden geladen."
 
-#: static_src/ts/components/filters/api.ts:24
+#: static_src/ts/components/filters/api.ts:28
 msgid "Could not load filter options. Please try again."
 msgstr "Filteropties laden is niet gelukt. Probeer het opnieuw."
 
@@ -354,7 +410,17 @@ msgstr "Filteropties laden is niet gelukt. Probeer het opnieuw."
 msgid "Could not load results. Try searching again."
 msgstr "De resultaten konden niet worden geladen. Probeer opnieuw te zoeken."
 
-#: static_src/ts/components/pages/PagesPanel.ts:89
+#: static_src/ts/components/Tutorial.ts:427
+#, fuzzy
+msgid "Could not load tutorial settings."
+msgstr "De tutorialinstellingen konden niet worden geladen."
+
+#: static_src/ts/components/Tutorial.ts:2471
+#, fuzzy
+msgid "Could not load tutorial steps."
+msgstr "De tutorialstappen konden niet worden geladen."
+
+#: static_src/ts/components/pages/PagesPanel.ts:96
 #, fuzzy
 msgid "Could not load your pages."
 msgstr "Je pagina's konden niet worden geladen."
@@ -368,15 +434,20 @@ msgstr "De afbeelding kon niet worden geplakt. Probeer het opnieuw."
 msgid "Could not read configuration."
 msgstr "De configuratie kan niet worden gelezen."
 
-#: static_src/ts/components/filters/FilterContainer.ts:91
+#: static_src/ts/components/filters/FilterContainer.ts:136
 msgid "Could not restore the initial filters."
 msgstr "De oorspronkelijke filters herstellen is niet gelukt."
 
-#: static_src/ts/components/filters/FilterContainer.ts:175
+#: static_src/ts/components/filters/FilterContainer.ts:228
 msgid "Could not restore the initial filters. Clear them to start again."
 msgstr "De oorspronkelijke filters herstellen is niet gelukt. Wis ze om opnieuw te beginnen."
 
-#: static_src/ts/components/pages/PageEditor.ts:136 static_src/ts/components/pages/PageEditor.ts:156
+#: static_src/ts/components/Tutorial.ts:523
+#, fuzzy
+msgid "Could not save tutorial settings."
+msgstr "De tutorialinstellingen konden niet worden opgeslagen."
+
+#: static_src/ts/components/pages/PageEditor.ts:142 static_src/ts/components/pages/PageEditor.ts:162
 #, fuzzy
 msgid "Could not save. Your changes are still here; edit again to retry."
 msgstr "Opslaan mislukt. Je wijzigingen zijn er nog; bewerk de pagina opnieuw om het nog eens te proberen."
@@ -401,6 +472,7 @@ msgstr "Aangepaste tekstkleur"
 msgid "Decrease indent"
 msgstr "Inspringing verkleinen"
 
+#: static_src/ts/components/SelectPreference.ts:43 static_src/ts/components/SelectPreference.ts:51
 #: static_src/ts/components/document_signing/PrepareSign.ts:448
 #: static_src/ts/components/inputs/BehaviorBuilder.ts:81
 #: static_src/ts/components/text_editor/formattingActions.ts:122
@@ -412,12 +484,12 @@ msgstr "Standaard"
 msgid "Default layout saved"
 msgstr "Standaardindeling opgeslagen"
 
-#: static_src/ts/components/pages/PageEditor.ts:278
+#: static_src/ts/components/pages/PageEditor.ts:284
 #, fuzzy
 msgid "Delete page"
 msgstr "Pagina verwijderen"
 
-#: static_src/ts/components/SelectPreference.ts:73
+#: static_src/ts/components/SelectPreference.ts:129
 msgid "Delete {preference}"
 msgstr "{preference} verwijderen"
 
@@ -428,6 +500,11 @@ msgstr "Diagramvoorbeeld"
 #: static_src/ts/components/DocumentTemplateBuilder.ts:679
 msgid "Document preview"
 msgstr "Documentvoorbeeld"
+
+#: static_src/ts/components/Tutorial.ts:1942
+#, fuzzy
+msgid "Double-click the highlighted area to continue."
+msgstr "Dubbelklik op het gemarkeerde gebied om door te gaan."
 
 #: static_src/ts/components/text_editor/nodes/MermaidNode.ts:108
 msgid "Double-click to edit diagram"
@@ -441,7 +518,7 @@ msgstr "Bijlagen bij een concept mogen in totaal niet groter zijn dan 20 MB."
 msgid "Draft saved."
 msgstr "Concept opgeslagen."
 
-#: static_src/ts/components/layouts/BaseSectionedLayoutContainer.ts:365
+#: static_src/ts/components/layouts/BaseSectionedLayoutContainer.ts:370
 msgid "Drag row"
 msgstr "Rij verslepen"
 
@@ -470,6 +547,11 @@ msgstr "Mermaid-diagram bewerken"
 #, fuzzy
 msgid "Edit link"
 msgstr "Link bewerken"
+
+#: static_src/ts/components/Tutorial.ts:608
+#, fuzzy
+msgid "Edit step"
+msgstr "Stap bewerken"
 
 #: static_src/ts/components/inbox/EmailEditor.ts:326
 msgid "Email operation failed. Your edits are still here; please try again."
@@ -500,7 +582,7 @@ msgstr "Voer een geldig e-mailadres in of verwijder de ongeldige ontvanger."
 msgid "Enter a valid http, https, mailto, or tel URL."
 msgstr "Voer een geldige http-, https-, mailto- of tel-URL in."
 
-#: static_src/ts/components/filters/FilterContainer.ts:155
+#: static_src/ts/components/filters/FilterContainer.ts:208
 msgid "Expand group"
 msgstr "Groep uitklappen"
 
@@ -513,7 +595,7 @@ msgstr "Sectie uitklappen"
 msgid "Field"
 msgstr "Veld"
 
-#: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:299
+#: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:302
 msgid "Field reference"
 msgstr "Veldverwijzing"
 
@@ -521,7 +603,7 @@ msgstr "Veldverwijzing"
 msgid "File upload failed"
 msgstr "Bestand uploaden mislukt"
 
-#: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:350
+#: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:358
 msgid "Files"
 msgstr "Bestanden"
 
@@ -529,18 +611,23 @@ msgstr "Bestanden"
 msgid "Filter actions"
 msgstr "Filteracties"
 
-#: static_src/ts/components/filters/api.ts:12
+#: static_src/ts/components/filters/api.ts:13
 msgid "Filter endpoint is missing."
 msgstr "Filterendpoint ontbreekt."
 
-#: static_src/ts/components/filters/SavedFilters.ts:86
 #: static_src/ts/components/filters/SavedFilters.ts:87
+#: static_src/ts/components/filters/SavedFilters.ts:88
 msgid "Filter name"
 msgstr "Filternaam"
 
-#: static_src/ts/components/filters/FilterContainer.ts:85
+#: static_src/ts/components/filters/FilterContainer.ts:130
 msgid "Filter scope is missing."
 msgstr "Filterscope ontbreekt."
+
+#: static_src/ts/components/Tutorial.ts:1673
+#, fuzzy
+msgid "Finish"
+msgstr "Voltooien"
 
 #: static_src/ts/components/text_editor/utils/mermaidBehavior.ts:323
 msgid "Fix the source to preview this diagram."
@@ -568,11 +655,16 @@ msgstr "Geef elke ondertekenaarsrol een naam."
 msgid "Give this signature request a title."
 msgstr "Geef dit ondertekenverzoek een titel."
 
-#: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:428
+#: static_src/ts/components/Tutorial.ts:1948
+#, fuzzy
+msgid "Go to a new URL to continue."
+msgstr "Ga naar een nieuwe URL om door te gaan."
+
+#: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:430
 msgid "Gray"
 msgstr "Grijs"
 
-#: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:430
+#: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:432
 #: static_src/ts/components/text_editor/formattingActions.ts:123
 msgid "Green"
 msgstr "Groen"
@@ -601,6 +693,7 @@ msgstr "Gedrag verbergen"
 msgid "Hide formatting toolbar"
 msgstr "Opmaakwerkbalk verbergen"
 
+#: static_src/ts/components/Tutorial.ts:858
 #: static_src/ts/components/text_editor/formattingActions.ts:18
 msgid "Highlight"
 msgstr "Markeren"
@@ -655,6 +748,11 @@ msgstr "Mermaid-diagram invoegen"
 msgid "Insert diagram"
 msgstr "Diagram invoegen"
 
+#: static_src/ts/components/widgets/OneToManyFieldWidget.ts:319
+#, fuzzy
+msgid "Insert existing"
+msgstr "Bestaande invoegen"
+
 #: static_src/ts/components/text_editor/utils/linkPicker.ts:24
 #: static_src/ts/components/text_editor/utils/linkPicker.ts:55
 msgid "Insert link"
@@ -668,7 +766,8 @@ msgstr "Ongeldige gedragsconfiguratie: versie 1 met een lijst met gedragingen ve
 msgid "Invalid call endpoint."
 msgstr "Ongeldig oproepeindpunt."
 
-#: static_src/ts/components/PermissionsTable.ts:354 static_src/ts/components/PermissionsTable.ts:405
+#: static_src/ts/components/widgets/PolicyEditorWidget.ts:326
+#: static_src/ts/components/widgets/PolicyEditorWidget.ts:361
 msgid "Invalid row policy"
 msgstr "Ongeldig rijbeleid"
 
@@ -684,7 +783,12 @@ msgstr "Deelnemen aan oproep…"
 msgid "Justify"
 msgstr "Uitvullen"
 
-#: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:455
+#: static_src/ts/components/ShortcutTooltip.ts:235
+#, fuzzy, python-format
+msgid "Keyboard shortcut: %s"
+msgstr "Sneltoets: %s"
+
+#: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:457
 msgid "Label could not be created"
 msgstr "Label kon niet worden aangemaakt"
 
@@ -722,13 +826,23 @@ msgstr "Revisie geladen"
 msgid "Loading configuration…"
 msgstr "Configuratie laden…"
 
+#: static_src/ts/components/PolicyContentEditor.ts:73
+#, fuzzy
+msgid "Loading permissions…"
+msgstr "Machtigingen laden…"
+
 #: static_src/ts/components/filters/SavedFilters.ts:152
 msgid "Loading saved filters…"
 msgstr "Opgeslagen filters laden…"
 
+#: static_src/ts/components/Tutorial.ts:2457
+#, fuzzy
+msgid "Loading steps…"
+msgstr "Stappen laden…"
+
 #: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:146
 #: static_src/ts/components/document_signing/PrepareSign.ts:902
-#: static_src/ts/components/widgets/ForeignFieldWidget.ts:202 static_src/ts/utils/contextMenu.ts:260
+#: static_src/ts/components/widgets/ForeignFieldWidget.ts:203 static_src/ts/utils/contextMenu.ts:260
 #: static_src/ts/utils/contextMenu.ts:271
 msgid "Loading…"
 msgstr "Laden…"
@@ -737,7 +851,7 @@ msgstr "Laden…"
 msgid "Lookup"
 msgstr "Opzoeken"
 
-#: static_src/ts/components/filters/FilterContainer.ts:102
+#: static_src/ts/components/filters/FilterContainer.ts:148
 msgid "Match conditions"
 msgstr "Voorwaarden overeen laten komen"
 
@@ -805,6 +919,11 @@ msgstr "Blok verplaatsen"
 msgid "Mute ringtone"
 msgstr "Beltoon dempen"
 
+#: static_src/ts/components/Tutorial.ts:1673
+#, fuzzy
+msgid "Next"
+msgstr "Volgende"
+
 #: static_src/ts/components/communication/Calling.ts:64
 msgid "No active call"
 msgstr "Geen actief gesprek"
@@ -814,7 +933,7 @@ msgstr "Geen actief gesprek"
 msgid "No answer"
 msgstr "Geen antwoord"
 
-#: static_src/ts/components/data_view_components/KanbanBoard.ts:453
+#: static_src/ts/components/data_view_components/KanbanBoard.ts:451
 msgid "No items"
 msgstr "Geen items"
 
@@ -822,17 +941,17 @@ msgstr "Geen items"
 msgid "No matching filters."
 msgstr "Geen overeenkomende filters."
 
-#: static_src/ts/components/PermissionsTable.ts:440
+#: static_src/ts/components/widgets/PolicyEditorWidget.ts:396
 msgid "No objects"
 msgstr "Geen objecten"
 
-#: static_src/ts/components/inbox/CalendarAvailability.ts:79
+#: static_src/ts/components/inbox/CalendarAvailability.ts:77
 msgid "No readable attendee calendars."
 msgstr "Geen leesbare agenda's van deelnemers."
 
 #: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:182
-#: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:448
-#: static_src/ts/components/widgets/ForeignFieldWidget.ts:434
+#: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:450
+#: static_src/ts/components/widgets/ForeignFieldWidget.ts:435
 msgid "No results"
 msgstr "Geen resultaten"
 
@@ -853,6 +972,11 @@ msgstr "Nog geen opgeslagen filters."
 msgid "No saved revisions"
 msgstr "Geen opgeslagen revisies"
 
+#: static_src/ts/components/Tutorial.ts:2469
+#, fuzzy
+msgid "No steps yet."
+msgstr "Nog geen stappen."
+
 #: static_src/ts/components/inbox/CalendarAvailability.ts:119
 msgid "No visible conflicts"
 msgstr "Geen zichtbare conflicten"
@@ -861,7 +985,7 @@ msgstr "Geen zichtbare conflicten"
 msgid "Numbered List"
 msgstr "Genummerde lijst"
 
-#: static_src/ts/components/filters/FilterContainer.ts:103
+#: static_src/ts/components/filters/FilterContainer.ts:149
 msgid "OR"
 msgstr "OF"
 
@@ -896,12 +1020,27 @@ msgstr "Bij eerste keer laden"
 msgid "On this page"
 msgstr "Op deze pagina"
 
+#: static_src/ts/components/Tutorial.ts:1947
+#, fuzzy
+msgid "Open a page matching {pattern} to continue."
+msgstr "Open een pagina die overeenkomt met {pattern} om door te gaan."
+
 #: static_src/ts/components/text_editor/linkToolbar.ts:36
 #, fuzzy
 msgid "Open in new tab"
 msgstr "Openen in nieuw tabblad"
 
-#: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:429
+#: static_src/ts/components/Tutorial.ts:1950
+#, fuzzy
+msgid "Open the highlighted menu to continue."
+msgstr "Open het gemarkeerde menu om door te gaan."
+
+#: static_src/ts/components/Tutorial.ts:1951
+#, fuzzy
+msgid "Open the sidebar to see this highlight."
+msgstr "Open de zijbalk om deze highlight te zien."
+
+#: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:431
 #: static_src/ts/components/text_editor/formattingActions.ts:123
 msgid "Orange"
 msgstr "Oranje"
@@ -924,7 +1063,7 @@ msgstr "Paginakoppen"
 msgid "Paragraph"
 msgstr "Alinea"
 
-#: static_src/ts/components/PermissionsTable.ts:388
+#: static_src/ts/components/widgets/PolicyEditorWidget.ts:342
 msgid "Permission required"
 msgstr "Machtiging vereist"
 
@@ -932,7 +1071,12 @@ msgstr "Machtiging vereist"
 msgid "Phone call"
 msgstr "Telefoongesprek"
 
-#: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:432
+#: static_src/ts/components/Tutorial.ts:1091
+#, fuzzy
+msgid "Picked element"
+msgstr "Geselecteerd element"
+
+#: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:434
 msgid "Pink"
 msgstr "Roze"
 
@@ -944,11 +1088,11 @@ msgstr "Plaats een veld op de pagina"
 msgid "Please check the filter value."
 msgstr "Controleer de filterwaarde."
 
-#: static_src/ts/components/PermissionsTable.ts:388
+#: static_src/ts/components/widgets/PolicyEditorWidget.ts:342
 msgid "Please select at least one permission for the row policy."
 msgstr "Selecteer ten minste één machtiging voor het rijbeleid."
 
-#: static_src/ts/components/SelectPreference.ts:36 static_src/ts/components/SelectPreference.ts:73
+#: static_src/ts/components/SelectPreference.ts:65 static_src/ts/components/SelectPreference.ts:129
 msgid "Preference"
 msgstr "Voorkeur"
 
@@ -961,7 +1105,7 @@ msgstr "Typ / voor opdrachten of @ voor vermeldingen"
 msgid "Preview"
 msgstr "Voorbeeld"
 
-#: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:431
+#: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:433
 #: static_src/ts/components/text_editor/formattingActions.ts:124
 msgid "Purple"
 msgstr "Paars"
@@ -986,7 +1130,7 @@ msgstr "Opnieuw verbinden…"
 msgid "Recording your signature…"
 msgstr "Je handtekening wordt vastgelegd…"
 
-#: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:428
+#: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:430
 #: static_src/ts/components/text_editor/formattingActions.ts:122
 msgid "Red"
 msgstr "Rood"
@@ -999,7 +1143,7 @@ msgstr "Opnieuw"
 msgid "Redraw signature"
 msgstr "Handtekening opnieuw tekenen"
 
-#: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:314
+#: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:317
 #: static_src/ts/components/filters/RenderedFilter.ts:94
 #: static_src/ts/components/text_editor/nodes/PageBreakNode.ts:67
 msgid "Remove"
@@ -1013,11 +1157,11 @@ msgstr "Actie verwijderen"
 msgid "Remove behavior"
 msgstr "Gedrag verwijderen"
 
-#: static_src/ts/components/filters/ConditionEditor.ts:23
+#: static_src/ts/components/filters/ConditionEditor.ts:24
 msgid "Remove condition"
 msgstr "Voorwaarde verwijderen"
 
-#: static_src/ts/components/filters/FilterContainer.ts:122
+#: static_src/ts/components/filters/FilterContainer.ts:181
 msgid "Remove group"
 msgstr "Groep verwijderen"
 
@@ -1038,13 +1182,18 @@ msgstr "Ontvanger verwijderen"
 msgid "Remove role and its fields"
 msgstr "Rol en bijbehorende velden verwijderen"
 
-#: static_src/ts/components/layouts/BaseSectionedLayoutContainer.ts:366
+#: static_src/ts/components/layouts/BaseSectionedLayoutContainer.ts:371
 msgid "Remove row"
 msgstr "Rij verwijderen"
 
-#: static_src/ts/components/widgets/ForeignFieldWidget.ts:547
+#: static_src/ts/components/widgets/ForeignFieldWidget.ts:548
 msgid "Remove {label}"
 msgstr "{label} verwijderen"
+
+#: static_src/ts/components/SelectPreference.ts:307
+#, fuzzy
+msgid "Rename preference"
+msgstr "Voorkeur hernoemen"
 
 #: static_src/ts/components/text_editor/nodes/MermaidNode.ts:50
 #: static_src/ts/components/text_editor/utils/mermaidBehavior.ts:313
@@ -1055,7 +1204,7 @@ msgstr "Diagram renderen…"
 msgid "Resize column"
 msgstr "Kolomformaat aanpassen"
 
-#: static_src/ts/components/ResizableDiv.ts:372
+#: static_src/ts/components/ResizableDiv.ts:435
 msgid "Resize panel"
 msgstr "Paneel vergroten/verkleinen"
 
@@ -1084,7 +1233,7 @@ msgstr "Rol"
 msgid "Role name"
 msgstr "Rolnaam"
 
-#: static_src/ts/components/layouts/BaseSectionedLayoutContainer.ts:363
+#: static_src/ts/components/layouts/BaseSectionedLayoutContainer.ts:368
 msgid "Row title"
 msgstr "Rijtitel"
 
@@ -1092,18 +1241,17 @@ msgstr "Rijtitel"
 msgid "Run behavior"
 msgstr "Gedrag uitvoeren"
 
-#: static_src/ts/components/inbox/CalendarEventEditor.ts:46
+#: static_src/ts/components/inbox/CalendarEventEditor.ts:44
 #: static_src/ts/components/text_editor/linkToolbar.ts:42
 msgid "Save"
 msgstr "Opslaan"
 
-#: static_src/ts/components/filters/SavedFilters.ts:89
 #: static_src/ts/components/filters/SavedFilters.ts:90
 #: static_src/ts/components/filters/SavedFilters.ts:91
 msgid "Save filter"
 msgstr "Filter opslaan"
 
-#: static_src/ts/components/filters/SavedFilters.ts:59
+#: static_src/ts/components/filters/SavedFilters.ts:60
 msgid "Saved filters"
 msgstr "Opgeslagen filters"
 
@@ -1111,16 +1259,21 @@ msgstr "Opgeslagen filters"
 msgid "Saving draft…"
 msgstr "Concept opslaan…"
 
-#: static_src/ts/components/pages/PageEditor.ts:131
+#: static_src/ts/components/Tutorial.ts:506
+#, fuzzy
+msgid "Saving settings…"
+msgstr "Instellingen opslaan…"
+
+#: static_src/ts/components/pages/PageEditor.ts:137
 #, fuzzy
 msgid "Saving…"
 msgstr "Opslaan…"
 
-#: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:402
+#: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:404
 msgid "Search colors"
 msgstr "Kleuren zoeken"
 
-#: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:401
+#: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:403
 msgid "Search colors…"
 msgstr "Kleuren zoeken…"
 
@@ -1128,11 +1281,11 @@ msgstr "Kleuren zoeken…"
 msgid "Search could not be loaded"
 msgstr "Zoekresultaten konden niet worden geladen"
 
-#: static_src/ts/components/filters/SavedFilters.ts:64
+#: static_src/ts/components/filters/SavedFilters.ts:65
 msgid "Search filters…"
 msgstr "Filters zoeken…"
 
-#: static_src/ts/components/filters/SavedFilters.ts:65
+#: static_src/ts/components/filters/SavedFilters.ts:66
 msgid "Search saved filters"
 msgstr "Opgeslagen filters zoeken"
 
@@ -1193,7 +1346,7 @@ msgstr "Doelveld selecteren"
 msgid "Selection formatting"
 msgstr "Opmaak van selectie"
 
-#: static_src/ts/components/inbox/CalendarEventEditor.ts:46
+#: static_src/ts/components/inbox/CalendarEventEditor.ts:44
 msgid "Send"
 msgstr "Verzenden"
 
@@ -1219,20 +1372,25 @@ msgstr "Handtekeningverzoeken verzenden…"
 msgid "Set default"
 msgstr "Als standaard instellen"
 
-#: static_src/ts/components/SelectPreference.ts:36
+#: static_src/ts/components/Tutorial.ts:519
+#, fuzzy
+msgid "Settings saved."
+msgstr "Instellingen opgeslagen."
+
+#: static_src/ts/components/SelectPreference.ts:65
 msgid "Share {preference}"
 msgstr "{preference} delen"
 
-#: static_src/ts/components/pages/PageEditor.ts:266
+#: static_src/ts/components/pages/PageEditor.ts:272
 #, fuzzy
 msgid "Sharing updated"
 msgstr "Delen bijgewerkt"
 
-#: static_src/ts/components/detail_view_components/ObjectCRUDViewContainer.ts:670
+#: static_src/ts/components/detail_view_components/ObjectCRUDViewContainer.ts:719
 msgid "Show All Fields"
 msgstr "Alle velden weergeven"
 
-#: static_src/ts/components/detail_view_components/ObjectCRUDViewContainer.ts:669
+#: static_src/ts/components/detail_view_components/ObjectCRUDViewContainer.ts:718
 msgid "Show Required Only"
 msgstr "Alleen verplichte velden weergeven"
 
@@ -1272,15 +1430,25 @@ msgstr "Ondertekenvolgorde"
 msgid "Some fields could not be loaded. Check your draft permissions."
 msgstr "Sommige velden konden niet worden geladen. Controleer de machtigingen voor je concept."
 
+#: static_src/ts/utils/requestErrors.ts:7
+#, fuzzy
+msgid "Something went wrong on the server. Please try again."
+msgstr "Er is iets misgegaan op de server. Probeer het opnieuw."
+
 #: static_src/ts/components/text_editor/tableActions.ts:121
 msgid "Split cell"
 msgstr "Cel splitsen"
+
+#: static_src/ts/components/Tutorial.ts:1674
+#, fuzzy
+msgid "Start"
+msgstr "Start"
 
 #: static_src/ts/components/inbox/CalendarAvailability.ts:112
 msgid "Start event at"
 msgstr "Evenement begint om"
 
-#: static_src/ts/components/pages/PageEditor.ts:122
+#: static_src/ts/components/pages/PageEditor.ts:128
 #, fuzzy
 msgid "Start typing to create a page"
 msgstr "Begin te typen om een pagina te maken"
@@ -1289,6 +1457,11 @@ msgstr "Begin te typen om een pagina te maken"
 msgid "Starting call…"
 msgstr "Oproep starten…"
 
+#: static_src/ts/components/Tutorial.ts:1665
+#, fuzzy
+msgid "Step {current} of {total}"
+msgstr "Stap {current} van {total}"
+
 #: static_src/ts/components/text_editor/formattingActions.ts:17
 msgid "Strikethrough"
 msgstr "Doorhalen"
@@ -1296,6 +1469,11 @@ msgstr "Doorhalen"
 #: static_src/ts/components/inbox/EmailRecipients.ts:65
 msgid "Suggested email addresses"
 msgstr "Voorgestelde e-mailadressen"
+
+#: static_src/ts/components/SelectPreference.ts:229
+#, fuzzy
+msgid "Switching preferences may discard unsaved changes. Continue?"
+msgstr "Als je van voorkeur wisselt, kunnen niet-opgeslagen wijzigingen verloren gaan. Doorgaan?"
 
 #: static_src/ts/components/text_editor/actionMenu.ts:75
 #: static_src/ts/components/text_editor/actions.ts:121
@@ -1306,7 +1484,7 @@ msgstr "Tabel"
 msgid "Target field"
 msgstr "Doelveld"
 
-#: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:430
+#: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:432
 msgid "Teal"
 msgstr "Blauwgroen"
 
@@ -1341,9 +1519,14 @@ msgstr "Het document kon niet worden geladen."
 msgid "The document could not be loaded. Close this window and try again."
 msgstr "Het document kon niet worden geladen. Sluit dit venster en probeer het opnieuw."
 
-#: static_src/ts/components/PermissionsTable.ts:339
+#: static_src/ts/components/widgets/PolicyEditorWidget.ts:302
 msgid "The filter editor is not ready."
 msgstr "De filtereditor is niet gereed."
+
+#: static_src/ts/components/Tutorial.ts:1934
+#, fuzzy
+msgid "The highlighted area is unavailable on this page."
+msgstr "Het gemarkeerde gebied is niet beschikbaar op deze pagina."
 
 #: static_src/ts/components/communication/MeetingLobby.ts:52
 msgid "The host did not admit you."
@@ -1353,6 +1536,18 @@ msgstr "De host heeft u niet toegelaten."
 msgid "The layout revision could not be loaded."
 msgstr "De revisie van de indeling kon niet worden geladen."
 
+#: static_src/ts/components/SelectPreference.ts:200
+#, fuzzy
+msgid "The preference was saved, but this section could not be refreshed."
+msgstr "De voorkeur is opgeslagen, maar dit gedeelte kon niet worden vernieuwd."
+
+#: static_src/ts/components/SelectPreference.ts:201
+#, fuzzy
+msgid "The preference was selected, but this section could not be refreshed. Select it again to retry."
+msgstr ""
+"De voorkeur is geselecteerd, maar dit gedeelte kon niet worden vernieuwd. Selecteer de voorkeur "
+"opnieuw om het opnieuw te proberen."
+
 #: static_src/ts/components/document_signing/PrepareSign.ts:876
 msgid "The preparation could not be saved. Please try again."
 msgstr "De voorbereiding kon niet worden opgeslagen. Probeer het opnieuw."
@@ -1360,6 +1555,11 @@ msgstr "De voorbereiding kon niet worden opgeslagen. Probeer het opnieuw."
 #: static_src/ts/components/document_signing/SigningWizard.ts:61
 msgid "The preparation could not be saved. Try again."
 msgstr "De voorbereiding kon niet worden opgeslagen. Probeer het opnieuw."
+
+#: static_src/ts/components/Tutorial.ts:1429
+#, fuzzy
+msgid "The preview step is no longer available."
+msgstr "De voorbeeldstap is niet langer beschikbaar."
 
 #: static_src/ts/components/document_signing/SendSignatureRequest.ts:125
 msgid ""
@@ -1397,6 +1597,46 @@ msgstr "Het ondertekeningsformulier kon niet worden geopend."
 msgid "The signing session could not be opened. Try again."
 msgstr "De ondertekeningssessie kon niet worden geopend. Probeer het opnieuw."
 
+#: static_src/ts/components/Tutorial.ts:2333
+#, fuzzy
+msgid "The step could not be copied."
+msgstr "De stap kon niet worden gekopieerd."
+
+#: static_src/ts/components/Tutorial.ts:2332
+#, fuzzy
+msgid "The step could not be opened for editing."
+msgstr "De stap kon niet worden geopend om te bewerken."
+
+#: static_src/ts/components/Tutorial.ts:2334
+#, fuzzy
+msgid "The step could not be removed."
+msgstr "De stap kon niet worden verwijderd."
+
+#: static_src/ts/components/Tutorial.ts:719
+#, fuzzy
+msgid "The step could not be saved."
+msgstr "De stap kon niet worden opgeslagen."
+
+#: static_src/ts/components/Tutorial.ts:2413
+#, fuzzy
+msgid "The step order could not be saved."
+msgstr "De volgorde van de stappen kon niet worden opgeslagen."
+
+#: static_src/ts/components/Tutorial.ts:1333
+#, fuzzy
+msgid "The tutorial could not be opened."
+msgstr "De tutorial kon niet worden geopend."
+
+#: static_src/ts/components/Tutorial.ts:1434
+#, fuzzy
+msgid "The tutorial preview could not be opened."
+msgstr "Het voorbeeld van de tutorial kon niet worden geopend."
+
+#: static_src/ts/components/Tutorial.ts:335
+#, fuzzy
+msgid "The tutorial revision could not be created."
+msgstr "Er kon geen revisie van de tutorial worden gemaakt."
+
 #: static_src/ts/utils/clipboard.ts:12
 msgid "The value could not be copied to the clipboard."
 msgstr "De waarde kon niet naar het klembord worden gekopieerd."
@@ -1409,7 +1649,7 @@ msgstr "Deze oproep is beëindigd."
 msgid "This diagram could not be rendered. Double-click to edit its source."
 msgstr "Dit diagram kon niet worden weergegeven. Dubbelklik om de bron te bewerken."
 
-#: static_src/ts/components/filters/FilterContainer.ts:183
+#: static_src/ts/components/filters/FilterContainer.ts:237
 msgid "This editor accepts one condition group per rule."
 msgstr "Deze editor accepteert één voorwaardengroep per regel."
 
@@ -1425,39 +1665,75 @@ msgstr "Deze revisie van de indeling is niet meer beschikbaar."
 msgid "This meeting is no longer available."
 msgstr "Deze vergadering is niet langer beschikbaar."
 
-#: static_src/ts/components/pages/PageEditor.ts:245
+#: static_src/ts/components/pages/PageEditor.ts:251
 #, fuzzy
 msgid "This page changed elsewhere. Your unsaved text is still here. Reload to continue."
 msgstr ""
 "Deze pagina is ergens anders gewijzigd. Je niet-opgeslagen tekst staat er nog. Laad de pagina "
 "opnieuw om verder te gaan."
 
-#: static_src/ts/components/pages/PageEditor.ts:207
+#: static_src/ts/components/pages/PageEditor.ts:213
 #, fuzzy
 msgid "This page is no longer available to you."
 msgstr "Je hebt geen toegang meer tot deze pagina."
+
+#: static_src/ts/components/widgets/OneToManyFieldWidget.ts:352
+#, fuzzy
+msgid "This record is already in the form."
+msgstr "Dit record staat al in het formulier."
+
+#: static_src/ts/components/Tutorial.ts:1944
+#, fuzzy
+msgid "This step advances automatically."
+msgstr "Deze stap gaat automatisch verder."
 
 #: static_src/ts/components/document_signing/SigningWizard.ts:119
 msgid "This step could not be loaded. Go back and try again."
 msgstr "Deze stap kon niet worden geladen. Ga terug en probeer het opnieuw."
 
-#: static_src/ts/components/inbox/CalendarAvailability.ts:87
+#: static_src/ts/components/Tutorial.ts:1932
+#, fuzzy
+msgid "This step’s page could not be opened."
+msgstr "De pagina van deze stap kon niet worden geopend."
+
+#: static_src/ts/components/inbox/CalendarAvailability.ts:86
 msgid "Time"
 msgstr "Tijd"
 
-#: static_src/ts/utils/modals.ts:43
+#: static_src/ts/utils/modals.ts:42
 msgid "Toggle fullscreen"
 msgstr "Volledig scherm in-/uitschakelen"
 
-#: static_src/ts/components/ResizableDiv.ts:317
+#: static_src/ts/components/ResizableDiv.ts:380
 msgid "Toggle side panel"
 msgstr "Zijpaneel in- of uitschakelen"
 
-#: static_src/ts/components/layouts/BaseSectionedLayoutContainer.ts:492
+#: static_src/ts/components/Tutorial.ts:1943
+#, fuzzy
+msgid "Type in the highlighted input to continue."
+msgstr "Typ in het gemarkeerde invoerveld om door te gaan."
+
+#: static_src/ts/components/widgets/OneToManyFieldWidget.ts:340
+#, fuzzy
+msgid "Unable to load existing records."
+msgstr "Bestaande records konden niet worden geladen."
+
+#: static_src/ts/components/layouts/BaseSectionedLayoutContainer.ts:497
 msgid "Unable to load field settings. Please try again."
 msgstr "Kan de veldinstellingen niet laden. Probeer het opnieuw."
 
-#: static_src/ts/components/widgets/ForeignFieldWidget.ts:209
+#: static_src/ts/components/PolicyContentEditor.ts:85
+#: static_src/ts/components/PolicyContentEditor.ts:94
+#, fuzzy
+msgid "Unable to load permissions."
+msgstr "Machtigingen konden niet worden geladen."
+
+#: static_src/ts/components/widgets/PolicyEditorWidget.ts:701
+#, fuzzy
+msgid "Unable to load preview."
+msgstr "Voorbeeld kon niet worden geladen."
+
+#: static_src/ts/components/widgets/ForeignFieldWidget.ts:210
 msgid "Unable to load this form. Close the dialog and try again."
 msgstr "Dit formulier kan niet worden geladen. Sluit het dialoogvenster en probeer het opnieuw."
 
@@ -1465,12 +1741,12 @@ msgstr "Dit formulier kan niet worden geladen. Sluit het dialoogvenster en probe
 msgid "Unable to load tile."
 msgstr "Tegel kan niet worden geladen."
 
-#: static_src/ts/components/data_view_components/KanbanBoard.ts:404
-#: static_src/ts/components/data_view_components/KanbanBoard.ts:412
+#: static_src/ts/components/data_view_components/KanbanBoard.ts:405
+#: static_src/ts/components/data_view_components/KanbanBoard.ts:413
 msgid "Unable to move card. Please try again."
 msgstr "Kaart verplaatsen is niet gelukt. Probeer het opnieuw."
 
-#: static_src/ts/components/layouts/BaseSectionedLayoutContainer.ts:206
+#: static_src/ts/components/layouts/BaseSectionedLayoutContainer.ts:211
 msgid "Unable to refresh field settings. Please try again."
 msgstr "Kan de veldinstellingen niet vernieuwen. Probeer het opnieuw."
 
@@ -1483,11 +1759,12 @@ msgstr "Kan dit diagram niet weergeven."
 msgid "Unable to request admission."
 msgstr "Kan geen toegang aanvragen."
 
-#: static_src/ts/components/detail_view_components/ObjectCRUDViewContainer.ts:294
+#: static_src/ts/components/SelectPreference.ts:56 static_src/ts/components/SelectPreference.ts:197
+#: static_src/ts/components/detail_view_components/ObjectCRUDViewContainer.ts:343
 msgid "Unable to save changes. Please try again."
 msgstr "Kan wijzigingen niet opslaan. Probeer het opnieuw."
 
-#: static_src/ts/components/layouts/BaseSectionedLayoutContainer.ts:955
+#: static_src/ts/components/layouts/BaseSectionedLayoutContainer.ts:956
 msgid "Unable to save the layout. Please try again before editing settings."
 msgstr "Kan de lay-out niet opslaan. Probeer het opnieuw voordat je de instellingen bewerkt."
 
@@ -1511,7 +1788,7 @@ msgstr "Ongedaan maken"
 msgid "Unmute ringtone"
 msgstr "Beltoon inschakelen"
 
-#: static_src/ts/components/pages/PageEditor.ts:79 static_src/ts/components/pages/PageEditor.ts:147
+#: static_src/ts/components/pages/PageEditor.ts:85 static_src/ts/components/pages/PageEditor.ts:153
 #, fuzzy
 msgid "Unsaved changes"
 msgstr "Niet-opgeslagen wijzigingen"
@@ -1521,7 +1798,7 @@ msgstr "Niet-opgeslagen wijzigingen"
 msgid "Untitled"
 msgstr "Naamloos"
 
-#: static_src/ts/components/pages/PageEditor.ts:236
+#: static_src/ts/components/pages/PageEditor.ts:242
 #, fuzzy
 msgid "Updated from another editor"
 msgstr "Bijgewerkt vanuit een andere editor"
@@ -1535,7 +1812,7 @@ msgid "Uploading attachment…"
 msgstr "Bijlage uploaden…"
 
 #: static_src/ts/components/inbox/EmailRecipients.ts:114
-#: static_src/ts/components/inbox/EmailRecipients.ts:342
+#: static_src/ts/components/inbox/EmailRecipients.ts:344
 msgid "User"
 msgstr "Gebruiker"
 
@@ -1547,6 +1824,11 @@ msgstr "Videogesprek"
 msgid "Wait for the document to finish loading."
 msgstr "Wacht tot het document volledig is geladen."
 
+#: static_src/ts/components/SelectPreference.ts:224
+#, fuzzy
+msgid "Wait for the form to finish saving before switching preferences."
+msgstr "Wacht tot het formulier is opgeslagen voordat je van voorkeur wisselt."
+
 #: static_src/ts/components/communication/Calling.ts:757
 msgid "Waiting for participants…"
 msgstr "Wachten op deelnemers…"
@@ -1555,7 +1837,7 @@ msgstr "Wachten op deelnemers…"
 msgid "Waiting for the host to admit you…"
 msgstr "Wachten tot de host u toelaat…"
 
-#: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:429
+#: static_src/ts/components/detail_view_components/ReferenceAttachments.ts:431
 msgid "Yellow"
 msgstr "Geel"
 
@@ -1565,7 +1847,7 @@ msgstr ""
 "Je kunt hier velden voorbereiden, maar je hebt geen toestemming om voorbereidingen voor "
 "ondertekening op te slaan."
 
-#: static_src/ts/components/data_view_components/KanbanBoard.ts:402
+#: static_src/ts/components/data_view_components/KanbanBoard.ts:403
 msgid "You do not have permission to move this card."
 msgstr "Je hebt geen toestemming om deze kaart te verplaatsen."
 

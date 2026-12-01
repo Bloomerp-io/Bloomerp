@@ -1,5 +1,7 @@
 """Assign sequential values to blank cells in a collection column."""
 
+from functools import partial
+
 from django import forms
 from django.db.models import QuerySet
 from django.http import HttpRequest
@@ -21,10 +23,16 @@ from bloomerp.models.application_field import ApplicationField
 def increment_o2m_value_config_form_factory(
     target: ApplicationField | None, listener: ApplicationField | None,
     request: HttpRequest | None = None,
+    *,
+    describe: bool = False,
 ) -> type[forms.Form]:
     """Build the integer-column selector for the chosen collection listener."""
-    if listener is None or listener.get_related_model() is None:
+    if describe:
+        columns = ApplicationField.objects.none()
+    elif listener is None or listener.get_related_model() is None:
         raise forms.ValidationError(_("Select a collection listener first."))
+    else:
+        columns = ApplicationField.get_for_model(listener.get_related_model())
 
     return type(
         "IncrementO2MValueForm",
@@ -32,9 +40,11 @@ def increment_o2m_value_config_form_factory(
         {
             "field": forms.ModelChoiceField(
                 label=_('Field'),
-                queryset=ApplicationField.get_for_model(
-                    listener.get_related_model()
-                ).filter(field_type__in=[
+                help_text=_(
+                    "The integer column to number in the listener's collection. Fill blank cells in active rows, "
+                    "starting after the highest existing integer or at 1 when no row is numbered."
+                ),
+                queryset=columns.filter(field_type__in=[
                     FIELD_TYPE_REGISTRY.INTEGER_FIELD.id,
                     FIELD_TYPE_REGISTRY.SMALL_INTEGER_FIELD.id,
                     FIELD_TYPE_REGISTRY.POSITIVE_INTEGER_FIELD.id,
@@ -100,7 +110,23 @@ INCREMENT_O2M_VALUE = BehaviorActionDefinition(
     label=_("Increment o2m value"),
     description=_("Fill blank integer cells in a collection with sequential values."),
     config_form_factory=increment_o2m_value_config_form_factory,
+    config_forms_for_docs={"": partial(increment_o2m_value_config_form_factory, None, None, describe=True)},
     get_listener_fields=increment_o2m_listener_fields,
     execute=increment_o2m_value,
     requires_target_field=False,
+    documentation="""
+    <!--START_BLOOMERP_EXAMPLE title="Number new invoice lines" kind="usage"-->
+    Listen to the `lines` collection, which has an integer `position` column.
+    The action fills blank positions after the highest existing one.
+
+    ```python
+    from bloomerp.form_behaviors.definition import BehaviorAction
+
+    action = BehaviorAction(
+        action="increment_o2m_value",
+        config={"field": "position"},
+    )
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+    """,
 )

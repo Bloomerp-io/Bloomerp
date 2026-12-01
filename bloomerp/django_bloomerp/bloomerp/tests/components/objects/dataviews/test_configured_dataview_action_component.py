@@ -5,25 +5,39 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from django import forms
 from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.contrib.contenttypes.models import ContentType
 from django.http import HttpResponse, JsonResponse
+from django.template.loader import render_to_string
 from django.test import override_settings
 from django.urls import reverse
 
+from bloomerp.models.access_control.policy import Policy
 from bloomerp.models.communication.calendar import CalendarEvent
 from bloomerp.models.communication.inbox.inbox import Inbox
-from bloomerp.models.definition import (
-    BloomerpModelConfig, DataviewAction, DataviewActionContext,
-    DataviewHTMLAction, DataviewModalAction, ModelViewSettings,
-    get_dataview_actions,
-)
+from bloomerp.models.project_management.todo import Todo
+from bloomerp.actions import DATAVIEW_ACTION_REGISTRY, DataviewActionDefinition
+from bloomerp.actions.builtins import modal_action_attrs
+from bloomerp.actions.definition import DataviewActionContext, DataviewActionGroup
+from bloomerp.actions.registry import DATAVIEW_ACTION_GROUPS
+from bloomerp.actions.shortcuts import FormActionContext, form_action_factory
+from bloomerp.dataviews.table.config import TableDataView
+from bloomerp.models.definition import BloomerpModelConfig, ModelViewSettings
+from bloomerp.permissions.manager import ensure_model_permissions
+from bloomerp.tokens import DataviewToken, RequestToken
 from bloomerp.tests.base import (
     BloomerpComponentTestCase,
     ExpectedResult,
     RequestScenario,
 )
+
+
+class DataviewActionTestForm(forms.Form):
+    """Provide one required value for the contextual action scenarios."""
+
+    note = forms.CharField()
 
 
 class TestConfiguredDataviewActionComponent(BloomerpComponentTestCase):
@@ -33,16 +47,131 @@ class TestConfiguredDataviewActionComponent(BloomerpComponentTestCase):
 
     def get_test_scenarios(self) -> list[RequestScenario]:
         """Exercise Inbox navigation and configurable toolbar targets through real endpoints."""
+        quick_create = {
+            "content_type_id": ContentType.objects.get_for_model(Policy).pk,
+            "action_id": "create-all-access-policy",
+        }
         return [
+            RequestScenario(
+                name="Policy Quick create opens a dataview action form",
+                user=self.admin_user,
+                view_kwargs=quick_create,
+                expected=ExpectedResult(response_validators=[
+                    self.contains_text('data-field-name="content_type"'),
+                    self.contains_text("Create a policy that grants all available permissions for the selected content type."),
+                    self.contains_text(f'hx-post="{reverse(self.view_name, kwargs=quick_create)}?'),
+                ]),
+            ),
+            RequestScenario(
+                name="Policy Quick create saves all available permissions within their scopes",
+                method="POST",
+                user=self.admin_user,
+                view_kwargs=quick_create.copy(),
+                prepare=self.prepare_quick_create_policy,
+                expected=ExpectedResult(status_code=204, response_validators=self.check_quick_created_policy),
+            ),
+            RequestScenario(
+                name="Policy Quick create rejects direct submissions by non-superusers",
+                method="POST",
+                user=self.normal_user,
+                view_kwargs=quick_create.copy(),
+                prepare=self.prepare_quick_create_policy,
+                expected=ExpectedResult(status_code=403, response_validators=self.check_quick_create_denied),
+            ),
+            RequestScenario(
+                name="Dataview form submission calls the handler and refreshes the originating drawer view",
+                method="POST",
+                user=self.admin_user,
+                prepare=self.prepare_form_action,
+                expected=ExpectedResult(status_code=204, response_validators=self.check_form_success),
+            ),
+            RequestScenario(
+                name="Invalid dataview form submissions keep the drawer open",
+                method="POST",
+                user=self.admin_user,
+                prepare=self.prepare_invalid_form_action,
+                expected=ExpectedResult(response_validators=self.check_invalid_form),
+            ),
+            RequestScenario(
+                name="The form action visibility callback can deny a direct submission",
+                method="POST",
+                user=self.admin_user,
+                headers={"X-Test-Hide-Action": "true"},
+                prepare=self.prepare_form_action,
+                expected=ExpectedResult(status_code=403, response_validators=self.check_form_not_submitted),
+            ),
+            RequestScenario(
+                name="The drawer action button shows a loading animation",
+                view_name="components_dataview",
+                user=self.admin_user,
+                prepare=self.prepare_form_toolbar,
+                expected=ExpectedResult(response_validators=[
+                    self.contains_text('hx-animation="skeleton"'),
+                    self.contains_text('hx-target="#bloomerp-general-use-drawer-body"'),
+                ]),
+            ),
             RequestScenario(
                 name="POST action receives applied filters and accessible selected IDs",
                 method="POST", user=self.admin_user, prepare=self.prepare_context_action,
                 expected=ExpectedResult(response_validators=self.receives_filtered_selection),
             ),
             RequestScenario(
+                name="A signed toolbar cannot execute an excluded registered action",
+                method="POST", user=self.admin_user, prepare=self.prepare_restricted_toolbar,
+                expected=ExpectedResult(status_code=404),
+            ),
+            RequestScenario(
+                name="A configured dataview action cannot execute outside its model scope",
+                method="POST", user=self.admin_user, prepare=self.prepare_out_of_scope_action,
+                expected=ExpectedResult(status_code=404),
+            ),
+            RequestScenario(
+                name="A dropdown omits its out-of-scope selection action",
+                view_name="components_dataview", user=self.admin_user,
+                prepare=self.prepare_out_of_scope_toolbar,
+                expected=ExpectedResult(response_validators=[
+                    self.does_not_contain_text("Scoped selection tools"),
+                    self.selection_unavailable,
+                ]),
+            ),
+            RequestScenario(
                 name="GET action receives the same selection contract",
                 user=self.admin_user, prepare=self.prepare_get_context_action,
                 expected=ExpectedResult(response_validators=self.receives_filtered_selection),
+            ),
+            RequestScenario(
+                name="A successful action can request a refresh of its originating view",
+                method="POST", user=self.admin_user, prepare=self.prepare_refresh_action,
+                expected=ExpectedResult(response_validators=self.sends_refresh_event),
+            ),
+            RequestScenario(
+                name="Selection-only actions render in the floating action bar",
+                view_name="components_dataview", user=self.admin_user,
+                prepare=self.prepare_selection_toolbar,
+                expected=ExpectedResult(response_validators=self.renders_selection_toolbar),
+            ),
+            RequestScenario(
+                name="A view without a selection action omits selection controls",
+                view_name="components_dataview", user=self.admin_user,
+                prepare=self.prepare_toolbar,
+                expected=ExpectedResult(response_validators=self.selection_unavailable),
+            ),
+            RequestScenario(
+                name="An unavailable selection action does not enable selection",
+                view_name="components_dataview", user=self.admin_user,
+                prepare=self.prepare_unavailable_selection_toolbar,
+                expected=ExpectedResult(response_validators=self.selection_unavailable),
+            ),
+            RequestScenario(
+                name="Default bulk actions do not enable selection for a read-only viewer",
+                view_name="components_dataview", user=self.normal_user,
+                prepare=self.prepare_read_only_toolbar,
+                expected=ExpectedResult(response_validators=self.selection_unavailable),
+            ),
+            RequestScenario(
+                name="Selection-only actions require an accessible selected record",
+                method="POST", user=self.admin_user, prepare=self.prepare_empty_selection_action,
+                expected=ExpectedResult(status_code=400),
             ),
             RequestScenario(
                 name="A user without row policies cannot pass selected IDs to actions",
@@ -55,12 +184,19 @@ class TestConfiguredDataviewActionComponent(BloomerpComponentTestCase):
                 expected=ExpectedResult(response_validators=self.json_key_equals("selected_ids", [])),
             ),
             RequestScenario(
-                name="HTML actions receive custom context and modal labels become titles",
+                name="HTML actions receive custom context and overlay actions render their targets",
                 view_name="components_dataview", user=self.admin_user,
                 prepare=self.prepare_html_toolbar,
                 expected=ExpectedResult(response_validators=[
                     self.contains_text("Custom context: 1 selected"),
                     self.contains_text('bloomerp-set-modal-title-to="Review selection"'),
+                    self.contains_text('bloomerp-set-modal-body-class-to="p-2"'),
+                    self.contains_text('hx-target="#selection-drawer-body"'),
+                    self.contains_text('hx-get="/selection/?id=first&amp;id=second"'),
+                    self.contains_text('bloomerp-open-drawer="selection-drawer"'),
+                    self.contains_text('bloomerp-set-drawer-title-to="Selection details"'),
+                    self.contains_text('bloomerp-set-drawer-size-to="4xl"'),
+                    self.contains_text('bloomerp-set-drawer-body-class-to="p-4"'),
                 ]),
             ),
             RequestScenario(
@@ -135,16 +271,107 @@ class TestConfiguredDataviewActionComponent(BloomerpComponentTestCase):
             ),
         ]
 
+    def prepare_quick_create_policy(self, scenario: RequestScenario) -> None:
+        """Submit a named all-access Todo policy through the registered action."""
+        ensure_model_permissions(Todo)
+        content_type = ContentType.objects.get_for_model(Todo)
+        Permission.objects.get_or_create(
+            content_type=content_type, codename="review_todo", defaults={"name": "Can review todo"},
+        )
+        scenario.data = {"name": "All access to Todos", "content_type": content_type.pk}
+
+    def check_quick_created_policy(self, _response: HttpResponse) -> bool:
+        """Check the stored model, unrestricted rows, valid field grants, and assignments."""
+        policy = Policy.objects.get(name="All access to Todos")
+        self.assertEqual(policy.content_type, ContentType.objects.get_for_model(Todo))
+        self.assertEqual(policy.created_by, self.admin_user)
+        self.assertEqual(policy.number_of_users, 0)
+        self.assertFalse(policy.groups.exists())
+        codenames = set(Permission.objects.filter(content_type=policy.content_type).values_list("codename", flat=True))
+        content = policy.get_content()
+        self.assertEqual(set(content.global_permissions), codenames)
+        (rule,) = content.access_rules
+        (row,) = rule.row_permissions
+        self.assertEqual(row.connector, "AND")
+        self.assertEqual(row.conditions, [])
+        self.assertEqual(set(row.permissions), codenames)
+        self.assertEqual(set(rule.field_permissions["__all__"]), codenames - {"delete_todo", "bulk_delete_todo"})
+        return True
+
+    def check_quick_create_denied(self, _response: HttpResponse) -> bool:
+        """Confirm a denied request cannot create the policy."""
+        return not Policy.objects.filter(name="All access to Todos").exists()
+
+    def prepare_form_action(self, scenario: RequestScenario) -> None:
+        """Install a drawer form action on the filtered dataview fixture."""
+        self.prepare_context_action(scenario)
+        self.form_submission = None
+        scenario.data["note"] = "  Review  "
+        scenario.query_params["_action_render_id"] = "form-action-view"
+        action = form_action_factory(
+            id="context",
+            action_type="dataview",
+            form_factory=self.make_action_form,
+            handler=self.handle_action_form,
+            is_visible=self.can_open_action_form,
+            label="Review",
+            target="drawer",
+        )
+        self.enterContext(patch.dict(DATAVIEW_ACTION_REGISTRY._registry, {action.id: action}))
+
+    def prepare_invalid_form_action(self, scenario: RequestScenario) -> None:
+        """Submit without the required field while keeping the original context."""
+        self.prepare_form_action(scenario)
+        scenario.data.pop("note")
+
+    def prepare_form_toolbar(self, scenario: RequestScenario) -> None:
+        """Render the toolbar with the contextual drawer action."""
+        self.prepare_form_action(scenario)
+        scenario.view_kwargs.pop("action_id")
+        scenario.data.clear()
+
+    @staticmethod
+    def make_action_form(_context: FormActionContext) -> type[DataviewActionTestForm]:
+        """Supply a form class so the action can instantiate and bind it."""
+        return DataviewActionTestForm
+
+    @staticmethod
+    def can_open_action_form(context: FormActionContext) -> bool:
+        """Deny the fixture request when it explicitly asks to hide the action."""
+        return context.request.headers.get("X-Test-Hide-Action") != "true"
+
+    def handle_action_form(self, form: forms.Form, context: FormActionContext) -> None:
+        """Capture the validated note and the dataview's accessible selection."""
+        assert isinstance(context, DataviewActionContext)
+        self.form_submission = (form.cleaned_data["note"], context.selected_ids)
+
+    def check_form_success(self, response: HttpResponse) -> bool:
+        """Verify the handler receives both arguments and success emits both events."""
+        self.assertEqual(self.form_submission, ("Review", [str(self.selected.pk)]))
+        self.assertEqual(json.loads(response["HX-Trigger"]), {
+            "bloomerp:close-drawer": {"drawerId": "bloomerp-general-use-drawer", "result": "saved"},
+            "bloomerp:dataview-refresh": {
+                "contentTypeId": ContentType.objects.get_for_model(self.CustomerModel).pk,
+                "renderId": "form-action-view",
+            },
+        })
+        return True
+
+    def check_form_not_submitted(self, response: HttpResponse) -> bool:
+        """Ensure unsuccessful submissions emit no close or refresh event."""
+        self.assertIsNone(self.form_submission)
+        self.assertNotIn("HX-Trigger", response)
+        return True
+
+    def check_invalid_form(self, response: HttpResponse) -> bool:
+        """Verify validation is rendered in the same form that stays open."""
+        self.check_form_not_submitted(response)
+        return self.contains_text("This field is required.")(response)
+
     def prepare_post_toolbar(self, scenario: RequestScenario) -> None:
         """Render a POST action using the existing navigation callback as a harmless fixture."""
         self.prepare_custom_toolbar(scenario)
-        settings = CalendarEvent.bloomerp_config.model_view_settings
-        actions = [
-            action.model_copy(update={"method": "POST"})
-            if isinstance(action, DataviewAction) else action
-            for action in get_dataview_actions(CalendarEvent)
-        ]
-        self.enterContext(patch.object(settings, "dataview_actions", actions))
+        self.enterContext(patch.object(DATAVIEW_ACTION_REGISTRY.get("back_to_inbox"), "method", "POST"))
 
     def prepare_post_action(self, scenario: RequestScenario) -> None:
         """Resolve a POST-only action to verify method enforcement at execution time."""
@@ -165,13 +392,8 @@ class TestConfiguredDataviewActionComponent(BloomerpComponentTestCase):
         scenario.view_kwargs = {
             "content_type_id": ContentType.objects.get_for_model(CalendarEvent).pk,
         }
-        settings = CalendarEvent.bloomerp_config.model_view_settings
-        actions = [
-            action.model_copy(update={"button_attrs": self.navigation_attrs})
-            if isinstance(action, DataviewAction) else action
-            for action in get_dataview_actions(CalendarEvent)
-        ]
-        self.enterContext(patch.object(settings, "dataview_actions", actions))
+        action = DATAVIEW_ACTION_REGISTRY.get("back_to_inbox")
+        self.enterContext(patch.object(action, "get_button_attrs", self.navigation_attrs))
 
     @staticmethod
     def navigation_attrs(context: DataviewActionContext) -> dict[str, str]:
@@ -210,17 +432,118 @@ class TestConfiguredDataviewActionComponent(BloomerpComponentTestCase):
         }
         scenario.query_params = {"filter": json.dumps(self.applied_filters)}
         scenario.data = {"selected_ids": [str(self.selected.pk), str(self.excluded.pk), str(self.selected.pk)]}
-        config = BloomerpModelConfig(model_view_settings=ModelViewSettings(dataview_actions=[
-            DataviewAction(id="context", label="Context", execution_func=self.context_response),
-        ]))
+        action = DataviewActionDefinition(id="context", label="Context", method="POST", execute=self.context_response)
+        self.enterContext(patch.dict(DATAVIEW_ACTION_REGISTRY._registry, {action.id: action}))
+        config = BloomerpModelConfig(model_view_settings=ModelViewSettings(dataview_actions=[action.id]))
         self.enterContext(patch.object(self.CustomerModel, "bloomerp_config", config, create=True))
+
+    def prepare_restricted_toolbar(self, scenario: RequestScenario) -> None:
+        """Exclude the configured action from the signed layout used for execution."""
+        self.prepare_context_action(scenario)
+        scenario.headers = self.request_context_headers(
+            RequestToken(dataviews={self.CustomerModel: DataviewToken(
+                dataview=TableDataView(), dataview_actions=[],
+            )}),
+            scenario.user,
+        )
+
+    def prepare_out_of_scope_action(self, scenario: RequestScenario) -> None:
+        """Configure a toolbar group whose only action belongs to another model."""
+        self.prepare_context_action(scenario)
+        action = DATAVIEW_ACTION_REGISTRY.get("context")
+        action.models = CalendarEvent
+        action.requires_selection = True
+        group = DataviewActionGroup(id="scoped-tools", label="Scoped selection tools", actions=[action.id])
+        self.enterContext(patch.dict(DATAVIEW_ACTION_GROUPS, {group.id: group}))
+        self.CustomerModel.bloomerp_config.model_view_settings.dataview_actions = [group.id]
+
+    def prepare_out_of_scope_toolbar(self, scenario: RequestScenario) -> None:
+        """Render the configured collection instead of requesting action execution."""
+        self.prepare_out_of_scope_action(scenario)
+        scenario.view_kwargs.pop("action_id")
+        scenario.data = {}
 
     def prepare_get_context_action(self, scenario: RequestScenario) -> None:
         """Move selection into GET parameters for an explicitly GET action."""
         self.prepare_context_action(scenario)
         scenario.query_params.update(scenario.data)
         scenario.data = {}
-        self.CustomerModel.bloomerp_config.model_view_settings.dataview_actions[0].method = "GET"
+        DATAVIEW_ACTION_REGISTRY.get("context").method = "GET"
+
+    def prepare_refresh_action(self, scenario: RequestScenario) -> None:
+        """Configure a callback whose default success response refreshes the collection."""
+        self.prepare_context_action(scenario)
+        action = DATAVIEW_ACTION_REGISTRY.get("context")
+        action.execute = self.successful_action
+        action.refresh_on_success = "dataview"
+
+    @staticmethod
+    def successful_action(context: DataviewActionContext) -> None:
+        """Finish using the framework's default success response."""
+        return None
+
+    def sends_refresh_event(self, response: HttpResponse) -> bool:
+        """Verify that the action requests a refresh scoped to its own DataView."""
+        return json.loads(response["HX-Trigger-After-Swap"]) == {
+            "bloomerp:dataview-refresh": {
+                "contentTypeId": ContentType.objects.get_for_model(self.CustomerModel).pk,
+                "originOnly": True,
+            },
+        }
+
+    def prepare_toolbar(self, scenario: RequestScenario) -> None:
+        """Render the collection with its ordinary toolbar action."""
+        self.prepare_context_action(scenario)
+        scenario.view_kwargs.pop("action_id")
+        scenario.data = {}
+
+    def prepare_selection_toolbar(self, scenario: RequestScenario) -> None:
+        """Render an ordinary collection with a configured selection-only action."""
+        self.prepare_toolbar(scenario)
+        DATAVIEW_ACTION_REGISTRY.get("context").requires_selection = True
+
+    def prepare_unavailable_selection_toolbar(self, scenario: RequestScenario) -> None:
+        """Configure a selection action hidden by its visibility predicate."""
+        self.prepare_selection_toolbar(scenario)
+        action = DATAVIEW_ACTION_REGISTRY.get("context")
+        action.is_visible = self.unavailable_action
+
+    def prepare_read_only_toolbar(self, scenario: RequestScenario) -> None:
+        """Grant view access with the standard toolbar and no bulk permissions."""
+        content_type = ContentType.objects.get_for_model(self.CustomerModel)
+        scenario.view_kwargs = {"content_type_id": content_type.pk}
+        self.normal_user.user_permissions.add(Permission.objects.get(
+            content_type=content_type, codename="view_customer",
+        ))
+        config = BloomerpModelConfig(model_view_settings=ModelViewSettings())
+        self.enterContext(patch.object(self.CustomerModel, "bloomerp_config", config, create=True))
+
+    @staticmethod
+    def unavailable_action(context: DataviewActionContext) -> bool:
+        """Model a selection action that is unavailable in this view."""
+        return False
+
+    @staticmethod
+    def selection_unavailable(response: HttpResponse) -> bool:
+        """Check that no selectable scope or floating controls reach the browser."""
+        markup = response.content.decode()
+        return "data-dataview-selection-enabled" not in markup and "data-dataview-selection-bar" not in markup
+
+    def renders_selection_toolbar(self, response: HttpResponse) -> bool:
+        """Check that selecting records is the only way to reveal the configured action."""
+        marker = 'data-data-view-button="context"'
+        return (
+            not any(marker in markup for markup in response.context["rendered_dataview_actions"])
+            and any(marker in markup for markup in response.context["rendered_selection_actions"])
+            and 'data-dataview-selection-enabled' in response.content.decode()
+            and 'data-dataview-selection-bar hidden' in response.content.decode()
+        )
+
+    def prepare_empty_selection_action(self, scenario: RequestScenario) -> None:
+        """Submit only an excluded record to a selection-only action."""
+        self.prepare_context_action(scenario)
+        DATAVIEW_ACTION_REGISTRY.get("context").requires_selection = True
+        scenario.data = {"selected_ids": [str(self.excluded.pk)]}
 
     def prepare_denied_selection(self, scenario: RequestScenario) -> None:
         """Keep attempted selections while removing filters that require field grants."""
@@ -259,17 +582,46 @@ class TestConfiguredDataviewActionComponent(BloomerpComponentTestCase):
         """Provide a modal endpoint without invoking it during toolbar rendering."""
         return "/review/"
 
+    @staticmethod
+    def selection_query_params(context: DataviewActionContext) -> dict[str, list[str]]:
+        """Use two repeated query values when opening the independent drawer."""
+        return {"id": ["first", "second"]}
+
     def prepare_html_toolbar(self, scenario: RequestScenario) -> None:
-        """Render real HTML/modal actions with a temporary custom action template."""
+        """Render HTML actions and per-opening overlay classes with a temporary template."""
         self.prepare_context_action(scenario)
         scenario.view_kwargs.pop("action_id")
         scenario.data = {}
         scenario.query_params["selected_ids"] = [str(self.selected.pk)]
         actions = [
-            DataviewHTMLAction(id="summary", template_name="action_context.html", context_func=self.html_context),
-            DataviewModalAction(id="review", label="Review selection", endpoint=self.modal_endpoint),
+            DataviewActionDefinition(
+                id="summary", render=lambda context, values: render_to_string(
+                    "action_context.html", {**values, **self.html_context(context)}, request=context.request,
+                ),
+            ),
+            DataviewActionDefinition(
+                id="review", label="Review selection",
+                get_button_attrs=lambda context: {
+                    **modal_action_attrs(self.modal_endpoint(context), "Review selection"),
+                    "bloomerp-set-modal-body-class-to": "p-2",
+                },
+            ),
+            DataviewActionDefinition(
+                id="selection_details", label="Selection details",
+                get_query_params=self.selection_query_params,
+                get_button_attrs=lambda context: {
+                    "hx-get": "/selection/", "hx-target": "#selection-drawer-body",
+                    "bloomerp-open-drawer": "selection-drawer", "bloomerp-set-drawer-size-to": "4xl",
+                    "bloomerp-set-drawer-title-for": "selection-drawer",
+                    "bloomerp-set-drawer-title-to": "Selection details",
+                    "bloomerp-set-drawer-body-class-to": "p-4",
+                },
+            ),
         ]
-        self.CustomerModel.bloomerp_config.model_view_settings.dataview_actions = actions
+        group = DataviewActionGroup(id="selection_tools", label="Selection tools", actions=["selection_details"])
+        self.enterContext(patch.dict(DATAVIEW_ACTION_REGISTRY._registry, {action.id: action for action in actions}))
+        self.enterContext(patch.dict(DATAVIEW_ACTION_GROUPS, {group.id: group}))
+        self.CustomerModel.bloomerp_config.model_view_settings.dataview_actions = ["summary", "review", group.id]
         directory = self.enterContext(TemporaryDirectory())
         Path(directory, "action_context.html").write_text("{{ custom_text }}", encoding="utf-8")
         templates = deepcopy(settings.TEMPLATES)

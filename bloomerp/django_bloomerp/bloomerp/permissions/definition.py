@@ -1,9 +1,15 @@
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Literal, Optional, Self
-from pydantic import AwareDatetime, BaseModel, Field, PrivateAttr, model_validator
+from typing import TYPE_CHECKING, Any, Literal, Optional
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
 
 from bloomerp.filters.definition import Filter, FilterCondition
+
+if TYPE_CHECKING:
+    from django.contrib.contenttypes.models import ContentType
+
+
+ROW_POLICY_DISALLOWED_FIELD_TYPE_IDS = {"Property"}
 
 
 class PermissionMatch(Enum):
@@ -85,13 +91,13 @@ class BloomerpPermission(Enum):
         name="Bulk Change",
         codename="bulk_change",
         description="Permission to change multiple records at once.",
-        scopes=[PermissionScope.GLOBAL, PermissionScope.FIELD]
+        scopes=[PermissionScope.GLOBAL, PermissionScope.FIELD, PermissionScope.ROW]
     )
     BULK_DELETE = BloomerpPermissionDefinition(
         name="Bulk Delete",
         codename="bulk_delete",
         description="Permission to delete multiple records at once.",
-        scopes=[PermissionScope.GLOBAL]
+        scopes=[PermissionScope.GLOBAL, PermissionScope.ROW]
     )
     
     @classmethod
@@ -100,6 +106,14 @@ class BloomerpPermission(Enum):
         Returns a tuple of all permission codenames.
         """
         return tuple(permission.value.codename for permission in cls)
+
+    @classmethod
+    def scopes_for_model_codename(cls, codename: str, model_name: str) -> frozenset[PermissionScope]:
+        """Resolve a model permission's declared scopes, retaining support for custom actions."""
+        for permission in cls:
+            if codename == f"{permission.value.codename}_{model_name}":
+                return frozenset(permission.value.scopes)
+        return frozenset(PermissionScope)
 
 
 class RowPolicyRuleCondition(BaseModel):
@@ -174,36 +188,39 @@ class RowPolicyRuleContent(Filter):
 class AccessRule(BaseModel):
     row_permissions: list[RowPolicyRuleContent] = Field(default_factory=list)
     field_permissions: dict[str, list[BloomerpPermission | str]] = Field(default_factory=dict)
-    
-    
-class PermissionToken(BaseModel):
-    """A signed, model-scoped capability issued by trusted server-side code."""
 
-    version: Literal[1] = 1
-    model_label: str
-    rule: AccessRule
-    expiry: AwareDatetime
-    audience: str | None = None
-    public: bool = False
 
-    @model_validator(mode="after")
-    def validate_scope(self) -> Self:
-        """Require a model identifier and an explicit recipient or public bearer grant."""
-        if len(self.model_label.split(".")) != 2 or not all(self.model_label.split(".")):
-            raise ValueError("Use the model's app_label.model_name identifier")
-        if self.public == bool(self.audience):
-            raise ValueError("Choose either a recipient or an explicit public token")
-        return self
+class PolicyContent(BaseModel):
+    """Represent the grants stored together on an assignable model policy."""
 
-    def sign(self) -> str:
-        """Sign this capability without concealing its payload; issuance is server-only."""
-        from bloomerp.permissions.access_tokens import sign_permission_token
+    model_config = ConfigDict(extra="forbid")
 
-        return sign_permission_token(self)
+    global_permissions: list[str] = Field(default_factory=list)
+    access_rules: list[AccessRule] = Field(default_factory=list)
 
-    @classmethod
-    def verify(cls, token: str, *, audience: str | None = None) -> Self:
-        """Verify integrity, expiry, schema, and the intended recipient before granting access."""
-        from bloomerp.permissions.access_tokens import verify_permission_token
 
-        return verify_permission_token(token, audience=audience)
+def validate_row_rule(content_type: "ContentType", rule: RowPolicyRuleContent) -> None:
+    """Validate row filter paths, lookups and values against the policy model."""
+    from django.core.exceptions import ValidationError
+
+    from bloomerp.filters.compiler import resolve_condition
+    from bloomerp.filters.resolver import FilterFieldResolver, resolve_lookup
+
+    if rule._legacy_content_type_ids - {content_type.pk}:
+        raise ValidationError("Field belongs to a different content type")
+    model = content_type.model_class()
+    if model is None:
+        raise ValidationError("Policy content type has no installed model")
+    resolver = FilterFieldResolver.for_model(model)
+    for condition in rule.conditions:
+        try:
+            field, target = resolver.resolve(condition.field_path)
+        except ValidationError as exc:
+            raise ValidationError(f"Unknown field '{condition.field_path}'") from exc
+        lookup = resolve_lookup(field, target, condition.lookup_id)
+        if lookup.nested:
+            raise ValidationError("A row condition requires a terminal lookup")
+        if field.context.field_type.id in ROW_POLICY_DISALLOWED_FIELD_TYPE_IDS:
+            raise ValidationError("Properties and one-to-many fields cannot be used in row policies")
+        if condition.value != "$user" and condition.lookup_id != "equals_user":
+            resolve_condition(condition, model=model)

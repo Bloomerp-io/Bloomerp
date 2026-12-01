@@ -18,17 +18,39 @@ if TYPE_CHECKING:
 
 
 class PivotTableDataView(BaseDataview):
-    """A declarative pivot-table dataview."""
+    """Summarize filtered records by grouping them into rows and columns.
 
-    view_type: Literal["pivot_table"] = "pivot_table"
-    row_fields: list[str] = Field(default_factory=list)
-    column_fields: list[str] = Field(default_factory=list)
-    value_fields: list[str] = Field(default_factory=list)
-    aggregation: Literal["count", "sum", "min", "max", "avg"] = "count"
-    show_row_totals: bool = True
-    show_column_totals: bool = True
-    totals_scope: Literal["page", "dataset"] = "page"
-    page_size: Literal[10, 25, 50, 100] = 25
+    Choose the fields to group by and aggregate, expand nested rows to see
+    finer groups, and show totals for the current page or the entire filtered
+    dataset. Use a pivot table to answer questions such as how many to-dos
+    there are at each combination of status and priority.
+    """
+
+    view_type: Literal["pivot_table"] = Field(default="pivot_table", description="Select the pivot table.")
+    dataview_component_id: str | None = Field(
+        default="pivot-table", description="Registered component that renders the pivot table."
+    )
+    row_fields: list[str] = Field(
+        default_factory=list, description="Fields that define the expandable row hierarchy."
+    )
+    column_fields: list[str] = Field(
+        default_factory=list, description="Fields that define the nested column headers."
+    )
+    value_fields: list[str] = Field(
+        default_factory=list, description="Fields whose values are aggregated into the pivot cells."
+    )
+    aggregation: Literal["count", "sum", "min", "max", "avg"] = Field(
+        default="count",
+        description="Operation applied to each value field. Numeric fields support every operation, booleans support sum and count, and other fields use count.",
+    )
+    show_row_totals: bool = Field(default=True, description="Show totals at the end of each row.")
+    show_column_totals: bool = Field(default=True, description="Show totals beneath the columns.")
+    totals_scope: Literal["page", "dataset"] = Field(
+        default="page", description="Calculate the totals row from the current page or the entire filtered dataset."
+    )
+    page_size: Literal[10, 25, 50, 100] = Field(
+        default=25, description="The number of top-level pivot rows shown on each page."
+    )
     application_field_options = {
         "row_fields": "multiple",
         "column_fields": "multiple",

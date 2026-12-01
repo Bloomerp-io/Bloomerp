@@ -9,37 +9,88 @@ from typing import Self
 from django import apps
 from django.db.models import Model
 from django.utils.translation import gettext, pgettext
-from pydantic import BaseModel, Field, SerializeAsAny, field_validator, model_validator
+from pydantic import ConfigDict, Field, SerializeAsAny, field_validator, model_validator
 
 from bloomerp.models.definition import (
     BloomerpModelConfig,
     WorkspaceLayout,
     validate_declarative_tile_configs,
 )
+from bloomerp.utils.registry import BaseRegistry, RegistryDefinition
 from bloomerp.workspaces.base import BaseTileConfig
 
 logger = logging.getLogger(__name__)
 
 
-class BaseConfig(BaseModel):
-    id: str
-    name: str
-    description: str | None = None
-    enabled: bool = True
+class BaseConfig(RegistryDefinition):
+    """Shared metadata for project module definitions."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    id: str = Field(description="Local identifier used to build a module's full ID.")
+    name: str = Field(description="Name shown for the module.")
+    description: str | None = Field(default=None, description="Summary shown for the module.")
+    enabled: bool = Field(default=True, description="Whether this module is enabled.")
 
 
 class ModuleConfig(BaseConfig):
-    code: str 
-    icon: str = "fa-solid fa-folder"
-    parent_module_id: str | None = None
-    visible: bool = True
-    full_id: str | None = None
-    route_path: str | None = None
-    root_module_id: str | None = None
-    depth: int = 0
-    owner_app_label: str | None = None
-    tiles: list[SerializeAsAny[BaseTileConfig]] = Field(default_factory=list)
-    workspaces: list[WorkspaceLayout] = Field(default_factory=list)
+    """Describe a module and the workspace layouts and tiles it contributes.
+
+    Most Django apps declare a BloomerpModule and expose it from their
+    modules package. The registry turns that declaration into a ModuleConfig
+    and resolves its full ID, parent and route.
+
+    <!--START_BLOOMERP_EXAMPLE title="Declare a top-level module" kind="extension"-->
+    Expose this class from your app’s modules package so Bloomerp discovers it
+    on startup.
+
+    ```python
+    from bloomerp.modules.definition import BloomerpModule
+
+
+    class DispatchModule(BloomerpModule):
+        '''Group dispatch models and workspace layouts.'''
+
+        id = "dispatch"
+        code = "DSP"
+        name = "Dispatch"
+        description = "Manage outgoing deliveries."
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+
+    <!--START_BLOOMERP_EXAMPLE title="Nest a module under File Management" kind="extension"-->
+    Set the parent to the built-in file module’s registered ID. The registry
+    resolves the child’s full ID from the parent and local ID.
+
+    ```python
+    from bloomerp.modules.definition import BloomerpModule
+
+
+    class ArchiveModule(BloomerpModule):
+        '''Organize archival tools under File Management.'''
+
+        id = "archive"
+        code = "ARC"
+        name = "Archive"
+        description = "Work with archived files."
+        parent_module_id = "files"
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+    """
+
+    code: str = Field(description="Short module code used in navigation or labels.")
+    icon: str = Field(default="fa-solid fa-folder", description="Icon shown for this module.")
+    parent_module_id: str | None = Field(default=None, description="Full ID of the parent module, when nested.")
+    visible: bool = Field(default=True, description="Whether the module is shown in navigation.")
+    full_id: str | None = Field(default=None, description="Fully qualified lookup ID, including any parent modules.")
+    route_path: str | None = Field(default=None, description="Path used when routing into this module.")
+    root_module_id: str | None = Field(default=None, description="Resolved ID of the top-level module.")
+    depth: int = Field(default=0, description="Resolved nesting depth beginning at zero.")
+    owner_app_label: str | None = Field(default=None, description="Django app label that contributed the module.")
+    tiles: list[SerializeAsAny[BaseTileConfig]] = Field(
+        default_factory=list, description="Reusable tiles declared by this module."
+    )
+    workspaces: list[WorkspaceLayout] = Field(default_factory=list, description="Workspace layouts available in this module.")
 
     def _translation_context(self, field: str) -> str:
         owner = self.owner_app_label or "bloomerp"
@@ -135,48 +186,69 @@ class BloomerpModule:
         return ModuleConfig(**data)
 
 
-class ModuleRegistry:
-    def __init__(self):
-        self.items: dict[str, ModuleConfig] = {}
+class ModuleRegistry(BaseRegistry[ModuleConfig]):
+    """Load module definitions and resolve their navigation hierarchy.
+
+    The registry discovers modules from installed apps and indexes their
+    routes, models, workspaces, and reusable tiles by full module ID.
+    """
+
+    def __init__(self) -> None:
+        """Initialize the module registry and its hierarchy indexes."""
+        super().__init__(ModuleConfig)
         self._module_models: dict[str, dict[str, type[Model]]] = {}
         self._declared_route_paths: dict[int, str] = {}
 
     def register(self, module: ModuleConfig) -> None:
+        """Store a module under its full ID, replacing an earlier declaration."""
         module_key = module.full_id or module.id
-        if module_key in self.items:
+        if module_key in self._registry:
             logger.warning("Module with ID '%s' already exists. Overwriting.", module_key)
         if module.route_path:
             self._declared_route_paths[id(module)] = module.route_path.strip("/")
-        self.items[module_key] = module
+        self._store(module_key, module, replace=True)
 
     def get(self, module_id: str | None) -> ModuleConfig | None:
+        """Look up a module by its registered ID, allowing an absent ID."""
         if not module_id:
             return None
-        return self.items.get(module_id)
+        return super().get(module_id)
+
+    def unregister(self, key: str) -> ModuleConfig:
+        """Remove a module and refresh its parent and route relationships."""
+        module = super().unregister(key)
+        self._declared_route_paths.pop(id(module), None)
+        self._module_models.pop(key, None)
+        self._rebuild_hierarchy_metadata()
+        return module
 
     def get_all(self) -> dict[str, ModuleConfig]:
-        return self.items.copy()
+        """Return a snapshot keyed by registered module ID."""
+        return dict(self.items())
 
     def get_enabled(self) -> dict[str, ModuleConfig]:
+        """Return the modules currently enabled for use."""
         return {
             module_id: module
-            for module_id, module in self.items.items()
+            for module_id, module in self.items()
             if module.enabled
         }
 
     def get_root_modules(self) -> list[ModuleConfig]:
+        """Return modules with no parent module."""
         return [
             module
-            for module in self.items.values()
+            for module in self.values()
             if module.parent_module_id is None
         ]
 
     def get_children(self, module_id: str | None) -> list[ModuleConfig]:
+        """Return a module's children, or root modules when no ID is supplied."""
         if module_id is None:
             return self.get_root_modules()
         return [
             module
-            for module in self.items.values()
+            for module in self.values()
             if module.parent_module_id == module_id
         ]
 
@@ -319,7 +391,7 @@ class ModuleRegistry:
 
     def validate_workspace_tile_references(self) -> None:
         """Ensure workspace items resolve to unique tile IDs in their module."""
-        for module_id, module in self.items.items():
+        for module_id, module in self.items():
             tile_definitions: dict[str, BaseTileConfig] = {}
             for tile in self.get_tiles_for_module(module_id):
                 tile_id = str(tile.id)
@@ -340,15 +412,18 @@ class ModuleRegistry:
                             )
 
     def clear(self) -> None:
-        self.items.clear()
+        """Clear module definitions and their derived indexes."""
+        super().clear()
         self._module_models.clear()
         self._declared_route_paths.clear()
 
     def __len__(self) -> int:
-        return len(self.items)
+        """Return the number of registered modules."""
+        return len(self._registry)
 
     def __contains__(self, module_id: str) -> bool:
-        return module_id in self.items
+        """Return whether an ID is registered."""
+        return module_id in self._registry
 
     def _register_models_from_apps(self) -> None:
         self._module_models.clear()
@@ -428,17 +503,18 @@ class ModuleRegistry:
         return descendants
 
     def _rebuild_hierarchy_metadata(self) -> None:
-        for module in self.items.values():
+        """Resolve each module's full key, route path, root and depth."""
+        for module in self.values():
             module.full_id = module.full_id or (
                 f"{module.parent_module_id}.{module.id}" if module.parent_module_id else module.id
             )
 
-        self.items = {
+        self._registry = {
             module.full_id or module.id: module
-            for module in self.items.values()
+            for module in self.values()
         }
 
-        for module in self.items.values():
+        for module in self.values():
             lineage = self.get_lineage(module.full_id or module.id)
             if not lineage:
                 module.route_path = (
@@ -466,4 +542,4 @@ class ModuleRegistry:
             module.depth = len(lineage) - 1
 
 
-module_registry = ModuleRegistry()
+MODULE_REGISTRY = ModuleRegistry()

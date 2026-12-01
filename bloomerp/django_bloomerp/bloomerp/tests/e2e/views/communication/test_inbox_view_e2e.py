@@ -1,4 +1,4 @@
-"""Browser regressions for inbox selection, conversation navigation and preview closing."""
+"""Browser regressions for inbox and calendar navigation."""
 
 import re
 from datetime import timedelta
@@ -7,11 +7,15 @@ from django.urls import reverse
 from django.utils import timezone
 from playwright.sync_api import expect
 
+from bloomerp.docs_generator.tutorials.sync_tutorials import sync_default_tutorials
 from bloomerp.models import EmailAccount
+from bloomerp.models.communication.calendar import BookingLink
 from bloomerp.models.communication.inbox.inbox import Inbox
 from bloomerp.models.communication.inbox.inbox_folder import InboxFolder
 from bloomerp.models.communication.inbox.inbox_item import InboxItem
-from bloomerp.models.communication.inbox.user_inbox_preference import UserInboxPreference
+from bloomerp.models.communication.inbox.user_inbox_preference import (
+    UserInboxPreference,
+)
 from bloomerp.services.preference_services import PreferenceManager
 from bloomerp.tests.base import BloomerpE2ETestCase, E2EAction, E2ERequestScenario
 
@@ -26,6 +30,9 @@ class TestInboxViewE2E(BloomerpE2ETestCase):
         """Seed a conversation and a following message for a complete navigation journey."""
         account = EmailAccount.objects.create(email_address="navigation@example.com")
         inbox = Inbox.objects.create(name="Navigation inbox", user=self.admin_user)
+        self.booking_link = BookingLink.objects.create(
+            title="Consultation", organizing_inbox=inbox, meeting_duration_minutes=30, timezone="UTC",
+        )
         PreferenceManager(self.admin_user).select(inbox)
         folder = InboxFolder.objects.create(inbox=inbox, type="email", related_object_id=str(account.pk))
         preference = UserInboxPreference.get_for_user(self.admin_user)
@@ -60,7 +67,102 @@ class TestInboxViewE2E(BloomerpE2ETestCase):
                 E2EAction(name="Close the detail and reopen it", execute=self.close_and_reopen_preview),
                 E2EAction(name="Render the composer in dark mode", execute=self.check_composer_colors),
             ],
+        ), E2ERequestScenario(
+            name="The calendar opens a focused booking Dataview and keeps its place",
+            user=self.admin_user, url=reverse("inbox"),
+            actions=[
+                E2EAction(name="Open the list and view a booking in place", execute=self.open_booking_links),
+                E2EAction(name="Create a booking and refresh the list", execute=self.create_booking_link),
+            ],
+        ), E2ERequestScenario(
+            name="The shipped Inbox tutorial advances through real folder, filter, and search controls",
+            user=self.admin_user,
+            url=reverse("inbox"),
+            prepare=self.prepare_inbox_tutorial,
+            actions=[E2EAction(name="Follow the interactive Inbox tutorial", execute=self.follow_inbox_tutorial)],
         )]
+
+    def prepare_inbox_tutorial(self) -> None:
+        """Install the default tutorial and seed results for its filter and search steps."""
+        sync_default_tutorials()
+        folder, _ = self.following.folder.inbox.folders.get_or_create(
+            type="in_app_notifications"
+        )
+        for title, is_read in [
+            ("Review invoice", False),
+            ("Check delivery", False),
+            ("Archived report", True),
+        ]:
+            InboxItem.objects.create(
+                folder=folder,
+                item_type="notification",
+                title=title,
+                is_read=is_read,
+                datetime_received=timezone.now(),
+            )
+
+    def follow_inbox_tutorial(self) -> None:
+        """Advance by operating the Inbox and verify each resulting change."""
+        self.page.get_by_role("button", name="Tutorials for this page").click()
+        self.page.get_by_role("menuitem", name="Navigate the Inbox", exact=True).click()
+        card = self.page.locator("#tutorial-presentation")
+        card.get_by_role("button", name="Start", exact=True).click()
+
+        expect(card.get_by_role("heading", name="Open the folder menu")).to_be_visible()
+        self.page.locator("#select-folder-dropdown > button").click()
+        expect(card.get_by_role("heading", name="Switch to Notifications")).to_be_visible()
+        self.page.get_by_role("menuitem", name="Notifications", exact=True).click()
+        items = self.page.locator("#inbox-items")
+        expect(items.get_by_text("Archived report")).to_be_visible()
+
+        expect(card.get_by_role("heading", name="Open the Filters menu")).to_be_visible()
+        self.page.get_by_role("button", name="Filters", exact=True).click()
+        expect(card.get_by_role("heading", name="Find unread items")).to_be_visible()
+        self.page.get_by_role("menuitem", name="Unread", exact=True).click()
+        expect(items.get_by_text("Archived report")).to_be_hidden()
+        expect(items.get_by_text("Check delivery")).to_be_visible()
+
+        expect(card.get_by_role("heading", name="Search the current folder")).to_be_visible()
+        self.page.get_by_role("textbox", name="Search inbox").fill("invoice")
+        expect(items.get_by_text("Check delivery")).to_be_hidden()
+        expect(items.get_by_text("Review invoice")).to_be_visible()
+        expect(card.get_by_role("heading", name="Open and read an item")).to_be_visible()
+        card.get_by_role("button", name="Finish", exact=True).click()
+        expect(card).to_be_hidden()
+
+    def open_booking_links(self) -> None:
+        """Load the booking table and open a row without navigating away."""
+        self.page.get_by_role("link", name="Calendar", exact=True).click()
+        self.page.get_by_role("button", name="Booking links", exact=True).click()
+        calendar_url = self.page.url
+        drawer = self.page.locator("#bloomerp-general-use-drawer")
+        expect(drawer.get_by_role("heading", name="Booking links")).to_be_visible()
+        title_column = drawer.get_by_role("columnheader", name="Title")
+        title_column.get_by_role("button", name="Title").click()
+        expect(title_column).to_have_attribute("aria-sort", "descending")
+        drawer.get_by_role("row").filter(has_text=self.booking_link.title).dblclick()
+        detail = self.page.locator("[data-dataview-detail-drawer]").filter(
+            has=self.page.get_by_role("heading", name=self.booking_link.title, exact=True),
+        )
+        expect(detail).to_be_visible()
+        detail.get_by_role("button", name="Close details").click()
+        expect(detail).to_be_hidden()
+        expect(drawer).to_be_visible()
+        expect(self.page).to_have_url(calendar_url)
+
+    def create_booking_link(self) -> None:
+        """Use standard Add to create a prefilled link and refresh the same drawer."""
+        drawer = self.page.locator("#bloomerp-general-use-drawer")
+        drawer.get_by_role("button", name="Add", exact=True).click()
+        modal = self.page.get_by_role("dialog")
+        modal.locator('[name="title"]').fill("Another consultation")
+        modal.locator('[name="meeting_duration_minutes"]').fill("30")
+        modal.get_by_role("button", name="Save", exact=True).click()
+        expect(modal).to_be_hidden()
+        expect(drawer.get_by_role("row").filter(has_text="Another consultation")).to_be_visible()
+        self.assertTrue(BookingLink.objects.filter(
+            title="Another consultation", organizing_inbox=self.booking_link.organizing_inbox,
+        ).exists())
 
     def use_dark_theme(self) -> None:
         """Load the inbox in dark mode to verify both preview title colors."""

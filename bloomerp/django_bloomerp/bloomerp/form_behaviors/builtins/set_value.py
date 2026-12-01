@@ -1,5 +1,6 @@
 
 from copy import deepcopy
+from functools import partial
 from typing import Any
 
 from django import forms
@@ -74,12 +75,24 @@ def set_value_config_form_factory(
     target: ApplicationField | None,
     listener: ApplicationField | None,
     request: HttpRequest | None = None,
+    *,
+    describe: bool = False,
 ) -> type[forms.Form]:
     """Build a configuration form using the selected target's value field."""
+    value = (
+        forms.Field(
+            required=False,
+            help_text=_(
+                "The new draft value for the target field. Supply the field's expected type. "
+                "For a collection, supply the complete array of rows. Omit to supply the field's empty value."
+            ),
+        )
+        if describe else _set_value_form_field(target)
+    )
     return type(
         "SetValueForm",
         (forms.Form,),
-        {"value": _set_value_form_field(target), "clean": _clean_set_value_form},
+        {"value": value, "clean": _clean_set_value_form},
     )
 
 
@@ -90,4 +103,21 @@ SET_VALUE = BehaviorActionDefinition(
     requires_target_field=True,
     execute=set_value,
     config_form_factory=set_value_config_form_factory,
+    config_forms_for_docs={"": partial(set_value_config_form_factory, None, None, describe=True)},
+    documentation="""
+    <!--START_BLOOMERP_EXAMPLE title="Set a collection instruction for pickup" kind="usage"-->
+    Listen to `shipping_method` and run the action in a rule that matches
+    pickup. Use a text field for `shipping_note`.
+
+    ```python
+    from bloomerp.form_behaviors.definition import BehaviorAction
+
+    action = BehaviorAction(
+        action="set_value",
+        target_field="shipping_note",
+        config={"value": "Collect from the front desk"},
+    )
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+    """,
 )

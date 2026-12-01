@@ -1,11 +1,11 @@
 """Registry for BloomERP automation nodes."""
 
-from dataclasses import dataclass
 import json
 from typing import Literal, Optional, Type
 
 from django.core.serializers.json import DjangoJSONEncoder
 from django.utils.translation import gettext_lazy as _
+from pydantic import ConfigDict, Field, SkipValidation
 
 from bloomerp.automation.actions.call_api import CallApiExecutor
 from bloomerp.automation.actions.compute import ComputeExecutor
@@ -33,10 +33,10 @@ from bloomerp.automation.flows.list_count_condition import ListCountConditionExe
 from bloomerp.automation.flows.object_if_condition import ObjectIfConditionExecutor
 from bloomerp.automation.ports import WorkflowNodeOutputPort
 from bloomerp.automation.triggers.human_trigger import HumanTrigger
+from bloomerp.automation.triggers.object_action_trigger import ObjectActionTrigger
 from bloomerp.automation.triggers.object_crud_trigger import ObjectCrudTrigger
 from bloomerp.automation.triggers.on_schedule_trigger import ScheduleTrigger
-from bloomerp.utils.registry import BaseRegistry
-
+from bloomerp.utils.registry import BaseRegistry, RegistryDefinition
 
 WorkflowNodeType = Literal["ACTION", "FLOW", "TRIGGER"]
 
@@ -62,14 +62,99 @@ WORKFLOW_NODE_TYPE_METADATA = {
 }
 
 
-@dataclass(frozen=True)
-class WorkflowNodeDefinition:
-    id: str
-    type: WorkflowNodeType
-    name: str
-    description: str
-    executor_cls: Optional[Type[BaseExecutor]] = None
-    icon: Optional[str] = None
+class WorkflowNodeDefinition(RegistryDefinition):
+    """Connect a workflow-builder entry to the executor that runs it.
+
+    Use the node ID as the stable subtype stored by workflows. The executor
+    supplies the node's configuration form, input and output contracts, and
+    ports.
+
+    <!--START_BLOOMERP_EXAMPLE title="Register an action that extracts a title" kind="extension"-->
+    An action consumes the incoming payload and returns its output for the
+    next node.
+
+    ```python
+    from typing import Any
+
+    from bloomerp.automation.base_executor import BaseExecutor
+    from bloomerp.automation.registry import WORKFLOW_NODE_REGISTRY, WorkflowNodeDefinition
+
+
+    class ExtractTitleExecutor(BaseExecutor):
+        '''Project the incoming title into a small output object.'''
+
+        def execute(self, trigger_data: dict[str, Any]) -> dict[str, str]:
+            '''Return the incoming title as text.'''
+            return {"title": str(trigger_data.get("title", ""))}
+
+
+    extract_title = WorkflowNodeDefinition(
+        id="EXAMPLE_EXTRACT_TITLE",
+        type="ACTION",
+        name="Extract title",
+        description="Copy the incoming title into the output.",
+        executor_cls=ExtractTitleExecutor,
+    )
+    WORKFLOW_NODE_REGISTRY.register(extract_title.id, extract_title)
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+
+    <!--START_BLOOMERP_EXAMPLE title="Give a workflow action a configuration form" kind="extension"-->
+    The workflow editor uses the executor’s form to collect the amount. The
+    executor resolves it against the current input.
+
+    ```python
+    from typing import Any
+
+    from django import forms
+
+    from bloomerp.automation.base_executor import BaseExecutor
+    from bloomerp.automation.registry import WORKFLOW_NODE_REGISTRY, WorkflowNodeDefinition
+
+
+    class AddDaysConfig(forms.Form):
+        '''Collect the number of days to add to a numeric input.'''
+
+        days = forms.IntegerField(min_value=0, initial=1)
+
+
+    class AddDaysExecutor(BaseExecutor):
+        '''Add a configured number of days to an incoming day count.'''
+
+        config_form = AddDaysConfig
+
+        def execute(self, trigger_data: dict[str, Any]) -> dict[str, int]:
+            '''Return the adjusted day count.'''
+            config = self.resolve_config(trigger_data)
+            return {"days": int(trigger_data["days"]) + int(config["days"])}
+
+
+    add_days = WorkflowNodeDefinition(
+        id="EXAMPLE_ADD_DAYS",
+        type="ACTION",
+        name="Add days",
+        description="Add a configurable amount to a day count.",
+        executor_cls=AddDaysExecutor,
+    )
+    WORKFLOW_NODE_REGISTRY.register(add_days.id, add_days)
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+    """
+
+    model_config = ConfigDict(frozen=True)
+    _positional_fields = ("id", "type", "name", "description", "executor_cls", "icon")
+
+    id: str = Field(description="Stable node ID stored in workflows.")
+    type: SkipValidation[WorkflowNodeType] = Field(
+        description="Category for the editor and execution engine, validated during registration."
+    )
+    name: str = Field(description="Name shown in the workflow editor.")
+    description: str = Field(description="Summary of the node's behavior.")
+    executor_cls: Optional[Type[BaseExecutor]] = Field(
+        default=None,
+        description="Executor class that provides configuration, data contracts, ports, and execution.",
+    )
+    icon: Optional[str] = Field(default=None, description="Icon shown beside the node.")
 
     def get_output_ports(
         self,
@@ -88,12 +173,19 @@ class WorkflowNodeDefinition:
 
 
 class WorkflowNodeRegistry(BaseRegistry[WorkflowNodeDefinition]):
-    def register(self, key: str, obj: WorkflowNodeDefinition) -> None:
+    """Register workflow triggers, actions, and flow nodes.
+
+    Look up nodes by their registration alias or persisted node ID. Registration
+    checks the supported categories and rejects duplicate IDs.
+    """
+
+    def _register(self, key: str, obj: WorkflowNodeDefinition) -> None:
+        """Validate the node category and keep its stored ID unique."""
         if obj.type not in WORKFLOW_NODE_TYPES:
             raise ValueError(f"Unsupported workflow node type {obj.type!r}")
         if any(definition.id == obj.id for definition in self.values()):
             raise ValueError(f"Workflow node ID {obj.id!r} is already registered")
-        super().register(key, obj)
+        super()._register(key, obj)
 
     def get(self, key: str) -> WorkflowNodeDefinition | None:
         registered = super().get(key)
@@ -173,6 +265,14 @@ WORKFLOW_NODES = [
         "Check whether the number of elements in a list satisfies a condition",
         executor_cls=ListCountConditionExecutor,
         icon="fa-solid fa-code-branch"
+    ),
+    WorkflowNodeDefinition(
+        "OBJECT_ACTION",
+        "TRIGGER",
+        "Object Action Trigger",
+        "Triggers a workflow when a user clicks a button on a particular object.",
+        executor_cls=ObjectActionTrigger,
+        icon="fa-solid fa-bolt"
     )
 ]
 

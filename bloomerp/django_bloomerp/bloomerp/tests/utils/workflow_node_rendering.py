@@ -54,12 +54,14 @@ class WorkflowNodeReadScenarios:
     def grant_global_only(self, scenario: RequestScenario) -> None:
         """Keep the global view grant but remove access to workflow rows."""
         self.grant_visible_workflow(scenario)
-        self.read_policy.row_policy.rules.all().delete()
+        self.read_policy.content["access_rules"][0]["row_permissions"] = []
+        self.read_policy.save(update_fields=["content"])
 
     def grant_row_only(self, scenario: RequestScenario) -> None:
         """Keep a matching row grant but remove the required global permission."""
         self.grant_visible_workflow(scenario)
-        self.read_policy.global_permissions.clear()
+        self.read_policy.content["global_permissions"] = []
+        self.read_policy.save(update_fields=["content"])
 
     def validate_editable_parameters(self, response: HttpResponse) -> bool:
         """Verify authorized form/JSON reads preserve stored values without writes."""

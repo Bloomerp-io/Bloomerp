@@ -1931,9 +1931,11 @@ export default class Workflow extends BaseComponent {
         const form = container.querySelector<HTMLFormElement>('form[data-workflow-node-config-form="true"]');
         if (!form) return;
 
-        /** Save ordinary field edits while the filter editor awaits Apply. */
+        /** Save field edits and the serialized value from embedded filter editors. */
         const scheduleSave = (event: Event): void => {
-            if (event.target instanceof Element && event.target.closest('[bloomerp-component="unified-filter-container"]')) return;
+            const target = event.target;
+            if (target instanceof Element && target.closest('[bloomerp-component="unified-filter-container"]')
+                && !target.matches('input[data-widget-output][data-track-form-value]')) return;
             this.scheduleNodeConfigSave(
                 form,
                 this.shouldRefreshNodeConfigFormForEvent(event),
@@ -1967,7 +1969,7 @@ export default class Workflow extends BaseComponent {
         if (!(target instanceof Element)) return true;
 
         return !target.closest(
-            '[bloomerp-component="code-editor-widget"], [bloomerp-component="unified-filter-container"]',
+            '[bloomerp-component="code-editor-widget"], [bloomerp-component="unified-filter-container"], [bloomerp-component="policy-content-editor"]',
         );
     }
 

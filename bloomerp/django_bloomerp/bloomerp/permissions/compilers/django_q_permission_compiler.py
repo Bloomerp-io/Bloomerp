@@ -1,10 +1,12 @@
+from collections.abc import Iterable
 from dataclasses import dataclass
 
-from django.db.models import Q
+from django.db.models import Exists, Model, Q
 
 from bloomerp.models.application_field import ApplicationField
 from bloomerp.permissions.compilers.base import BasePermissionCompiler
 from bloomerp.permissions.definition import (
+    BloomerpPermission,
     PermissionMatch,
     RowPolicyRuleContent,
 )
@@ -14,6 +16,25 @@ from bloomerp.permissions.definition import (
 class CompiledDjangoAccess:
     row_filter: Q
     field_filters: dict[Q, list[ApplicationField]]
+
+    def fields_for_object(self, obj: Model) -> set[ApplicationField]:
+        """Return grants from the predicates that match this persisted object."""
+        if obj.pk is None or not self.field_filters:
+            return set()
+        rows = obj._meta.model._base_manager.filter(pk=obj.pk)
+        fields_by_alias = {}
+        matches = {}
+        for index, (predicate, fields) in enumerate(self.field_filters.items()):
+            alias = f"_bloomerp_rule_{index}"
+            matches[alias] = Exists(rows.filter(predicate))
+            fields_by_alias[alias] = fields
+        result = rows.annotate(**matches).values(*matches).first()
+        return {
+            field
+            for alias, fields in fields_by_alias.items()
+            if result and result[alias]
+            for field in fields
+        }
 
 
 class DjangoQPermissionCompiler(BasePermissionCompiler[CompiledDjangoAccess]):
@@ -34,9 +55,10 @@ class DjangoQPermissionCompiler(BasePermissionCompiler[CompiledDjangoAccess]):
 
     def compile(
         self,
-        permissions,
+        permissions: str | BloomerpPermission | Iterable[str | BloomerpPermission] | None,
         match: PermissionMatch = PermissionMatch.ANY,
     ) -> CompiledDjangoAccess:
+        """Compile matching row predicates and the fields granted by each predicate."""
         rules = self.normalize_access_rules(self.rules)
         requested = self.normalize_permissions(permissions)
         application_fields = self.get_application_fields(rules, self.model)
@@ -64,7 +86,10 @@ class DjangoQPermissionCompiler(BasePermissionCompiler[CompiledDjangoAccess]):
 
             accessible_fields = []
             seen_ids = set()
+            wildcard_permissions = rule.field_permissions.get("__all__", [])
             for field_id, granted in rule.field_permissions.items():
+                if field_id != "__all__":
+                    granted = [*wildcard_permissions, *granted]
                 if not self.matches_requested_permissions(granted, requested, match):
                     continue
                 if field_id == "__all__":

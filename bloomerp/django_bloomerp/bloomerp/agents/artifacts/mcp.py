@@ -25,7 +25,7 @@ def describe_mcp(payload: McpArtifactPayload) -> AIArtifactDescription:
 
 
 MCP_ARTIFACT = AIArtifactTypeDefinition[McpArtifactPayload](
-    key="mcp",
+    id="mcp",
     label="MCP resource",
     model=McpArtifactPayload,
     describe=describe_mcp,

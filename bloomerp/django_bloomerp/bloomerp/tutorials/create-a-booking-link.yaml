@@ -1,0 +1,154 @@
+schema_version: 1
+tutorial:
+  source_key: create-a-booking-link
+  name: Create a booking link
+  description: >-
+    <p>Set up a public booking page from your Inbox calendar. Choose when
+    people can book, how requests are approved, and which link to share.</p>
+  available_to_all: true
+  topics: [getting-started]
+  revisions:
+    - number: 1
+      published_at: "2026-11-26T00:00:00+01:00"
+      trigger_route: inbox
+      auto_start: false
+      steps:
+        - sequence: 1
+          key: open-calendar
+          name: Open your Inbox calendar
+          destination_route: inbox
+          show_as_tooltip: true
+          include_backdrop: false
+          advance_mode: navigation
+          advance_url_pattern: '/inbox/*/calendar/'
+          text: >-
+            <p>In <strong>Inbox</strong>, select <strong>Calendar</strong>.
+            If you have several inboxes, use <strong>Select Inbox</strong>
+            in the folder menu to choose the one you want to organize bookings.</p>
+          interaction:
+            highlights:
+              - {id: calendar, label: Calendar, selector: '#inbox [data-inbox-calendar]', allow_interaction: true}
+            tooltip_highlight_id: calendar
+            before: []
+            after: []
+
+        - sequence: 2
+          key: open-booking-links
+          name: Open Booking links
+          show_as_tooltip: true
+          include_backdrop: false
+          advance_mode: click
+          advance_delay_ms: 250
+          hide_next_button: true
+          text: >-
+            <p>Select <strong>Booking links</strong> on the calendar toolbar
+            to see the links for this inbox.</p>
+          interaction:
+            highlights:
+              - {id: bookings, label: Booking links, selector: '#main-content [data-data-view-button="bookings"] button', allow_interaction: true}
+            tooltip_highlight_id: bookings
+            advance_highlight_id: bookings
+            before: []
+            after: []
+
+        - sequence: 3
+          key: add-link
+          name: Add a booking link
+          show_as_tooltip: true
+          include_backdrop: false
+          advance_mode: click
+          advance_delay_ms: 250
+          hide_next_button: true
+          text: >-
+            <p>Select <strong>Add</strong> in the Booking links drawer.
+            If Add is unavailable, switch to your own inbox or use an inbox
+            where you have permission to create booking links.</p>
+          interaction:
+            highlights:
+              - {id: add, label: Add, selector: '#bloomerp-general-use-drawer [data-dataview-create-button]', allow_interaction: true}
+            tooltip_highlight_id: add
+            advance_highlight_id: add
+            before: []
+            after: []
+
+        - sequence: 4
+          key: booking-details
+          name: Set the appointment details
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Enter a <strong>Title</strong> visitors will recognize, such as
+            <strong>Introductory call</strong>. Use <strong>Description</strong>
+            to tell visitors what to expect, and set <strong>Location</strong>
+            if you want to provide meeting details.</p>
+            <p>Keep <strong>Auto approve</strong> on to confirm appointments
+            automatically. Turn it off to review requests under
+            <strong>Submissions</strong> on the saved link.</p>
+          interaction:
+            highlights:
+              - {id: title, label: Title, selector: '[data-modal-instance-of="create-object-modal"] input[name="title"]', allow_interaction: true}
+            tooltip_highlight_id: title
+            before: []
+            after: []
+
+        - sequence: 5
+          key: availability
+          name: Choose when people can book
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Enter the <strong>Meeting duration in minutes</strong>, such
+            as <strong>30</strong>, and choose the <strong>Availability
+            timezone</strong>.</p>
+            <p>Under <strong>Weekly hours</strong>, select <strong>+ Hours</strong>
+            on a day and enter a time range. Add start or end dates to limit
+            the booking period, or use <strong>Add date</strong> to set
+            different hours for a specific day. An override with no hours
+            makes that date unavailable.</p>
+          interaction:
+            highlights:
+              - {id: duration, label: Meeting duration, selector: '[data-modal-instance-of="create-object-modal"] input[name="meeting_duration_minutes"]', allow_interaction: true}
+            tooltip_highlight_id: duration
+            before: []
+            after: []
+
+        - sequence: 6
+          key: save-link
+          name: Activate and save the link
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Turn on <strong>Active</strong> to let visitors open the booking
+            page. If you choose an <strong>Email account</strong> to send
+            booking emails, fill in <strong>Email message</strong> too.</p>
+            <p>Select <strong>Save</strong> and check that the new link appears
+            in the Booking links drawer before continuing.</p>
+          interaction:
+            highlights:
+              - {id: active, label: Active, selector: '[data-modal-instance-of="create-object-modal"] input[name="active"]', allow_interaction: true}
+              - {id: save, label: Save, selector: '[data-modal-instance-of="create-object-modal"] #object-crud-container-save-button', allow_interaction: true}
+            tooltip_highlight_id: active
+            before: []
+            after: []
+
+        - sequence: 7
+          key: share-link
+          name: Copy and check the public link
+          include_backdrop: false
+          text: >-
+            <p>Double-click the link you just created, then select
+            <strong>Copy booking link</strong>. Paste the URL into a private
+            browser window and check that your title, time zone, and available
+            slots look right before sharing it.</p>
+            <p>Visitors can choose a date and time, then enter their name and
+            email to book or request the appointment.</p>
+
+        - sequence: 8
+          key: review-submissions
+          name: Review booking requests
+          include_backdrop: false
+          text: >-
+            <p>Back in BloomERP, open <strong>Submissions</strong> on the link
+            to review who requested an appointment and when. If you turned off
+            <strong>Auto approve</strong>, open a pending request and select
+            <strong>Approve booking</strong> to confirm it.</p>

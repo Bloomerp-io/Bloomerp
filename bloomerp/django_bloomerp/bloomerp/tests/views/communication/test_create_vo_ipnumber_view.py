@@ -1,4 +1,3 @@
-from dataclasses import replace
 from unittest.mock import patch
 from bloomerp.communication.builtins.voip.registry import VOIP_PROVIDER_REGISTRY
 
@@ -269,10 +268,8 @@ class TestCreateVoIpnumberView(AlternateProviderFixtures, BloomerpDetailViewTest
 
     def prepare_no_provisioning(self, scenario: RequestScenario) -> None:
         """Declare a provider with inventory support but no provisioning controls."""
-        provider = replace(
-            VOIP_PROVIDER_REGISTRY.get(self.connection.provider),
-            number_purchase_schema=None,
-        )
+        original = VOIP_PROVIDER_REGISTRY.get(self.connection.provider)
+        provider = original.model_copy(update={"number_purchase_schema": None})
         self.enterContext(
-            patch.dict(VOIP_PROVIDER_REGISTRY._registry, {provider.key: provider})
+            patch.dict(VOIP_PROVIDER_REGISTRY._registry, {provider.id: provider})
         )

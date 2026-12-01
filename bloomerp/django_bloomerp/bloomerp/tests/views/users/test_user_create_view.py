@@ -4,8 +4,7 @@ from django.contrib.auth.models import Permission
 from django.contrib.contenttypes.models import ContentType
 from django.urls import resolve, reverse
 
-from bloomerp.models import FieldPolicy, Policy, RowPolicy
-from bloomerp.models.access_control.row_policy_rule import RowPolicyRule
+from bloomerp.models import Policy
 from bloomerp.models.users.user import User
 from bloomerp.tests.base import (
     BloomerpModelViewTestCase,
@@ -91,39 +90,27 @@ class TestUserCreateView(BloomerpModelViewTestCase):
             "password2": "exact-test-password-123",
         }
 
-    def grant_user_create_policy(self, _scenario):
+    def grant_user_create_policy(self, _scenario: RequestScenario) -> None:
+        """Allow the test actor to create users with the linked policy."""
         content_type = ContentType.objects.get_for_model(User)
         permission = Permission.objects.get(content_type=content_type, codename="add_user")
-        row_policy = RowPolicy.objects.create(
-            content_type=content_type,
-            name="Create users row policy",
-        )
-        row_rule = RowPolicyRule.objects.create(
-            row_policy=row_policy,
-            rule={
-                "connector": "OR",
-                "conditions": [
-                    {
-                        "application_field_id": "__all__",
-                        "operator": "equals",
-                        "value": "",
-                    }
-                ],
-            },
-        )
-        row_rule.add_permission("add_user")
-        field_policy = FieldPolicy.objects.create(
-            content_type=content_type,
-            name="Create users field policy",
-            rule={"__all__": ["add_user"]},
-        )
+        row_permissions = []
+        row_rule = {
+            "connector": "OR",
+            "conditions": [
+                {"application_field_id": "__all__", "operator": "equals", "value": ""}
+            ],
+        }
+        row_permissions.append({**row_rule, "permissions": ['add_user']})
+        field_grants = {'__all__': ['add_user']}
         policy = Policy.objects.create(
-            name="Create users policy",
-            row_policy=row_policy,
-            field_policy=field_policy,
+            name='Create users policy',
+            content_type=content_type,
+            content={"access_rules": [{"row_permissions": row_permissions, "field_permissions": field_grants}]},
         )
         policy.assign_user(self.normal_user)
-        policy.global_permissions.add(permission)
+        policy.content["global_permissions"] = [(permission).codename]
+        policy.save(update_fields=["content"])
 
     def created_user_is_valid_and_redirected(self, response):
         payload = self.user_payload("created-user")

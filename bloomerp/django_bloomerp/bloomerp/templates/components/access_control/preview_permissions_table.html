@@ -19,18 +19,15 @@
 
     {% if has_row_rules %}
         {% if page_obj.object_list %}
-            <div class="w-full min-w-0 overflow-x-auto rounded-xl border border-gray-200 bg-white">
-                <table class="table-auto table-hover table min-w-max border-collapse text-sm">
+            <div class="w-full min-w-0 overflow-x-auto">
+                <table class="table table-auto table-hover min-w-max">
                     <thead class="text-left text-gray-600">
                         <tr>
                             <th class="w-48 min-w-48">Object Permissions</th>
-                            {% if preview_columns %}
-                                {% for column in preview_columns %}
-                                    <th class="whitespace-nowrap">{{ column.title }}</th>
-                                {% endfor %}
-                            {% else %}
-                                <th class="px-3 py-2 font-medium">Object</th>
-                            {% endif %}
+                            <th class="px-3 py-2 font-medium">Object</th>
+                            {% for column in preview_columns %}
+                                <th class="whitespace-nowrap">{{ column.title }}</th>
+                            {% endfor %}
                         </tr>
                     </thead>
                     <tbody>
@@ -45,11 +42,14 @@
                                         {% endfor %}
                                     </div>
                                 </td>
-                                {% if preview_columns %}
-                                    {% for cell in row.cells %}
-                                        <td class="cursor-context-menu whitespace-nowrap px-3 py-2 align-top">
+                                <td class="px-3 py-2 text-gray-700">{{ row.object }}</td>
+                                {% for cell in row.cells %}
+                                    <td class="whitespace-nowrap px-3 py-2 align-top{% if cell.tooltip_text %} cursor-context-menu{% endif %}">
+                                        {% if cell.tooltip_text %}
                                             <c-ui.tooltip title="" text="{{ cell.tooltip_text }}" position="top">
-                                                {% if cell.is_field_type.foreign_key %}
+                                                {% if not cell.can_view %}
+                                                    <span class="text-gray-400">—</span>
+                                                {% elif cell.is_field_type.foreign_key %}
                                                     {% if cell.value.get_absolute_url %}
                                                         <a
                                                             hx-get="{{ cell.value.get_absolute_url }}"
@@ -74,11 +74,11 @@
                                                     {{ cell.value }}
                                                 {% endif %}
                                             </c-ui.tooltip>
-                                        </td>
-                                    {% endfor %}
-                                {% else %}
-                                    <td class="px-3 py-2 text-gray-700">{{ row.object }}</td>
-                                {% endif %}
+                                        {% else %}
+                                            <span class="text-gray-400">—</span>
+                                        {% endif %}
+                                    </td>
+                                {% endfor %}
                             </tr>
                         {% endfor %}
                     </tbody>

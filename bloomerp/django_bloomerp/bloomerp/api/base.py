@@ -1,4 +1,5 @@
 from collections.abc import Mapping
+from typing import Any
 
 from django.db import transaction
 from django.db.models import Model
@@ -6,6 +7,7 @@ from rest_framework import status, viewsets
 from rest_framework.authentication import BasicAuthentication, SessionAuthentication
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.request import Request
 from rest_framework.response import Response
 
 from bloomerp.api.authentication_classes import BloomerpApiKeyAuthentication
@@ -97,13 +99,18 @@ class BloomerpModelViewSet(viewsets.ModelViewSet):
             return [(None, self.request.data)]
         return []
 
-    def _enforce_write_field_permissions(self, action: str):
-        allowed_fields = self._get_accessible_field_names(action)
-        if allowed_fields is None:
-            return
+    def _enforce_write_field_permissions(self, action: str, instance: Model | None = None) -> None:
+        """Enforce field grants on the target row and protect the creator stamp."""
+        allowed_fields = (
+            self._get_access_resolver().get_accessible_field_names_for_object(instance, action)
+            if instance is not None else self._get_accessible_field_names(action)
+        )
 
         for index, payload in self._get_write_payload_items():
-            denied = sorted(set(payload) - allowed_fields)
+            denied_fields = set(payload) - allowed_fields if allowed_fields is not None else set()
+            if "created_by" in payload and hasattr(self.model, "created_by"):
+                denied_fields.add("created_by")
+            denied = sorted(denied_fields)
             if not denied:
                 continue
             suffix = "" if index is None else f" at index {index}"
@@ -185,11 +192,12 @@ class BloomerpModelViewSet(viewsets.ModelViewSet):
         headers = self.get_success_headers(output.data)
         return Response(output.data, status=status.HTTP_201_CREATED, headers=headers)
 
-    def update(self, request, *args, **kwargs):
+    def update(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """Apply an update after checking the writable fields on the selected object."""
         partial = kwargs.pop("partial", False)
         action = "partial_update" if partial else "update"
         instance = self.get_object()
-        self._enforce_write_field_permissions(action)
+        self._enforce_write_field_permissions(action, instance)
 
         serializer = self.get_serializer(
             instance,

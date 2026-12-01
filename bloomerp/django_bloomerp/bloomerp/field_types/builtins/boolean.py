@@ -19,6 +19,7 @@ from bloomerp.field_types.utils.widget_factories import widget
 BOOLEAN_FIELD = FieldTypeDefinition(
     form_factory=form(forms.BooleanField),
     id="BooleanField",
+    description="Store a true or false value, such as whether a feature is enabled.",
     icon="fa-solid fa-toggle-on",
     model_field_cls=models.BooleanField,
     label="Boolean Field",
@@ -40,6 +41,7 @@ BOOLEAN_FIELD = FieldTypeDefinition(
 NULL_BOOLEAN_FIELD = FieldTypeDefinition(
     form_factory=form(forms.NullBooleanField),
     id="NullBooleanField",
+    description="Store true, false, or an unset value when the answer is unknown.",
     icon="fa-solid fa-toggle-on",
     model_field_cls=models.BooleanField,
     label="Null Boolean Field",

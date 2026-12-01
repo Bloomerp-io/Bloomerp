@@ -6,10 +6,10 @@ from django.utils.translation import gettext_lazy as _
 from django.core.validators import RegexValidator
 from .base import VoIPModel
 from django.utils.translation import gettext_noop
+from bloomerp.actions.registry import DEFAULT_DATAVIEW_ACTION_LAYOUT
 from bloomerp.dataviews.table.config import TableDataView
 from bloomerp.models.definition import (
     BloomerpModelConfig,
-    get_default_dataview_actions,
     ApiSettings,
     ActivityLogSettings,
     DetailViewSettings,
@@ -29,7 +29,7 @@ class VoIPNumber(VoIPModel):
         activity_log_settings=ActivityLogSettings(enabled=False),
         model_view_settings=ModelViewSettings(
             skip_views=["add"],
-            dataview_actions=lambda model: get_default_dataview_actions(model, skip=["add"]),
+            dataview_actions=[action_id for action_id in DEFAULT_DATAVIEW_ACTION_LAYOUT if action_id != "add"],
             default_dataviews=[
                 TableDataView(
                     name=gettext_noop("Phone numbers"),

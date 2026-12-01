@@ -2,22 +2,22 @@ from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models.query import QuerySet
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import gettext_noop
 
+from bloomerp.actions import OBJECT_ACTION_REGISTRY, ObjectActionDefinition
 from bloomerp.dataviews.table.config import TableDataView
 from bloomerp.models import BloomerpModel
 from bloomerp.models.application_field import ApplicationField
 from bloomerp.models.definition import (
-    get_default_object_actions,
     BloomerpModelConfig,
     DetailViewSettings,
     FieldLayout,
     LayoutItem,
     LayoutRow,
     ModelViewSettings,
-    ObjectHTMLAction,
 )
 from bloomerp.models.mixins.content_layout_model_mixin import ContentLayoutModelMixin
 from bloomerp.services.sectioned_layout_services import create_default_layout
@@ -31,6 +31,7 @@ class Form(BloomerpModel, ContentLayoutModelMixin, models.Model):
 
     bloomerp_config = BloomerpModelConfig(
         model_view_settings=ModelViewSettings(
+            create_redirect_url_name="forms_detail_form_builder",
             default_dataviews=[
                 TableDataView(
                     name=gettext_noop("Forms"),
@@ -46,7 +47,6 @@ class Form(BloomerpModel, ContentLayoutModelMixin, models.Model):
                 )
             ]
         ),
-        create_redirect_url_func=lambda x: reverse("forms_detail_form_builder", kwargs={"pk" : x.id}),
         detail_view_settings=DetailViewSettings(
             layouts=[FieldLayout(
                 rows=[
@@ -79,18 +79,6 @@ class Form(BloomerpModel, ContentLayoutModelMixin, models.Model):
                 "document_templates"
             ]
         ),
-        object_actions=lambda model: [
-            *get_default_object_actions(model),
-            ObjectHTMLAction(
-                id="form_links",
-                template_name="models/forms/links_btn.html"
-            ),
-            ObjectHTMLAction(
-                id="public_embed",
-                template_name="models/forms/public_embed_btn.html",
-                should_render_func=lambda context: context.object.public_embed_enabled,
-            ),
-        ]
     )
     
     name = models.CharField(
@@ -261,3 +249,29 @@ class Form(BloomerpModel, ContentLayoutModelMixin, models.Model):
             list[str]: The field names associated with the form's content type
         """
         return [field.field for field in self.get_fields()]
+
+
+OBJECT_ACTION_REGISTRY.register(
+    "form_links",
+    ObjectActionDefinition(
+        models=Form,
+        id="form_links",
+        description="Show the available links for this form.",
+        is_visible=lambda context: isinstance(context.object, Form),
+        render=lambda context, page_context: render_to_string(
+            "models/forms/links_btn.html", {**page_context, "object": context.object}, request=context.request,
+        ),
+    ),
+)
+OBJECT_ACTION_REGISTRY.register(
+    "public_embed",
+    ObjectActionDefinition(
+        models=Form,
+        id="public_embed",
+        description="Show the embed code for a form that allows embedding.",
+        is_visible=lambda context: isinstance(context.object, Form) and context.object.public_embed_enabled,
+        render=lambda context, page_context: render_to_string(
+            "models/forms/public_embed_btn.html", {**page_context, "object": context.object}, request=context.request,
+        ),
+    ),
+)

@@ -37,7 +37,7 @@ from django.shortcuts import render
 from django.urls import NoReverseMatch, reverse
 
 from bloomerp.models.definition import get_model_config
-from bloomerp.modules.definition import module_registry
+from bloomerp.modules.definition import MODULE_REGISTRY
 from bloomerp.router import router
 from bloomerp.services.search_services import (
     ObjectSearchResult,
@@ -104,12 +104,12 @@ def _collect_object_results(result: ObjectSearchResult) -> list[dict[str, Any]]:
     for obj in result.items:
         model = type(obj)
         if model not in groups:
-            module = module_registry.get_module_for_model(model)
+            module = MODULE_REGISTRY.get_module_for_model(model)
             groups[model] = {
                 "model_label": model._meta.verbose_name_plural.title(),
                 "module_labels": [
                     item.localized_name
-                    for item in module_registry.get_lineage(module.full_id or module.id)
+                    for item in MODULE_REGISTRY.get_lineage(module.full_id or module.id)
                 ]
                 if module
                 else [],

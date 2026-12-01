@@ -157,31 +157,35 @@ class TestSharedFilterCompiler(BaseBloomerpTestCaseWithModels):
         self.assertEqual(restored_all.connector, "AND")
         self.assertEqual(restored_all.conditions, [])
 
-    def test_serializer_checks_legacy_scope_before_discarding_field_ids(self):
+    def test_policy_checks_legacy_scope_before_discarding_field_ids(self) -> None:
+        """Reject legacy field IDs from another model and normalize valid conditions."""
+        from django.core.exceptions import ValidationError
+        from bloomerp.models.access_control.policy import Policy
         from bloomerp.models.application_field import ApplicationField
-        from bloomerp.serializers.access_control import PolicySerializer
+        from bloomerp.permissions.manager import ensure_model_permissions
+
+        ensure_model_permissions(self.CustomerModel)
         other_field = ApplicationField.get_for_model(self.CountryModel).get(field="name")
-        payload = {
-            "name": "Example", "description": "",
-            "content_type_id": self.get_content_type_for_model(self.CustomerModel).pk,
-            "global_permissions": [],
-            "field_policy": {"name": "Fields", "rules": {}},
-            "row_policy": {"name": "Rows", "rules": [{
-                "permissions": [], "rule": {"conditions": [{
-                    "application_field_id": other_field.pk, "operator": "equals", "value": "Belgium",
-                }]},
-            }]},
+        row = {
+            "permissions": ["view_customer"],
+            "conditions": [{
+                "application_field_id": other_field.pk, "operator": "equals", "value": "Belgium",
+            }],
         }
-        serializer = PolicySerializer(data=payload)
-        self.assertFalse(serializer.is_valid())
-        self.assertIn("different content type", str(serializer.errors))
-        payload["row_policy"]["rules"][0]["rule"] = {
-            "conditions": [FilterCondition(field_path="age", lookup_id="equals", value=2).model_dump()],
-        }
-        serializer = PolicySerializer(data=payload)
-        self.assertTrue(serializer.is_valid(), serializer.errors)
-        stored = serializer.validated_data["row_policy"]["rules"][0]["rule"]
-        self.assertEqual(stored["conditions"][0]["field_path"], "age")
+        policy = Policy(
+            name="Example", content_type=self.get_content_type_for_model(self.CustomerModel),
+            content={
+                "global_permissions": ["view_customer"],
+                "access_rules": [{"row_permissions": [row], "field_permissions": {}}],
+            },
+        )
+        with self.assertRaisesMessage(ValidationError, "different content type"):
+            policy.full_clean()
+
+        row["conditions"] = [FilterCondition(field_path="age", lookup_id="equals", value=2).model_dump()]
+        policy.full_clean()
+        stored = policy.get_content().access_rules[0].row_permissions[0]
+        self.assertEqual(stored.conditions[0].field_path, "age")
 
     def test_empty_groups_share_semantics_across_all_backends(self):
         for connector, ages in [("AND", {0, 2, 4, 6}), ("OR", set())]:

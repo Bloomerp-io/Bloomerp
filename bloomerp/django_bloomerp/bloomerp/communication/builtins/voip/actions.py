@@ -28,7 +28,7 @@ if TYPE_CHECKING:
         IMCreationAction,
         IMProviderDefinition,
     )
-    from bloomerp.models.definition import DataviewActionContext
+    from bloomerp.actions.definition import DataviewActionContext
     from bloomerp.models.communication.voip import VoIPConnection
 
 
@@ -198,7 +198,7 @@ def dial(
         request,
         form,
         reverse("components_im_create_group"),
-        hidden_args={"provider": provider_definition.key, "action": action.key},
+        hidden_args={"provider": provider_definition.id, "action": action.key},
         submit_label=_("Start chat"),
         form_args={"hx-disabled-elt": "find button"},
     )

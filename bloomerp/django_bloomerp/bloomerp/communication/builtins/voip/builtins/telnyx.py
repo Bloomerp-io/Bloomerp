@@ -252,7 +252,7 @@ class TelnyxAdapter(BaseVoIPAdapter):
 
 
 TELNYX_PROVIDER = VoIPProviderDefinition(
-    key="telnyx",
+    id="telnyx",
     display_name=_("Telnyx"),
     icon="fa-solid fa-phone",
     description=_("Browser voice calls using dashboard-purchased Telnyx numbers."),

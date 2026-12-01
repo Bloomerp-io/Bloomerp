@@ -2,11 +2,12 @@ from django.contrib.auth.models import Permission
 from django.contrib.contenttypes.models import ContentType
 from django.db import models
 from django.db.models.fields.reverse_related import ManyToOneRel
+from django.http import HttpResponse
 from django.test import override_settings
 from django.urls import clear_url_caches, path
 
 from bloomerp.lookups import builtins as lookups
-from bloomerp.models import ApplicationField, FieldPolicy, Policy, RowPolicy, RowPolicyRule
+from bloomerp.models import ApplicationField, Policy
 from bloomerp.tests.base import ExpectedResult, RequestScenario, RequestTestCaseMixin
 from bloomerp.tests.base.core_test_case import BaseBloomerpTestCaseWithModels
 from bloomerp.tests.utils.dynamic_models import create_test_models
@@ -113,11 +114,12 @@ class TestForeignRelationshipView(RequestTestCaseMixin, BaseBloomerpTestCaseWith
                 defaults={"name": f"Can {action} {model._meta.verbose_name}"},
             )
 
-    def relationship_context_is_configured(self, response):
+    def relationship_context_is_configured(self, response: HttpResponse) -> bool:
+        """Check the related model, equality filter, and filter-display argument."""
         return (
-            response.context["filters"] == {"customer": str(self.customer.pk)}
-            and response.context["args"] == {"hide_filters": "customer"}
-            and response.context["foreign_content_type_id"]
+            response.context["dataview_query_params"] == {"customer": str(self.customer.pk)}
+            and response.context["dataview_args"] == {"hide_filters": "customer"}
+            and response.context["dataview_content_type_id"]
             == ContentType.objects.get_for_model(self.NoteModel).pk
         )
 
@@ -127,41 +129,28 @@ class TestForeignRelationshipView(RequestTestCaseMixin, BaseBloomerpTestCaseWith
     def grant_relationship_policy(self, _scenario):
         self.grant_view_policy(field_names=[self.permission_field_name])
 
-    def grant_view_policy(self, *, field_names):
+    def grant_view_policy(self, *, field_names: list[str]) -> None:
+        """Grant view permission for the selected relationship fields."""
         codename = f"view_{self.CustomerModel._meta.model_name}"
-        field_policy = FieldPolicy.objects.create(
-            content_type=self.content_type,
-            name=f"Relationship fields for {self.normal_user.username}",
-            rule={
-                str(self.fields_by_name[field_name].pk): [codename]
-                for field_name in field_names
-            },
-        )
-        row_policy = RowPolicy.objects.create(
-            content_type=self.content_type,
-            name=f"Relationship rows for {self.normal_user.username}",
-        )
-        row_rule = RowPolicyRule.objects.create(
-            row_policy=row_policy,
-            rule={
-                "connector": "OR",
-                "conditions": [
-                    {
-                        "application_field_id": str(self.fields_by_name["first_name"].pk),
-                        "operator": lookups.EQUALS.id,
-                        "value": self.customer.first_name,
-                    }
-                ],
-            },
-        )
-        row_rule.add_permission(codename)
+        field_grants = {str(self.fields_by_name[field_name].pk): [codename] for field_name in field_names}
+        row_permissions = []
+        row_rule = {
+            "connector": "OR",
+            "conditions": [
+                {
+                    "application_field_id": str(self.fields_by_name["first_name"].pk),
+                    "operator": lookups.EQUALS.id,
+                    "value": self.customer.first_name,
+                }
+            ],
+        }
+        row_permissions.append({**row_rule, "permissions": [codename]})
         policy = Policy.objects.create(
-            name=f"Relationship policy for {self.normal_user.username}",
-            description="Foreign relationship view policy",
-            row_policy=row_policy,
-            field_policy=field_policy,
+            name=f'Relationship policy for {self.normal_user.username}',
+            description='Foreign relationship view policy',
+            content_type=self.content_type,
+            content={"access_rules": [{"row_permissions": row_permissions, "field_permissions": field_grants}]},
         )
         policy.assign_user(self.normal_user)
-        policy.global_permissions.add(
-            Permission.objects.get(content_type=self.content_type, codename=codename)
-        )
+        policy.content["global_permissions"] = [(Permission.objects.get(content_type=self.content_type, codename=codename)).codename]
+        policy.save(update_fields=["content"])

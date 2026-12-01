@@ -67,7 +67,7 @@ def resolve_email_folders(
     """Resolve email folders, optionally scoped to one account."""
     from bloomerp.communication.registry import INBOX_FOLDER_REGISTRY
 
-    folders = InboxFolder.objects.filter(type=INBOX_FOLDER_REGISTRY.EMAIL.key)
+    folders = InboxFolder.objects.filter(type=INBOX_FOLDER_REGISTRY.EMAIL.id)
     if email_account_id is not None:
         folders = folders.filter(related_object_id=str(email_account_id))
     return folders

@@ -7,18 +7,18 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
-from django.utils.translation import gettext_noop
+from django.utils.translation import gettext, gettext_noop
 
+from bloomerp.actions import OBJECT_ACTION_REGISTRY, ObjectActionDefinition
+from bloomerp.actions.builtins import modal_action_attrs
+from bloomerp.actions.definition import ObjectActionContext
 from bloomerp.models.definition import (
-    get_default_object_actions,
     BloomerpModelConfig,
-    ObjectActionContext,
     FieldSettings,
     ModelViewSettings,
-    ObjectHTMLAction,
-    ObjectModalAction,
 )
 from bloomerp.modules.file_management import FileManagement
 
@@ -110,48 +110,6 @@ class SignatureRequest(SigningModel):
                     '{% else %}secondary{% endif %}">'
                     "{{ object.get_status_display }}</span>"
                 ),
-            ),
-        ],
-        object_actions=lambda model: [
-            *get_default_object_actions(model),
-            ObjectModalAction(
-                id="assign",
-                label=gettext_noop("Assign"),
-                icon="fa-solid fa-user-plus",
-                endpoint=lambda context: reverse(
-                    "signature_requests_detail_assign", kwargs={"pk": context.object.pk}
-                ),
-                should_render_func=_can_assign_request,
-                modal_title=gettext_noop("Assign recipients"),
-                modal_size="lg",
-            ),
-            ObjectModalAction(
-                id="send",
-                label=gettext_noop("Send"),
-                icon="fa-regular fa-paper-plane",
-                endpoint=lambda context: reverse(
-                    "signature_requests_detail_send", kwargs={"pk": context.object.pk}
-                ),
-                should_render_func=_can_send_request,
-                modal_title=gettext_noop("Send signature request"),
-                modal_size="xl",
-            ),
-            ObjectHTMLAction(
-                id="signing_links",
-                template_name="models/document_signing/copy_links.html",
-                context_func=_signing_links_context,
-                should_render_func=_can_copy_links,
-            ),
-            ObjectModalAction(
-                id="sign",
-                label=gettext_noop("Sign"),
-                icon="fa-solid fa-signature",
-                endpoint=lambda context: reverse(
-                    "signature_requests_detail_sign", kwargs={"pk": context.object.pk}
-                ),
-                should_render_func=_can_sign_request,
-                modal_title=gettext_noop("Sign document"),
-                modal_size="xl",
             ),
         ],
         model_view_settings=ModelViewSettings(),
@@ -399,3 +357,55 @@ class SignatureRequest(SigningModel):
     def __str__(self) -> str:
         """Describe a request independently of the originating business record."""
         return self.title
+
+
+for signing_action in (
+    ObjectActionDefinition(
+        models=SignatureRequest,
+        id="assign",
+        label=gettext_noop("Assign"),
+        description="Open the form for assigning recipients to the signature request.",
+        icon="fa-solid fa-user-plus",
+        is_visible=lambda context: isinstance(context.object, SignatureRequest) and _can_assign_request(context),
+        get_button_attrs=lambda context: modal_action_attrs(
+            reverse("signature_requests_detail_assign", kwargs={"pk": context.object.pk}),
+            gettext("Assign recipients"), size="lg",
+        ),
+    ),
+    ObjectActionDefinition(
+        models=SignatureRequest,
+        id="send",
+        label=gettext_noop("Send"),
+        description="Open the form for sending the signature request to its recipients.",
+        icon="fa-regular fa-paper-plane",
+        is_visible=lambda context: isinstance(context.object, SignatureRequest) and _can_send_request(context),
+        get_button_attrs=lambda context: modal_action_attrs(
+            reverse("signature_requests_detail_send", kwargs={"pk": context.object.pk}),
+            gettext("Send signature request"), size="xl",
+        ),
+    ),
+    ObjectActionDefinition(
+        models=SignatureRequest,
+        id="signing_links",
+        description="Show links for authorized recipients to sign the document.",
+        is_visible=lambda context: isinstance(context.object, SignatureRequest) and _can_copy_links(context),
+        render=lambda context, page_context: render_to_string(
+            "models/document_signing/copy_links.html",
+            {**page_context, **_signing_links_context(context)},
+            request=context.request,
+        ),
+    ),
+    ObjectActionDefinition(
+        models=SignatureRequest,
+        id="sign",
+        label=gettext_noop("Sign"),
+        description="Open the signing form for the current recipient.",
+        icon="fa-solid fa-signature",
+        is_visible=lambda context: isinstance(context.object, SignatureRequest) and _can_sign_request(context),
+        get_button_attrs=lambda context: modal_action_attrs(
+            reverse("signature_requests_detail_sign", kwargs={"pk": context.object.pk}),
+            gettext("Sign document"), size="xl",
+        ),
+    ),
+):
+    OBJECT_ACTION_REGISTRY.register(signing_action.id, signing_action)

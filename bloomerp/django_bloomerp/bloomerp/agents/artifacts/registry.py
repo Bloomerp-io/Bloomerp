@@ -23,18 +23,22 @@ from .tile import TILE_ARTIFACT
 
 
 class AIArtifactRegistry(BaseRegistry[AIArtifactTypeDefinition]):
-    """Keep independently registered schema versions available for stored artifacts."""
+    """Register artifact payload types under their ID and schema version.
 
-    def register(self, key: str, obj: AIArtifactTypeDefinition) -> None:
+    Resolve an exact payload version when reading stored artifacts. Newer
+    schemas can coexist with earlier registrations.
+    """
+
+    def _register(self, key: str, obj: AIArtifactTypeDefinition) -> None:
         """Register a logical type/version pair and reject conflicting identities."""
         if not isinstance(obj, AIArtifactTypeDefinition):
             raise TypeError("Object must be an AIArtifactTypeDefinition")
-        if key != obj.key:
-            raise ValueError("Registration key must match the artifact definition key")
+        if key != obj.id:
+            raise ValueError("Registration ID must match the artifact definition ID")
         adapter_keys = [adapter.key for adapter in obj.tool_result_adapters]
         if len(adapter_keys) != len(set(adapter_keys)):
             raise ValueError("Adapter keys must be unique within an artifact type")
-        super().register(self.version_key(key, obj.schema_version), obj)
+        super()._register(self.version_key(key, obj.schema_version), obj)
 
     @staticmethod
     def version_key(key: str, schema_version: int) -> str:
@@ -63,10 +67,10 @@ class AIArtifactRegistry(BaseRegistry[AIArtifactTypeDefinition]):
         latest = {}
         for definition in self.values():
             if (
-                definition.key not in latest
-                or definition.schema_version > latest[definition.key].schema_version
+                definition.id not in latest
+                or definition.schema_version > latest[definition.id].schema_version
             ):
-                latest[definition.key] = definition
+                latest[definition.id] = definition
         for definition in latest.values():
             for adapter in definition.tool_result_adapters:
                 if result.tool_name not in adapter.tool_names:
@@ -95,10 +99,10 @@ class AIArtifactRegistry(BaseRegistry[AIArtifactTypeDefinition]):
 
 AI_ARTIFACT_REGISTRY = AIArtifactRegistry(AIArtifactTypeDefinition)
 
-AI_ARTIFACT_REGISTRY.register("file", FILE_ARTIFACT)
-AI_ARTIFACT_REGISTRY.register("module", MODULE_ARTIFACT)
-AI_ARTIFACT_REGISTRY.register("model", MODEL_ARTIFACT)
-AI_ARTIFACT_REGISTRY.register("object", OBJECT_ARTIFACT)
-AI_ARTIFACT_REGISTRY.register("sql_query", SQL_QUERY_ARTIFACT)
-AI_ARTIFACT_REGISTRY.register("mcp", MCP_ARTIFACT)
-AI_ARTIFACT_REGISTRY.register("tile", TILE_ARTIFACT)
+AI_ARTIFACT_REGISTRY.register(FILE_ARTIFACT)
+AI_ARTIFACT_REGISTRY.register(MODULE_ARTIFACT)
+AI_ARTIFACT_REGISTRY.register(MODEL_ARTIFACT)
+AI_ARTIFACT_REGISTRY.register(OBJECT_ARTIFACT)
+AI_ARTIFACT_REGISTRY.register(SQL_QUERY_ARTIFACT)
+AI_ARTIFACT_REGISTRY.register(MCP_ARTIFACT)
+AI_ARTIFACT_REGISTRY.register(TILE_ARTIFACT)

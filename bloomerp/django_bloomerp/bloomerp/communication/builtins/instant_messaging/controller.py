@@ -58,7 +58,7 @@ class IMController:
         provider = IM_PROVIDER_REGISTRY.get("internal")
         adapter = provider.create_adapter(
             IMConnectionContext(
-                connection_id=None, provider=provider.key, actor_id=str(self.user.pk)
+                connection_id=None, provider=provider.id, actor_id=str(self.user.pk)
             )
         )
         return adapter.discover_recipients(query, cursor=cursor)
