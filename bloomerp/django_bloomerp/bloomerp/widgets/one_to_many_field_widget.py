@@ -331,12 +331,12 @@ class OneToManyFieldWidget(widgets.Widget):
             dataview_actions=["filter"],
         )
         parent_context = get_token(request)
-        rule = parent_context.policies.get(self.related_model) if parent_context is not None else None
+        policy = parent_context.policies.get(self.related_model) if parent_context is not None else None
         expiry = request_token_expiry()
         token = RequestToken(
             expiry=min(expiry, parent_context.expiry) if parent_context is not None else expiry,
             dataviews={self.related_model: layout},
-            policies={self.related_model: rule} if rule is not None else {},
+            policies={self.related_model: policy} if policy is not None else {},
         )
         return issue_token(token, request)
 

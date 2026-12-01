@@ -14,6 +14,7 @@ from bloomerp.communication.calendar.access import (
 )
 from bloomerp.filters.definition import Filter, FilterCondition, Filters
 from bloomerp.models.communication.calendar import CalendarEvent
+from bloomerp.permissions.definition import PolicyContent
 from bloomerp.router import router
 from bloomerp.tokens import DataviewToken, RequestToken
 from bloomerp.views.base import BaseBloomerpView
@@ -79,7 +80,10 @@ class InboxCalendarView(BaseBloomerpView, DataviewMixin, TemplateView):
             if view.view_type == "calendar" and view.is_default
         )
         return RequestToken(
-            policies={CalendarEvent: calendar_event_access_rule(self.inbox.pk, self.selected_calendar_ids)},
+            policies={CalendarEvent: PolicyContent(
+                global_permissions=["view", "add", "change"],
+                access_rules=[calendar_event_access_rule(self.inbox.pk, self.selected_calendar_ids)],
+            )},
             dataviews={CalendarEvent: DataviewToken(
                 dataview=layout,
                 dataview_actions=["add_calendars", "add", "bookings", "back_to_inbox"],

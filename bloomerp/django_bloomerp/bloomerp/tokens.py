@@ -32,7 +32,7 @@ from pydantic import (
 
 from bloomerp.dataviews.definition import BaseDataview
 from bloomerp.models.definition import DetailTabsConfiguration, FieldLayout
-from bloomerp.permissions.definition import AccessRule, BloomerpPermission
+from bloomerp.permissions.definition import AccessRule, BloomerpPermission, PolicyContent
 
 
 class SignedToken(BaseModel):
@@ -203,6 +203,23 @@ def _permission_name(permission: BloomerpPermission | str) -> str:
     return permission.value.codename if isinstance(permission, BloomerpPermission) else permission
 
 
+def _serialize_access_rule(rule: AccessRule) -> dict[str, Any]:
+    """Encode row and field grants using portable permission codenames."""
+    return {
+        "row_permissions": [
+            {
+                **row.model_dump(mode="json", exclude={"permissions"}),
+                "permissions": [_permission_name(value) for value in row.permissions],
+            }
+            for row in rule.row_permissions
+        ],
+        "field_permissions": {
+            field: [_permission_name(value) for value in values]
+            for field, values in rule.field_permissions.items()
+        },
+    }
+
+
 class PermissionToken(ModelScopedToken):
     """Carry a model-scoped access rule issued by trusted server-side code."""
 
@@ -221,19 +238,7 @@ class PermissionToken(ModelScopedToken):
     @field_serializer("rule", when_used="json")
     def serialize_rule(self, rule: AccessRule) -> dict[str, Any]:
         """Encode row and field grants using permission codenames."""
-        return {
-            "row_permissions": [
-                {
-                    **row.model_dump(mode="json", exclude={"permissions"}),
-                    "permissions": [_permission_name(value) for value in row.permissions],
-                }
-                for row in rule.row_permissions
-            ],
-            "field_permissions": {
-                field: [_permission_name(value) for value in values]
-                for field, values in rule.field_permissions.items()
-            },
-        }
+        return _serialize_access_rule(rule)
 
 
 REQUEST_TOKEN_HEADER = "X-Bloomerp-Context"
@@ -262,7 +267,7 @@ class RequestToken(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     expiry: AwareDatetime = Field(default_factory=request_token_expiry)
-    policies: dict[type[Model], AccessRule] = Field(default_factory=dict)
+    policies: dict[type[Model], PolicyContent] = Field(default_factory=dict)
     dataviews: dict[type[Model], DataviewToken] = Field(default_factory=dict)
     detail_views: dict[type[Model], DetailViewToken] = Field(default_factory=dict)
     create_views: dict[type[Model], DetailViewToken] = Field(default_factory=dict)
@@ -273,19 +278,10 @@ class RequestToken(BaseModel):
             "expiry": self.expiry.isoformat(),
             "policies": {
                 model._meta.label_lower: {
-                    "row_permissions": [
-                        {
-                            **row.model_dump(mode="json", exclude={"permissions"}),
-                            "permissions": [_permission_name(value) for value in row.permissions],
-                        }
-                        for row in rule.row_permissions
-                    ],
-                    "field_permissions": {
-                        name: [_permission_name(value) for value in permissions]
-                        for name, permissions in rule.field_permissions.items()
-                    },
+                    "global_permissions": list(policy.global_permissions),
+                    "access_rules": [_serialize_access_rule(rule) for rule in policy.access_rules],
                 }
-                for model, rule in self.policies.items()
+                for model, policy in self.policies.items()
             },
             "dataviews": _serialize_view_configs(self.dataviews),
             "detail_views": _serialize_view_configs(self.detail_views),
@@ -305,7 +301,7 @@ class RequestToken(BaseModel):
                     dataviews[model] = {"preference_id": legacy_preferences[content_type_id]}
         return cls.model_validate({
             "expiry": claims["expiry"],
-            "policies": {apps.get_model(label): rule for label, rule in claims["policies"].items()},
+            "policies": {apps.get_model(label): policy for label, policy in claims["policies"].items()},
             "dataviews": dataviews,
             "detail_views": _deserialize_view_configs(claims["detail_views"], "detail_view", user),
             "create_views": _deserialize_view_configs(claims.get("create_views", {}), "detail_view", user),

@@ -33,6 +33,9 @@ Do not replace generated cases with one-off or consolidated test files. Follow
 the testing guides for specialized behavior that the generated cases cannot
 express, and preserve authored tests when running the generator.
 
+## Backward compatibility
+
+When an interface that is used elsewhere, explicitly ask whether backward compatibility is required or not. Don't assume it's always required. 
 
 ## Permissions
 

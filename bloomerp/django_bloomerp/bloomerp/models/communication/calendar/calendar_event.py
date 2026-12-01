@@ -42,6 +42,7 @@ from bloomerp.modules.communication import CommunicationModule
 from bloomerp.permissions.definition import (
     AccessRule,
     BloomerpPermission,
+    PolicyContent,
     RowPolicyRuleContent,
 )
 from bloomerp.tokens import (
@@ -186,47 +187,49 @@ def calendar_booking_links_token(context: DataviewActionContext) -> RequestToken
     if can_view_model:
         detail_settings = BookingLink.bloomerp_config.detail_view_settings
         detail_layout = detail_settings.get_default_layout() or detail_layout
-    permission_rule = None
+    booking_policy = None
     if inbox.user_id == user.pk:
         view_and_change = [view, BloomerpPermission.CHANGE]
         add = BloomerpPermission.ADD
-        permission_rule = AccessRule(
-            row_permissions=[
-                RowPolicyRuleContent(
+        booking_policy = PolicyContent(
+            global_permissions=["view", "change", "add"],
+            access_rules=[AccessRule(
+                row_permissions=[RowPolicyRuleContent(
                     permissions=[*view_and_change, add],
                     conditions=calendar_booking_owner_conditions(inbox, user),
-                )
-            ],
-            field_permissions={
-                "organizing_inbox": [view, add],
-                "submissions": [view],
-                **{str(item.id): [*view_and_change, add] for row in rows for item in row.items},
-            },
+                )],
+                field_permissions={
+                    "organizing_inbox": [view, add],
+                    "submissions": [view],
+                    **{str(item.id): [*view_and_change, add] for row in rows for item in row.items},
+                },
+            )],
         )
     elif not can_view_model:
         # A shared-inbox viewer with add-only access can open the drawer to create links.
-        permission_rule = AccessRule(
-            row_permissions=[RowPolicyRuleContent(connector="OR", permissions=[view])]
-        )
-    policies = {BookingLink: permission_rule} if permission_rule is not None else {}
+        booking_policy = PolicyContent(global_permissions=["view"])
+    policies = {BookingLink: booking_policy} if booking_policy is not None else {}
     if inbox.user_id == user.pk:
-        policies[BookingLinkSubmission] = AccessRule(
-            row_permissions=[RowPolicyRuleContent(
-                permissions=[view],
-                conditions=[
-                    FilterCondition(
-                        field_path=f"booking_link__{condition.field_path}",
-                        lookup_id=condition.lookup_id,
-                        value=condition.value,
+        policies[BookingLinkSubmission] = PolicyContent(
+            global_permissions=["view"],
+            access_rules=[AccessRule(
+                row_permissions=[RowPolicyRuleContent(
+                    permissions=[view],
+                    conditions=[
+                        FilterCondition(
+                            field_path=f"booking_link__{condition.field_path}",
+                            lookup_id=condition.lookup_id,
+                            value=condition.value,
+                        )
+                        for condition in calendar_booking_owner_conditions(inbox, user)
+                    ],
+                )],
+                field_permissions={
+                    name: [view] for name in (
+                        "name", "email", "booking_link", "submitted_at", "requested_start", "requested_end",
                     )
-                    for condition in calendar_booking_owner_conditions(inbox, user)
-                ],
+                },
             )],
-            field_permissions={
-                name: [view] for name in (
-                    "name", "email", "booking_link", "submitted_at", "requested_start", "requested_end",
-                )
-            },
         )
     submission_layout = next(
         view for view in BookingLinkSubmission.bloomerp_config.model_view_settings.default_dataviews

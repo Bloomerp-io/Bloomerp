@@ -125,7 +125,7 @@ class TestAlignCalendarsComponent(InboxCalendarFixtures, BloomerpComponentTestCa
             for pk in accessible_inboxes(self.owner).values_list("pk", flat=True)
         }
         self.assertEqual(
-            set(grant.row_permissions[0].conditions[0].value), expected
+            set(grant.access_rules[0].row_permissions[0].conditions[0].value), expected
         )
         self.assertEqual(set(filters[0].conditions[0].value), expected)
         self.assertIn(

@@ -40,6 +40,7 @@ from bloomerp.models.users.user_object_layout_preference import (
 from bloomerp.permissions.definition import (
     AccessRule,
     BloomerpPermission,
+    PolicyContent,
     RowPolicyRuleContent,
 )
 from bloomerp.permissions.manager import PolicyManager
@@ -449,12 +450,12 @@ class TestBloomerpDetailOverviewView(BloomerpDetailViewTestCase):
         return self.age_error_is_visible(response) and not response.has_header("HX-Trigger-After-Swap")
 
     def prepare_layout_context(
-        self, scenario: ModelRequestScenario, layout: DetailViewToken, *, rule: AccessRule | None = None,
+        self, scenario: ModelRequestScenario, layout: DetailViewToken, *, policy: PolicyContent | None = None,
     ) -> None:
         """Bind the detail layout and any scoped grant to the authenticated scenario."""
         context = RequestToken(
             expiry=timezone.now() + timedelta(minutes=15), detail_views={self.CustomerModel: layout},
-            policies={self.CustomerModel: rule} if rule is not None else {},
+            policies={self.CustomerModel: policy} if policy is not None else {},
         )
         scenario.headers = {**(scenario.headers or {}), **self.request_context_headers(context, scenario.user)}
 
@@ -510,7 +511,7 @@ class TestBloomerpDetailOverviewView(BloomerpDetailViewTestCase):
             ]),
         )
         rule = AccessRule(row_permissions=[RowPolicyRuleContent(permissions=["view"])])
-        self.prepare_layout_context(scenario, layout, rule=rule)
+        self.prepare_layout_context(scenario, layout, policy=PolicyContent(global_permissions=["view"], access_rules=[rule]))
 
     def signed_tabs_render(self, response: HttpResponse) -> bool:
         """Keep field preferences available and carry the override through tab navigation."""

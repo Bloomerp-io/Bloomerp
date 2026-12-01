@@ -13,6 +13,7 @@ from django.utils import timezone
 from bloomerp.models.users.user_list_view_preference import UserListViewPreference
 from bloomerp.permissions.definition import (
     AccessRule,
+    PolicyContent,
     RowPolicyRuleContent,
 )
 from bloomerp.tests.base import (
@@ -210,7 +211,7 @@ class TestValueEditorComponent(BloomerpComponentTestCase):
         )
         return RequestToken(
             expiry=timezone.now() + timedelta(minutes=5),
-            policies={self.CustomerModel: rule},
+            policies={self.CustomerModel: PolicyContent(global_permissions=["view"], access_rules=[rule])},
         )
 
     def attach_view_token(self, scenario: RequestScenario) -> None:

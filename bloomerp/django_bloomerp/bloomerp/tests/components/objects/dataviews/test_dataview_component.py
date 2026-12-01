@@ -40,9 +40,10 @@ from bloomerp.models.users.user_list_view_preference import UserListViewPreferen
 from bloomerp.permissions.definition import (
     AccessRule,
     BloomerpPermission,
+    PolicyContent,
     RowPolicyRuleContent,
 )
-from bloomerp.permissions.manager import PolicyManager
+from bloomerp.permissions.manager import PolicyManager, field_access_annotation_name
 from bloomerp.services.action_services import render_action
 from bloomerp.services.preference_services import PreferenceManager
 from bloomerp.templatetags.bloomerp import render_object_action
@@ -337,19 +338,36 @@ class TestDataviewComponent(BloomerpComponentTestCase):
         with patch.object(RequestToken, "serialize", return_value=payload):
             scenario.headers = self.request_context_headers(context, self.admin_user)
 
-    def prepare_scoped_access(self, scenario: RequestScenario) -> None:
-        """Grant only the requested row and field through the request context."""
-        self.set_view_type(TableDataView(display_fields=["age"]))(scenario)
-        rule = AccessRule(
-            row_permissions=[RowPolicyRuleContent(
-                permissions=[BloomerpPermission.VIEW],
-                conditions=[FilterCondition(field_path="age", lookup_id="equals", value=5)],
-            )],
-            field_permissions={"age": [BloomerpPermission.VIEW]},
+    def prepare_scoped_access(self, scenario: RequestScenario, *, global_view: bool = True) -> None:
+        """Issue two independent row and field grants on the request context."""
+        self.set_view_type(TableDataView(display_fields=["age", "first_name"]))(scenario)
+        age_field_id = str(ApplicationField.get_for_model(self.CustomerModel).get(field="age").pk)
+        policy = PolicyContent(
+            global_permissions=["view"] if global_view else [],
+            access_rules=[
+                AccessRule(
+                    row_permissions=[RowPolicyRuleContent(
+                        permissions=[BloomerpPermission.VIEW],
+                        conditions=[FilterCondition(field_path="age", lookup_id="equals", value=age)],
+                    )],
+                    field_permissions={field: [BloomerpPermission.VIEW]},
+                )
+                for age, field in ((5, age_field_id), (7, "first_name"))
+            ],
         )
         scenario.headers = self.request_context_headers(
-            RequestToken(policies={self.CustomerModel: rule}), self.normal_user,
+            RequestToken(policies={self.CustomerModel: policy}), self.normal_user,
         )
+
+    def scoped_fields_follow_each_rule(self, response: HttpResponse) -> bool:
+        """Check that the token preserves the field grants on each matching row."""
+        fields = {field.field: field for field in response.context["dataview_render_fields"]}
+        age_access = field_access_annotation_name(fields["age"])
+        name_access = field_access_annotation_name(fields["first_name"])
+        return {
+            entry.age: (getattr(entry, age_access), getattr(entry, name_access))
+            for entry in response.context["queryset"]
+        } == {5: (True, False), 7: (False, True)}
 
     def get_test_scenarios(self) -> list[RequestScenario]:
         """Exercise rendering, filtering, and permission-aware field choices."""
@@ -813,21 +831,31 @@ class TestDataviewComponent(BloomerpComponentTestCase):
                 )
             ),
             RequestScenario(
-                name="Access token provides temporary access",
+                name="Request token unions matching rows and keeps their field permissions separate",
                 user=self.normal_user,
                 view_kwargs=kwargs,
                 prepare=self.prepare_scoped_access,
-            expected=ExpectedResult(
-                status_code=200,
-                response_validators=[
-                    self.contains_entries(
-                        customers.filter(
-                            age=5
-                        ),
-                        fields=["age"]
-                    )
-                ]
-            )
+                expected=ExpectedResult(response_validators=[
+                    self.contains_entries(customers.filter(age__in=[5, 7]), ["age", "first_name"]),
+                    self.scoped_fields_follow_each_rule,
+                ]),
+            ),
+            RequestScenario(
+                name="Request token row grants cannot grant global view permission",
+                user=self.normal_user,
+                view_kwargs=kwargs,
+                prepare=partial(self.prepare_scoped_access, global_view=False),
+                expected=ExpectedResult(status_code=403),
+            ),
+            RequestScenario(
+                name="A request token predicate cannot filter rows from a different rule without field access",
+                user=self.normal_user,
+                view_kwargs=kwargs,
+                prepare=self.prepare_scoped_access,
+                query_params=filter_query_params(Filter(connector="AND", conditions=[
+                    FilterCondition(field_path="age", lookup_id="equals", value=5),
+                ])),
+                expected=ExpectedResult(status_code=403),
             ),
 
         ]

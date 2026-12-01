@@ -9,6 +9,7 @@ from bloomerp.filters.definition import Filter, FilterCondition, Filters
 from bloomerp.models.files import FileNode
 from bloomerp.permissions.definition import (
     AccessRule,
+    PolicyContent,
     RowPolicyRuleContent,
 )
 from bloomerp.permissions.manager import UserPolicyManager
@@ -71,18 +72,22 @@ class BloomerpDetailFileListView(DataviewMixin, BaseBloomerpDetailView):
             FileNode.objects.all(), related_object=self.object,
         )
         return RequestToken(
-            policies={FileNode: AccessRule(
-                row_permissions=[RowPolicyRuleContent(
-                    permissions=["view"],
-                    conditions=[
-                        *reference_filter.conditions,
-                        FilterCondition(
-                            field_path="id", lookup_id="values_in",
-                            value=[str(pk) for pk in readable_files.values_list("pk", flat=True).distinct()],
+            policies={FileNode: PolicyContent(
+                global_permissions=["view"],
+                access_rules=[AccessRule(
+                    row_permissions=[RowPolicyRuleContent(
+                        permissions=["view"],
+                        conditions=[
+                            *reference_filter.conditions,
+                            FilterCondition(
+                                field_path="id", lookup_id="values_in",
+                                value=[str(pk) for pk in readable_files.values_list("pk", flat=True).distinct()],
+                            ),
+                        ],
                     )],
+                    field_permissions={field: ["view"] for field in (
+                        "id", "name", "kind", "content", "meta", "datetime_created",
+                    )},
                 )],
-                field_permissions={field: ["view"] for field in (
-                    "id", "name", "kind", "content", "meta", "datetime_created",
-                )},
             )},
         )

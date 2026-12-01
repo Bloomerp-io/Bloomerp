@@ -13,6 +13,7 @@ from bloomerp.models.workspaces.workspace import (
 from bloomerp.permissions.definition import (
     AccessRule,
     BloomerpPermission,
+    PolicyContent,
     RowPolicyRuleContent,
 )
 from bloomerp.router import router
@@ -48,11 +49,14 @@ class MyWorkspacesView(BaseBloomerpView, DataviewMixin, TemplateView):
         """Configure workspace cards and grant access to the viewer's available workspaces."""
         view = BloomerpPermission.VIEW
         return RequestToken(
-            policies={Workspace: AccessRule(
-                row_permissions=[RowPolicyRuleContent(
-                    permissions=[view], conditions=[AVAILABLE_WORKSPACE_CONDITION],
+            policies={Workspace: PolicyContent(
+                global_permissions=["view"],
+                access_rules=[AccessRule(
+                    row_permissions=[RowPolicyRuleContent(
+                        permissions=[view], conditions=[AVAILABLE_WORKSPACE_CONDITION],
+                    )],
+                    field_permissions={"module_id": [view]},
                 )],
-                field_permissions={"module_id": [view]},
             )},
             dataviews={Workspace: DataviewToken(
                 dataview=CardDataView(display_fields=["module_id"], default_filters=WORKSPACE_FILTERS),

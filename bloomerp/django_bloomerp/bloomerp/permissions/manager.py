@@ -148,17 +148,28 @@ class UserPolicyManager:
         self._policies: QuerySet[Policy] | None = None
         self.policies = self.get_user_policies()
 
-    def _token_rule(self, model: type[models.Model]) -> AccessRule | None:
-        """Return this capability only for its signed model and while it remains valid."""
+    def _permission_token_rule(self, model: type[models.Model]) -> AccessRule | None:
+        """Return the standalone permission token's rule for its signed model."""
         from django.core.exceptions import PermissionDenied
         from django.utils import timezone
 
-        label = model._meta.label_lower
-        if self.token is not None and self.token.model._meta.label_lower == label:
+        if self.token is not None and self.token.model._meta.label_lower == model._meta.label_lower:
             if self.token.expiry <= timezone.now():
                 raise PermissionDenied("Permission token expired")
             return self.token.rule
+        return None
+
+    def _request_policy(self, model: type[models.Model]) -> PolicyContent | None:
+        """Return the policy content delegated to this model in the request context."""
         return self.request_token.policies.get(model) if self.request_token is not None else None
+
+    def _token_access_rules(self, model: type[models.Model]) -> list[AccessRule]:
+        """Return the access rules from the manager's matching token."""
+        rule = self._permission_token_rule(model)
+        if rule is not None:
+            return [rule]
+        policy = self._request_policy(model)
+        return policy.access_rules if policy is not None else []
 
     def get_user_policies(self) -> QuerySet[Policy]:
         """Retrieve all policies associated with the user.
@@ -211,9 +222,7 @@ class UserPolicyManager:
                 access_rules.append(rule.model_copy(update={"row_permissions": row_permissions}))
 
         access_rules.extend(get_access_rules_from_model(model))
-        token_rule = self._token_rule(model)
-        if token_rule is not None:
-            access_rules.append(token_rule)
+        access_rules.extend(self._token_access_rules(model))
         return access_rules
 
     @cached_property
@@ -285,7 +294,7 @@ class UserPolicyManager:
         fields = self._field_queryset(content_type)
         if getattr(self.user, "is_superuser", False):
             return fields
-        if self.is_anonymous and self._token_rule(model) is None:
+        if self.is_anonymous and not self._token_access_rules(model):
             return fields.none()
 
         requested = (
@@ -313,14 +322,16 @@ class UserPolicyManager:
                 else:
                     allowed_names.add(field)
 
-        token_rule = self._token_rule(model)
-        if token_rule is not None:
-            for field, values in token_rule.field_permissions.items():
+        for rule in self._token_access_rules(model):
+            for field, values in rule.field_permissions.items():
                 granted = set(PolicyManager._qualify_permission_codenames(model, values))
                 if self._permission_matches(granted, requested, match):
                     if field == "__all__":
                         return fields
-                    allowed_ids.add(str(ApplicationField.resolve_for_content_type(content_type, field).pk))
+                    if field.isdecimal():
+                        allowed_ids.add(field)
+                    else:
+                        allowed_names.add(field.strip())
         return fields.filter(Q(pk__in=allowed_ids) | Q(field__in=allowed_names))
 
     def has_field_permission(
@@ -402,7 +413,7 @@ class UserPolicyManager:
         model, content_type = resolve_model_and_content_type(model_or_content_type)
         if getattr(self.user, "is_superuser", False):
             return model.objects.all()
-        if self.is_anonymous and self._token_rule(model) is None:
+        if self.is_anonymous and not self._token_access_rules(model):
             return model.objects.none()
 
         requested = PolicyManager._qualify_permission_codenames(model, permissions)
@@ -482,16 +493,17 @@ class UserPolicyManager:
         if getattr(self.user, "is_superuser", False):
             return True
         model, content_type = resolve_model_and_content_type(model_or_content_type)
-        token_rule = self._token_rule(model)
-        if token_rule is not None:
-            requested = PolicyManager._qualify_permission_codenames(model, permissions)
-            if any(self._permission_matches(
+        requested = PolicyManager._qualify_permission_codenames(model, permissions)
+        if any(
+            self._permission_matches(
                 set(PolicyManager._qualify_permission_codenames(model, row.permissions)), requested, match,
-            ) for row in token_rule.row_permissions):
-                return True
+            )
+            for rule in self._token_access_rules(model)
+            for row in rule.row_permissions
+        ):
+            return True
         if self.is_anonymous:
             return False
-        requested = PolicyManager._qualify_permission_codenames(model, permissions)
         return any(
             self._permission_matches(set(row.permissions), requested, match)
             for rule in self._stored_access_rules(content_type)
@@ -621,7 +633,8 @@ class UserPolicyManager:
         model, content_type = resolve_model_and_content_type(model_or_content_type)
         if getattr(self.user, "is_superuser", False):
             return True
-        if self.is_anonymous and self._token_rule(model) is None:
+        standalone_rule = self._permission_token_rule(model)
+        if self.is_anonymous and standalone_rule is None:
             return False
 
         requested = PolicyManager._qualify_permission_codenames(model, permissions)
@@ -632,9 +645,11 @@ class UserPolicyManager:
             for permission in policy.global_permissions
             if permission in available
         }
-        token_rule = self._token_rule(model)
-        if token_rule is not None:
-            for row in token_rule.row_permissions:
+        request_policy = self._request_policy(model)
+        if request_policy is not None:
+            policy_grants.update(PolicyManager._qualify_permission_codenames(model, request_policy.global_permissions))
+        if standalone_rule is not None:
+            for row in standalone_rule.row_permissions:
                 policy_grants.update(PolicyManager._qualify_permission_codenames(model, row.permissions))
         checks = [
             (not self.is_anonymous and self.user.has_perm(f"{content_type.app_label}.{codename}"))
@@ -652,7 +667,7 @@ class UserPolicyManager:
         """Return fields accessible on a persisted object, including lazy model wrappers."""
         model, content_type = resolve_model_and_content_type(obj._meta.model)
         fields = self._field_queryset(content_type)
-        if obj.pk is None or (self.is_anonymous and self._token_rule(model) is None):
+        if obj.pk is None or (self.is_anonymous and not self._token_access_rules(model)):
             return fields.none()
         if getattr(self.user, "is_superuser", False):
             return fields
@@ -856,16 +871,18 @@ class UserPolicyManager:
                 raise PermissionDenied("Filtering requires field access across all rows that can influence the result")
             checked_fields.add(key)
 
+        token_view_rows = [
+            row
+            for rule in self._token_access_rules(model)
+            for row in rule.row_permissions
+            if BasePermissionCompiler.matches_requested_permissions(row.permissions, ["view"], PermissionMatch.ANY)
+            and not (row.connector == "OR" and not row.conditions)
+        ]
         for group in filters:
             for condition in group.conditions:
-                token_rule = self._token_rule(model)
-                # The issuer already authorized this exact frozen predicate. Editing
-                # its path, lookup, or value still requires ordinary filter permissions.
-                if token_rule is not None and any(
-                    row.connector == "AND"
-                    and BasePermissionCompiler.matches_requested_permissions(row.permissions, ["view"], PermissionMatch.ANY)
-                    and condition in row.conditions
-                    for row in token_rule.row_permissions
+                # The frozen predicate must already hold across every token view grant.
+                if token_view_rows and all(
+                    row.connector == "AND" and condition in row.conditions for row in token_view_rows
                 ):
                     continue
                 traversed_relation = False
@@ -949,7 +966,7 @@ class UserPolicyManager:
             return False
         if getattr(self.user, "is_superuser", False):
             return True
-        if self.is_anonymous and self._token_rule(type(candidate)) is None:
+        if self.is_anonymous and not self._token_access_rules(type(candidate)):
             return False
 
         requested = PolicyManager._qualify_permission_codenames(type(candidate), permissions)

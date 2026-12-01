@@ -11,6 +11,7 @@ from bloomerp.modules.misc import MiscModule
 from bloomerp.permissions.definition import (
     AccessRule,
     BloomerpPermission,
+    PolicyContent,
     RowPolicyRuleContent,
 )
 from bloomerp.router import router
@@ -43,11 +44,12 @@ class MyTutorialsView(BaseBloomerpView, DataviewMixin, TemplateView):
         view = BloomerpPermission.VIEW
         eligible = Filter(connector="AND", conditions=[STARTABLE_TUTORIALS])
         return RequestToken(
-            policies={Tutorial: AccessRule(
-                row_permissions=[
-                    RowPolicyRuleContent(permissions=[view], conditions=[STARTABLE_TUTORIALS]),
-                ],
-                field_permissions={"id": [view], "name": [view], "description": [view]},
+            policies={Tutorial: PolicyContent(
+                global_permissions=["view"],
+                access_rules=[AccessRule(
+                    row_permissions=[RowPolicyRuleContent(permissions=[view], conditions=[STARTABLE_TUTORIALS])],
+                    field_permissions={"id": [view], "name": [view], "description": [view]},
+                )],
             )},
             dataviews={Tutorial: DataviewToken(
                 dataview=CardDataView(
