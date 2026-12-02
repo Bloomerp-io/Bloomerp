@@ -5574,6 +5574,9 @@
     border-color: var(--color-zinc-700);
     color: var(--color-zinc-100);
   }
+  .dark {
+    --input-focus-border-color: var(--color-zinc-600);
+  }
   .dark .input:not([type='checkbox']):not([type='radio']), .dark .select, .dark .node-input, .dark .node-select {
     background-color: var(--color-zinc-800);
     border-color: var(--color-zinc-600);
@@ -6728,16 +6731,18 @@
     padding-block: calc(var(--spacing) * 2);
     font-size: var(--text-sm);
     line-height: var(--tw-leading, var(--text-sm--line-height));
-    &:focus {
-      border-color: var(--color-primary);
+  }
+  .input:not([type='checkbox']):not([type='radio']):focus, .input-focus-within:not([data-disabled="true"]):focus-within {
+    --tw-ring-shadow: var(--tw-ring-inset,) 0 0 0 calc(1px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+    --tw-ring-color: var(--color-primary);
+    --tw-outline-style: none;
+    outline-style: none;
+    @media (forced-colors: active) {
+      outline: 2px solid transparent;
+      outline-offset: 2px;
     }
-    &:focus {
-      --tw-ring-shadow: var(--tw-ring-inset,) 0 0 0 calc(1px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);
-      box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
-    }
-    &:focus {
-      --tw-ring-color: var(--color-primary);
-    }
+    border-color: var(--input-focus-border-color, var(--color-primary));
   }
   .input-sm:not([type='checkbox']):not([type='radio']) {
     padding-inline: calc(var(--spacing) * 2);

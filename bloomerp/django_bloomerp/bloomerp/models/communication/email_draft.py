@@ -44,7 +44,7 @@ class EmailDraft(BloomerpModel):
                 ),
             ]),
         ),
-        string_search_settings=SearchSettings(allow_global_search=False)
+        string_search_settings=SearchSettings(allow_global_search=False, include_search_routes=False)
     )
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)

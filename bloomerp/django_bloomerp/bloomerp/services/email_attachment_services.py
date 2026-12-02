@@ -85,8 +85,6 @@ def prepare_email_files(request: HttpRequest, body_html: str) -> tuple[str, list
     attachments: list[EmailAttachment] = []
     remaining = MAX_EMAIL_ATTACHMENT_BYTES
     for upload in request.FILES.getlist("attachments"):
-        if not upload.size:
-            continue
         if upload.size > remaining:
             raise ValidationError(_("Email attachments cannot exceed 20 MB in total."))
         content = upload.read(remaining + 1)

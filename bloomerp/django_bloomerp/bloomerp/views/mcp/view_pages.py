@@ -87,7 +87,7 @@ def view_pages(request: HttpRequest) -> dict[str, Any] | Response:
     query = options["search"].casefold()
     pages: list[dict[str, Any]] = []
     for route in router.get_routes():
-        if route.route_type not in UI_ROUTE_TYPES or not route.searchable or route.nr_of_args():
+        if route.route_type not in UI_ROUTE_TYPES or not route.included_in_route_search or route.nr_of_args():
             continue
         module_id = route.module.id if route.module else None
         model_label = route.model._meta.label if route.model else None

@@ -416,6 +416,27 @@ class TestEmailFileDelivery(BloomerpComponentTestCase):
         cases = [
             RequestScenario(name="Shared picker is rendered", user=self.normal_user, query_params={"folder_id": str(self.folder.pk)}, expected=ExpectedResult(response_validators=[self.contains_text('bloomerp-component="reference-attachments"'), self.contains_text('data-reference-upload'), self.does_not_contain_text('name="attachments"')])),
             RequestScenario(
+                name="The file email action opens the composer with the selected document",
+                view_name="components_objects_actions", user=self.admin_user,
+                view_kwargs={
+                    "content_type_id": ContentType.objects.get_for_model(self.document).pk,
+                    "object_id": self.document.pk, "action_id": "email",
+                },
+                expected=ExpectedResult(response_validators=self.file_action_attachment),
+            ),
+            RequestScenario(
+                name="Action handler can combine a stored file and arbitrary binary content",
+                view_name="components_objects_actions", user=self.admin_user,
+                view_kwargs={
+                    "content_type_id": ContentType.objects.get_for_model(self.document).pk,
+                    "object_id": self.document.pk, "action_id": "email",
+                },
+                prepare=self.prepare_mixed_action,
+                expected=ExpectedResult(response_validators=[
+                    self.file_action_attachment, self.contains_text('data-email-byte-attachment="attachment-1.bin" value="AP8="'),
+                ]),
+            ),
+            RequestScenario(
                 name="Composer preselects existing email attachments with canonical labels",
                 user=self.normal_user,
                 query_params={"folder_id": str(self.folder.pk), "object_references": self.selection(self.document.pk, self.image.pk)},
@@ -444,6 +465,25 @@ class TestEmailFileDelivery(BloomerpComponentTestCase):
         for invalid in ('not-json', '[]', '{"fields":{"1":[]}}', '{"manual":[{"kind":"file","target_id":"not-a-uuid"}]}', '{"manual":[{"kind":"object","target_id":"1","content_type_id":1}]}'):
             cases.append(self.scenario(f"Reject malformed picker payload {invalid}", {"object_references": invalid}, status=400))
         return cases
+
+    def prepare_mixed_action(self, _scenario: RequestScenario) -> None:
+        """Register a handler returning the selected FileNode and non-UTF-8 bytes."""
+        from bloomerp.actions import OBJECT_ACTION_REGISTRY, SendEmailOptions, send_email_action_factory
+        from bloomerp.models import FileNode
+
+        action = send_email_action_factory(
+            id="email", models=FileNode,
+            handler=lambda context: SendEmailOptions(attachments=[context.object, bytes([0, 255])]),
+        )
+        self.enterContext(patch.dict(OBJECT_ACTION_REGISTRY._registry, {action.id: action}))
+
+    def file_action_attachment(self, response: HttpResponse) -> bool:
+        """Check that the file action preselects exactly the opened document."""
+        self.assertEqual(response.context["email_attachments"], [
+            {"kind": "file", "target_id": str(self.document.pk), "label": self.document.name},
+        ])
+        self.assertContains(response, 'name="to"')
+        return True
 
     def preselected_attachments(self, response: HttpResponse) -> bool:
         """Verify the shared picker receives both selected files and trusted display names."""

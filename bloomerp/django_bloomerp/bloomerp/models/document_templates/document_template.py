@@ -1,8 +1,11 @@
 import re
-from typing import Any
+from collections.abc import Iterable, Mapping
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlencode
 
+from django.forms import ModelChoiceField
 from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
@@ -29,6 +32,10 @@ from bloomerp.models.document_templates.document_template_styling import (
     DocumentTemplateStyling,
 )
 from bloomerp.modules.file_management import FileManagement
+
+if TYPE_CHECKING:
+    from bloomerp.models.files.file_node import FileNode
+    from bloomerp.models.users.user import AbstractBloomerpUser
 
 
 def can_generate_document(context: ObjectActionContext) -> bool:
@@ -352,6 +359,52 @@ class DocumentTemplate(BloomerpModel):
     def get_free_variable_slugs(self) -> set[str]:
         return {config.normalized_slug for config in self.get_free_variable_configs()}
 
+    def generate(
+        self,
+        objects: Iterable[models.Model] = (),
+        *,
+        values: Mapping[str, Any] | None = None,
+        persist_file: bool = False,
+        user: "AbstractBloomerpUser | None" = None,
+    ) -> "bytes | FileNode":
+        """Render PDF bytes or persist a FileNode linked to the template and its source records.
+
+        Pass one saved record per configured content type in objects.
+        The generation form sets {{ object }} to its first root record in
+        content-type order. Supply free variables by slug in values.
+        Omitted free variables use their defaults.
+        Set persist_file=True to save the PDF, optionally attributing it to user.
+        Invalid inputs raise ValidationError with errors keyed by field name.
+        """
+        from bloomerp.services.document_services import DocumentTemplateService
+
+        if persist_file and self._state.adding:
+            raise ValidationError("Save the template before persisting a document.")
+        service = DocumentTemplateService(self, user)
+        form_class = service.get_form()
+        if values and values.keys() & set(form_class.variable_field_names):
+            raise ValidationError({"values": "Pass source records in objects."})
+        data = {
+            name: field.initial for name, field in form_class.base_fields.items()
+            if field.initial is not None
+        }
+        data.update(values or {})
+        for obj in objects:
+            content_type = ContentType.objects.get_for_model(obj)
+            name = content_type.model
+            field = form_class.base_fields.get(name)
+            if not isinstance(field, ModelChoiceField) or field.queryset.model is not content_type.model_class():
+                raise ValidationError({"objects": f"No available template input for {content_type}."})
+            if name in data or obj._state.adding:
+                raise ValidationError({name: "Supply one saved record for this content type."})
+            data[name] = obj.pk
+        form = form_class(data=data, allow_persist=False)
+        if not form.is_valid():
+            raise ValidationError(form.errors.as_data())
+        pdf = service.generate(form)
+        if persist_file:
+            return service.create_file(pdf, objects=form.objects)
+        return pdf
 
 OBJECT_ACTION_REGISTRY.register(
     "generate-document",

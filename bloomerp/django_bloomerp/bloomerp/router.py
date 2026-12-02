@@ -377,6 +377,16 @@ class BloomerpRoute:
     sdk: SdkEndpoints | None = None
 
     @property
+    def included_in_route_search(self) -> bool:
+        """Honor route visibility and the owning model's search settings."""
+        if not self.searchable:
+            return False
+        config = get_model_config(self.model) if self.model else None
+        return config is None or (
+            not config.is_internal and config.string_search_settings.include_search_routes
+        )
+
+    @property
     def is_component(self) -> bool:
         """Identify explicit component routes and existing component registrations."""
         return self.route_type == RouteType.COMPONENT or _has_component_marker(self.path, self.url_name)

@@ -8,14 +8,16 @@ from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
 from django.core.files import File
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.http import HttpResponse
+from django.http import FileResponse, HttpResponse
 from django.test import RequestFactory
 from django.urls import reverse
 
 from bloomerp.actions import (
     OBJECT_ACTION_REGISTRY,
     ObjectActionDefinition,
+    component_action_factory,
     confirm_action_factory,
+    download_action_factory,
     file_picker_action_factory,
 )
 from bloomerp.actions.builtins import modal_action_attrs
@@ -54,7 +56,18 @@ class TestActionsExecuteComponent(
         form_kwargs = {**kwargs, "action_id": "record-form"}
         confirm_kwargs = {**kwargs, "action_id": "confirm-file"}
         picker_kwargs = {**kwargs, "action_id": "pick-file"}
+        download_kwargs = {**kwargs, "action_id": "download-file"}
         return [
+            RequestScenario(
+                name="Native download streams the attachment with its filename",
+                user=self.admin_user, view_kwargs=download_kwargs, prepare=self.prepare_file_download,
+                expected=ExpectedResult(response_validators=self.check_file_download),
+            ),
+            RequestScenario(
+                name="Direct download rechecks action visibility",
+                user=self.admin_user, view_kwargs=download_kwargs, prepare=self.prepare_file_download,
+                headers={"X-Hide-Action": "true"}, expected=ExpectedResult(status_code=403),
+            ),
             RequestScenario(
                 name="File picker handles a record upload and shows a success notice",
                 method="POST", user=self.admin_user, view_kwargs=picker_kwargs,
@@ -178,6 +191,54 @@ class TestActionsExecuteComponent(
                 expected=ExpectedResult(status_code=404),
             ),
         ]
+
+    def prepare_file_download(self, scenario: RequestScenario) -> None:
+        """Register a native download and check its link and preview component controls."""
+        def can_download(context: ObjectActionContext) -> bool:
+            """Let the denial scenario change visibility between rendering and execution."""
+            return "X-Hide-Action" not in context.request.headers
+
+        def preview_url(context: ObjectActionContext) -> str:
+            """Resolve the file preview component for the source record."""
+            return reverse("components_preview_file", kwargs={"file_id": context.object.pk})
+
+        action = download_action_factory(
+            "download-file", models=FileNode, handler=self.download_file,
+            is_visible=can_download,
+        )
+        self.enterContext(patch.dict(OBJECT_ACTION_REGISTRY._registry, {action.id: action}))
+        self.enterContext(patch.object(
+            FileNode.bloomerp_config, "detail_view_settings", DetailViewSettings(actions=[action.id]),
+        ))
+        request = RequestFactory().get("/")
+        request.user = self.admin_user
+        file = FileNode.objects.get(pk=scenario.view_kwargs["object_id"])
+        link = BeautifulSoup(render_object_action(action, file, request), "html.parser").find("a")
+        self.assertEqual(link["href"], reverse(self.view_name, kwargs=scenario.view_kwargs))
+        self.assertTrue(link.has_attr("download"))
+        self.assertEqual(link["hx-boost"], "false")
+        self.assertFalse(link.has_attr("hx-get"))
+        for target in ("modal", "drawer"):
+            preview = component_action_factory(
+                "preview", target=target, size="lg", title="Preview file",
+                url_resolver=preview_url,
+            )
+            button = BeautifulSoup(render_object_action(preview, file, request), "html.parser").button
+            self.assertEqual(button["hx-get"], reverse("components_preview_file", kwargs={"file_id": file.pk}))
+            self.assertEqual(button["hx-target"], f"#bloomerp-general-use-{target}-body")
+            self.assertEqual(button[f"bloomerp-set-{target}-title-to"], "Preview file")
+            self.assertEqual(button[f"bloomerp-set-{target}-size-to"], "lg")
+
+    @staticmethod
+    def download_file(context: ObjectActionContext) -> FileResponse:
+        """Stream the authorized file with an explicit browser filename."""
+        return FileResponse(context.object.content.open("rb"), filename="preview.png")
+
+    def check_file_download(self, response: FileResponse) -> bool:
+        """Check the attachment disposition and the actual streamed bytes."""
+        self.assertEqual(response["Content-Disposition"], 'attachment; filename="preview.png"')
+        self.assertEqual(b"".join(response.streaming_content), b"image")
+        return True
 
     def prepare_file_picker(self, scenario: RequestScenario) -> None:
         """Install the picker as an object action and verify the rendered upload control."""

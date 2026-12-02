@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import mimetypes
 from pathlib import PurePath
 from typing import Any, ClassVar, Literal
@@ -18,7 +17,12 @@ from django.utils.translation import gettext_lazy as _
 from django.utils.translation import gettext_noop
 from pydantic import ValidationError as PydanticValidationError
 
-from bloomerp.actions import OBJECT_ACTION_REGISTRY, ObjectActionDefinition
+from bloomerp.actions import (
+    OBJECT_ACTION_REGISTRY,
+    ObjectActionDefinition,
+    SendEmailOptions,
+    send_email_action_factory,
+)
 from bloomerp.actions.builtins import request_for_form_view
 from bloomerp.actions.definition import ObjectActionContext
 from bloomerp.actions.registry import DEFAULT_DATAVIEW_ACTION_LAYOUT
@@ -114,16 +118,6 @@ def _open_file_component(context: ObjectActionContext, url_name: str) -> HttpRes
     return _render_file_action_component(
         context, url_name, query=QueryDict(), route_kwargs={"file_id": str(context.object.pk)},
     )
-
-
-def _open_file_email(context: ObjectActionContext) -> HttpResponse:
-    """Open the existing email composer with this file selected as an attachment."""
-    query = QueryDict(mutable=True)
-    query["object_references"] = json.dumps({
-        "manual": [{"kind": "file", "target_id": str(context.object.pk)}],
-        "fields": {},
-    })
-    return _render_file_action_component(context, "components_new_email", query=query)
 
 
 def _file_modal_attrs(title: str, size: Literal["md", "full"] = "md") -> dict[str, str]:
@@ -412,15 +406,16 @@ for file_action in (
             "bloomerp-set-drawer-size-to": "xl",
         },
     ),
-    ObjectActionDefinition(
-        models=FileNode,
+    send_email_action_factory(
         id="email",
-        methods=("GET",),
+        models=FileNode,
+        handler=lambda context: SendEmailOptions(attachments=[context.object]),
         label=gettext_noop("Email"),
         description="Open the email composer with the file attached.",
+        title=gettext_noop("New email"),
+        size="full",
+        icon=None,
         is_visible=_can_view_file_node,
-        execute=_open_file_email,
-        get_button_attrs=lambda context: _file_modal_attrs(gettext("New email"), size="full"),
     ),
     ObjectActionDefinition(
         models=FileNode,
