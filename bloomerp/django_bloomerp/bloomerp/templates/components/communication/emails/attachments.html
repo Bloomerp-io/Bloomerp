@@ -1,4 +1,15 @@
 {% load i18n %}
+{% if byte_attachments %}
+    <fieldset class="shrink-0 border-b border-gray-200 px-5 py-3">
+        <legend class="text-sm">{% translate "Include attachments" %}</legend>
+        {% for attachment in byte_attachments %}
+            <label class="flex items-center gap-2">
+                <input type="checkbox" checked data-email-byte-attachment="{{ attachment.filename }}" value="{{ attachment.base64 }}">
+                {{ attachment.filename }}
+            </label>
+        {% endfor %}
+    </fieldset>
+{% endif %}
 <div bloomerp-component="reference-attachments" hidden class="shrink-0 border-b border-gray-200 px-5 py-3"
      data-can-change="true"
      data-reference-preview-url="{% url 'components_preview_file' file_id='__file_id__' %}"

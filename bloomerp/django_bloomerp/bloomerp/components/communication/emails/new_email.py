@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from base64 import b64encode
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 from django.contrib.auth.decorators import login_required
@@ -26,6 +28,7 @@ from bloomerp.communication.builtins.emails.sending import (
 from bloomerp.models.communication.email_account import EmailAccount
 from bloomerp.router import router
 from bloomerp.services.email_attachment_services import (
+    MAX_EMAIL_ATTACHMENT_BYTES,
     prepare_email_files,
     selected_email_file_ids,
 )
@@ -45,6 +48,7 @@ from bloomerp.services.email_composer_services import (
     resolve_email_templates,
 )
 from bloomerp.utils.requests import render_message
+from bloomerp.utils.rich_text import sanitize_html
 
 if TYPE_CHECKING:
     from bloomerp.models.communication.inbox.inbox_folder import InboxFolder
@@ -53,7 +57,10 @@ if TYPE_CHECKING:
 @router.register(path="components/communication/emails/new_email", url_name="components_new_email")
 @login_required
 @require_http_methods(["GET", "POST"])
-def new_email(request: HttpRequest, inbox_folder_or_id: InboxFolder | str | None = None) -> HttpResponse:
+def new_email(
+    request: HttpRequest, inbox_folder_or_id: InboxFolder | str | None = None,
+    *, byte_attachments: Sequence[bytes] = (),
+) -> HttpResponse:
     """Render or send the same composer from an inbox or an authorized object."""
     wants_json = "application/json" in request.headers.get("Accept", "")
     try:
@@ -65,14 +72,23 @@ def new_email(request: HttpRequest, inbox_folder_or_id: InboxFolder | str | None
             raise ValidationError(_("No accessible email account is available. Add an account or update your access."))
         if request.method == "POST":
             return _send_new_email(request, folder, account, obj)
-        recipient = ""
+        recipients = data.getlist("to")
         if obj is not None:
             fields = email_fields_for_object(request.user, obj)
             chosen = next((field for field in fields if field["name"] == data.get("email_field")), None)
             if chosen is None:
                 raise ValidationError(_("Select a readable, populated email field."))
-            recipient = chosen["value"]
-        return _render_email_composer(request, folder, account, obj, {"to": recipient})
+            recipients = [chosen["value"]]
+        if sum(map(len, byte_attachments)) > MAX_EMAIL_ATTACHMENT_BYTES:
+            raise ValidationError(_("Email attachments cannot exceed 20 MB in total."))
+        return _render_email_composer(request, folder, account, obj, {
+            "byte_attachments": [
+                {"filename": f"attachment-{index}.bin", "base64": b64encode(content).decode("ascii")}
+                for index, content in enumerate(byte_attachments, start=1)
+            ],
+            "to": recipients, "subject": data.get("subject", ""),
+            "body": sanitize_html(data.get("body", "")),
+        })
     except (ValidationError, ValueError) as exc:
         errors = exc.messages if isinstance(exc, ValidationError) else [_("Invalid email request.")]
         if wants_json:
@@ -168,6 +184,7 @@ def _render_email_composer(
         "email_accounts": accessible_email_accounts(request.user),
         "email_object": obj,
         "email_attachments": attachments,
+        "byte_attachments": form_data["byte_attachments"],
         "email_content_type_id": ContentType.objects.get_for_model(obj).pk if obj is not None else "",
         "to": _join_recipients(form_data.get("to", [])),
         "subject": form_data.get("subject", ""), "body": form_data.get("body", ""),

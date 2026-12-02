@@ -118,6 +118,13 @@ export class EmailEditor extends BaseComponent {
     /** Capture current editor HTML, including edits before its next change event. */
     private formData(): FormData {
         const data = new FormData(this.form!);
+        for (const input of this.form!.querySelectorAll<HTMLInputElement>("[data-email-byte-attachment]:checked")) {
+            const binary = atob(input.value);
+            const bytes = new Uint8Array(binary.length);
+            for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+            const file = new File([bytes], input.dataset.emailByteAttachment!, { type: "application/octet-stream" });
+            data.append("attachments", file);
+        }
         data.set("body", this.editor?.editor ? this.editor.getValue() : String(data.get("body") ?? ""));
         return data;
     }

@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date, time
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Literal
@@ -14,7 +15,7 @@ from django.core.files import File
 from django.db import transaction
 from django.db.models import Model
 from django.forms.forms import Form
-from django.http import HttpResponse
+from django.http import FileResponse, HttpResponse, HttpResponseRedirect, QueryDict
 from django.urls import reverse
 from django.utils.translation import gettext, gettext_noop
 from django_htmx.http import trigger_client_event
@@ -29,10 +30,12 @@ from bloomerp.filters.definition import Filters
 from bloomerp.utils.callables import ModelSelector
 
 if TYPE_CHECKING:
+    from bloomerp.models.files.file_node import FileNode
     from bloomerp.tokens import RequestToken
 
 ActionContext = DataviewActionContext | ObjectActionContext
 FormActionContext = ActionContext
+type OverlaySize = Literal["sm", "md", "lg", "xl", "full"]
 type InitialValues = Mapping[str, str | int | float | Decimal | UUID | date | time | None]
 
 
@@ -83,9 +86,108 @@ def _overlay_success(
     return trigger_client_event(response, "bloomerp:dataview-refresh", detail)
 
 
+@dataclass(frozen=True, kw_only=True)
+class SendEmailOptions:
+    """Editable composer defaults. Attachments are stored files or unnamed binary content."""
+
+    recipients: str | Sequence[str] = ()
+    email_account_id: UUID | int | str | None = None
+    subject: str = ""
+    message: str = ""
+    attachments: Sequence[FileNode | bytes] = ()
+
+
+def send_email_action_factory[Context: (ObjectActionContext, DataviewActionContext)](
+    id: str,
+    *,
+    action_type: Literal["dataview", "object"] = "object",
+    handler: Callable[[Context], SendEmailOptions],
+    models: ModelSelector = "__all__",
+    is_visible: Callable[[Context], bool] | None = None,
+    label: str = gettext_noop("Send email"),
+    icon: str | None = "fa-regular fa-envelope",
+    description: str = "",
+    title: str | None = None,
+    size: OverlaySize = "xl",
+    shortcut: str | None = None,
+) -> ObjectActionDefinition | DataviewActionDefinition:
+    """Open the shared composer with defaults resolved by the handler on click.
+
+    The handler receives the authorized object or dataview context. Omit the
+    account to use the composer's default sender. Raw bytes appear as numbered
+    application/octet-stream files (attachment-1.bin, attachment-2.bin, ...).
+    Sending is a separate submit.
+
+    <!--START_BLOOMERP_EXAMPLE title="Email a file with a generated attachment" kind="usage"-->
+    ```python
+    from bloomerp.actions import OBJECT_ACTION_REGISTRY, SendEmailOptions, send_email_action_factory
+    from bloomerp.actions.definition import ObjectActionContext
+    from bloomerp.models.files.file_node import FileNode
+
+
+    def handover_email(context: ObjectActionContext) -> SendEmailOptions:
+        '''Attach the selected document and a generated handover note.'''
+        document = context.object
+        assert isinstance(document, FileNode)
+        return SendEmailOptions(
+            recipients=["records@example.com"],
+            subject=document.name,
+            message="Please review the attached document.",
+            attachments=[document, f"Document ID: {document.pk}".encode("utf-8")],
+        )
+
+
+    handover = send_email_action_factory(
+        id="email-handover", models=FileNode, label="Email handover", handler=handover_email,
+        is_visible=lambda context: context.object.kind == "FILE",
+    )
+    OBJECT_ACTION_REGISTRY.register(handover.id, handover)
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+    """
+    definition_class = DataviewActionDefinition if action_type == "dataview" else ObjectActionDefinition
+
+    def button_attrs(_context: Context) -> dict[str, str]:
+        """Open the registered action in the shared email modal."""
+        from bloomerp.actions.builtins import modal_action_attrs
+
+        attrs = modal_action_attrs("", gettext(title or label), size=size)
+        del attrs["hx-get"]
+        return attrs
+
+    def execute(context: Context) -> HttpResponse:
+        """Resolve the editable draft and open it through the composer's access checks."""
+        from bloomerp.actions.builtins import request_for_form_view
+        from bloomerp.components.communication.emails.new_email import new_email
+
+        options = handler(context)
+        query = QueryDict(mutable=True)
+        recipients = [options.recipients] if isinstance(options.recipients, str) else options.recipients
+        query.setlist("to", list(recipients))
+        query["subject"] = options.subject
+        query["body"] = options.message
+        if options.email_account_id is not None:
+            query["email_account_id"] = str(options.email_account_id)
+        stored_files = [file for file in options.attachments if not isinstance(file, bytes)]
+        byte_attachments = [file for file in options.attachments if isinstance(file, bytes)]
+        if stored_files:
+            query["object_references"] = json.dumps({
+                "manual": [{"kind": "file", "target_id": str(file.pk)} for file in stored_files],
+            })
+        request = request_for_form_view(context.request, reverse("components_new_email"), query)
+        return new_email(request, byte_attachments=byte_attachments)
+
+    return definition_class(
+        id=id, label=label, icon=icon, shortcut=shortcut, models=models, description=description,
+        methods=("GET",), get_button_attrs=button_attrs, execute=execute,
+        **({"is_visible": is_visible} if is_visible is not None else {}),
+    )
+
+
 def form_action_factory(
     id: str,
-    action_type: Literal["dataview", "object"],
+    *,
+    action_type: Literal["dataview", "object"] = "object",
     form_factory: Callable[[FormActionContext], Form | type[Form]],
     handler: Callable[[Form, FormActionContext], None],
     is_visible: Callable[[FormActionContext], bool] | None = None,
@@ -95,10 +197,11 @@ def form_action_factory(
     models: ModelSelector = "__all__",
     title: str | None = None,
     target: Literal["modal", "drawer"] = "modal",
-    size: Literal["sm", "md", "lg", "xl", "full"] = "md",
+    size: OverlaySize = "md",
     text: str | None = None,
+    success_message: str | None = None,
 ) -> ObjectActionDefinition | DataviewActionDefinition:
-    """Open a contextual form in an overlay, with visibility enabled by default."""
+    """Open a contextual form and optionally show a message after successful submission."""
     definition_class = DataviewActionDefinition if action_type == "dataview" else ObjectActionDefinition
     overlay_id = f"bloomerp-general-use-{target}"
 
@@ -143,7 +246,7 @@ def form_action_factory(
                 except ValidationError as error:
                     form.add_error(None, error)
                 if not form.errors:
-                    return _overlay_success(context, target)
+                    return _overlay_success(context, target, gettext(success_message) if success_message else None)
 
         form_args = _action_form_attrs(context)
         if form.is_multipart():
@@ -158,21 +261,22 @@ def form_action_factory(
         get_button_attrs=button_attrs,
         execute=execution_function,
         models=models,
+        success_message=success_message,
         **({"is_visible": is_visible} if is_visible is not None else {}),
     )
 
 
 def dataview_action_factory(
     id: str,
-    action_type: Literal["dataview", "object"],
+    *,
+    action_type: Literal["dataview", "object"] = "object",
     is_visible: Callable[[ActionContext], bool] | None = None,
     label: str | None = None,
     icon: str | None = None,
     target: Literal["main", "modal", "drawer"] = "modal",
-    size: str = "md",
+    size: OverlaySize = "md",
     models: ModelSelector = "__all__",
     request_token: RequestToken | Callable[[ActionContext], RequestToken | None] | None = None,
-    *,
     model: type[Model] | None = None,
     filters: Filters | Callable[[ActionContext], Filters | None] | None = None,
     title: str | None = None,
@@ -217,14 +321,14 @@ def dataview_action_factory(
 
 def create_object_action_factory[Context: (ObjectActionContext, DataviewActionContext)](
     id: str | None = None,
-    action_type: Literal["dataview", "object"] = "object",
     *,
+    action_type: Literal["dataview", "object"] = "object",
     model: type[Model] | str,
     is_visible: Callable[[Context], bool] | None = None,
     label: str | None = None,
     icon: str | None = "fa fa-plus",
     target: Literal["main", "modal", "drawer"] = "modal",
-    size: str = "md",
+    size: OverlaySize = "md",
     models: ModelSelector = "__all__",
     initial: InitialValues | Callable[[Context], InitialValues] | None = None,
     request_token: RequestToken | Callable[[Context], RequestToken | None] | None = None,
@@ -313,14 +417,16 @@ def create_object_action_factory[Context: (ObjectActionContext, DataviewActionCo
 
 def object_detail_action_factory[Context: (ObjectActionContext, DataviewActionContext)](
     id: str,
-    action_type: Literal["dataview", "object"],
+    *,
+    action_type: Literal["dataview", "object"] = "object",
     object_resolver: Callable[[Context], Model],
+    title: str | None = None,
     is_visible: Callable[[Context], bool] | None = None,
     label: str | None = None,
     icon: str | None = None,
     target: Literal["main", "modal", "drawer"] = "modal",
     shortcut: str | None = None,
-    size: str = "md",
+    size: OverlaySize = "md",
     models: ModelSelector = "__all__",
     request_token: RequestToken | Callable[[Context], RequestToken | None] | None = None,
 ) -> ObjectActionDefinition | DataviewActionDefinition:
@@ -368,7 +474,8 @@ def object_detail_action_factory[Context: (ObjectActionContext, DataviewActionCo
             # The shared action renderer omits links without a destination.
             return {"href": ""}
 
-        attrs = navigation_action_attrs(url, target, gettext(label) if label else str(obj), size)
+        heading = title or label
+        attrs = navigation_action_attrs(url, target, gettext(heading) if heading else str(obj), size)
         if target != "main":
             attrs["hx-animation"] = "skeleton"
         token = request_token(context) if callable(request_token) else request_token
@@ -398,24 +505,23 @@ def object_detail_action_factory[Context: (ObjectActionContext, DataviewActionCo
 
 def confirm_action_factory[Context: (ObjectActionContext, DataviewActionContext)](
     id: str,
-    action_type: Literal["dataview", "object"],
+    *,
+    action_type: Literal["dataview", "object"] = "object",
     on_confirm: Callable[[Context], HttpResponse | None],
     is_visible: Callable[[Context], bool] | None = None,
     label: str | None = None,
     icon: str | None = None,
     shortcut: str | None = None,
-    confirmation_message: str | Callable[[Context], str] | None = None,
+    success_message: str | Callable[[Context], str] | None = None,
     submit_button_label: str | None = None,
-    modal_title: str | None = None,
+    title: str | None = None,
     models: ModelSelector = "__all__",
-    *,
-    text: str | Callable[[Context], str] | None = None,
+    prompt: str | Callable[[Context], str] | None = None,
 ) -> ObjectActionDefinition | DataviewActionDefinition:
     """Ask for confirmation on GET and call the handler on an authorized POST.
 
-    Return an HttpResponse to control the response. A handler that returns
-    None must supply a confirmation message. The modal closes, the source
-    refreshes, and the message appears as a toast.
+    Return an HttpResponse to control the response. When the handler returns
+    None, close the modal, refresh the source, and show any configured success message.
     Use format_html for questions that emphasize a value from the record.
 
     <!--START_BLOOMERP_EXAMPLE title="Confirm completing a Todo" kind="usage"-->
@@ -437,9 +543,9 @@ def confirm_action_factory[Context: (ObjectActionContext, DataviewActionContext)
 
     complete = confirm_action_factory(
         id="confirm-complete", action_type="object", models=Todo, label="Complete",
-        modal_title="Confirm completion", on_confirm=complete_todo,
-        text=lambda context: format_html("Complete <strong>{}</strong>?", context.object),
-        confirmation_message="Todo completed",
+        title="Confirm completion", on_confirm=complete_todo,
+        prompt=lambda context: format_html("Complete <strong>{}</strong>?", context.object),
+        success_message="Todo completed",
         is_visible=lambda context: UserPolicyManager(context.request.user).has_access_to_object(
             context.object, BloomerpPermission.CHANGE,
         ),
@@ -454,13 +560,12 @@ def confirm_action_factory[Context: (ObjectActionContext, DataviewActionContext)
         """Open the shared confirmation modal using the registered action endpoint."""
         from bloomerp.actions.builtins import modal_action_attrs
 
-        attrs = modal_action_attrs("", gettext(modal_title or label or "Confirm"))
+        attrs = modal_action_attrs("", gettext(title or label or "Confirm"))
         del attrs["hx-get"]
         return attrs
 
     def execute(context: Context) -> HttpResponse:
         """Render the question or handle its confirmed submission."""
-        from django.core.exceptions import ImproperlyConfigured
         from django.forms.utils import flatatt
         from django.shortcuts import render
 
@@ -469,12 +574,10 @@ def confirm_action_factory[Context: (ObjectActionContext, DataviewActionContext)
                 response = on_confirm(context)
                 if response is not None:
                     return response
-                message = confirmation_message(context) if callable(confirmation_message) else confirmation_message
-                if not message:
-                    raise ImproperlyConfigured(f"Action {id!r} must return an HttpResponse or supply confirmation_message.")
-                return _overlay_success(context, "modal", gettext(message))
+                message = success_message(context) if callable(success_message) else success_message
+                return _overlay_success(context, "modal", gettext(message) if message else None)
 
-        question = text(context) if callable(text) else gettext(text or "Are you sure?")
+        question = prompt(context) if callable(prompt) else gettext(prompt or "Are you sure?")
         return render(context.request, "components/objects/actions/confirm.html", {
             "url": _action_submission_url(context, id),
             "form_attrs": flatatt(_action_form_attrs(context)),
@@ -491,7 +594,8 @@ def confirm_action_factory[Context: (ObjectActionContext, DataviewActionContext)
 
 def redirect_action_factory[Context: (ObjectActionContext, DataviewActionContext)](
     id: str,
-    action_type: Literal["dataview", "object"],
+    *,
+    action_type: Literal["dataview", "object"] = "object",
     url_resolver: Callable[[Context], str],
     is_visible: Callable[[Context], bool] | None = None,
     label: str | None = None,
@@ -543,9 +647,78 @@ def redirect_action_factory[Context: (ObjectActionContext, DataviewActionContext
     )
 
 
+def component_action_factory[Context: (ObjectActionContext, DataviewActionContext)](
+    id: str,
+    *,
+    action_type: Literal["dataview", "object"] = "object",
+    url_resolver: Callable[[Context], str],
+    models: ModelSelector = "__all__",
+    is_visible: Callable[[Context], bool] | None = None,
+    label: str | None = None,
+    icon: str | None = None,
+    shortcut: str | None = None,
+    title: str | None = None,
+    target: Literal["modal", "drawer"] = "modal",
+    size: OverlaySize = "md",
+) -> ObjectActionDefinition | DataviewActionDefinition:
+    """Load an existing component into a shared overlay using its own URL and query."""
+    from bloomerp.actions.builtins import navigation_action_attrs
+
+    def button_attrs(context: Context) -> dict[str, str]:
+        """Address the component and open the overlay with its loading state."""
+        attrs = navigation_action_attrs(url_resolver(context), target, gettext(title or label or ""), size)
+        return {**attrs, "hx-animation": "skeleton"}
+
+    def query_params(_context: Context) -> dict[str, str]:
+        """Keep the component URL independent of filters on the originating dataview."""
+        return {}
+
+    definition_class = DataviewActionDefinition if action_type == "dataview" else ObjectActionDefinition
+    return definition_class(
+        id=id, label=label, icon=icon, shortcut=shortcut, models=models, methods=("GET",),
+        get_button_attrs=button_attrs, get_query_params=query_params,
+        **({"is_visible": is_visible} if is_visible is not None else {}),
+    )
+
+
+def download_action_factory[Context: (ObjectActionContext, DataviewActionContext)](
+    id: str,
+    *,
+    action_type: Literal["dataview", "object"] = "object",
+    handler: Callable[[Context], FileResponse | str],
+    models: ModelSelector = "__all__",
+    is_visible: Callable[[Context], bool] | None = None,
+    label: str = gettext_noop("Download"),
+    icon: str | None = None,
+    shortcut: str | None = None,
+) -> ObjectActionDefinition | DataviewActionDefinition:
+    """Download a FileResponse or redirect to an authorized URL that serves an attachment."""
+    def button_attrs(context: Context) -> dict[str, str]:
+        """Use a native download link to the permission-checked action endpoint."""
+        return {"href": _action_submission_url(context, id), "download": "", "hx-boost": "false"}
+
+    def execute(context: Context) -> FileResponse | HttpResponseRedirect:
+        """Resolve the download on click and preserve file streaming and filename parameters."""
+        result = handler(context)
+        if isinstance(result, str):
+            return HttpResponseRedirect(result)
+        disposition = result.get("Content-Disposition", "")
+        _, separator, parameters = disposition.partition(";")
+        result["Content-Disposition"] = f"attachment{separator}{parameters}"
+        return result
+
+    definition_class = DataviewActionDefinition if action_type == "dataview" else ObjectActionDefinition
+    return definition_class(
+        id=id, label=label, icon=icon, shortcut=shortcut, models=models, methods=("GET",),
+        get_button_attrs=button_attrs, execute=execute,
+        **({"is_visible": is_visible} if is_visible is not None else {}),
+    )
+
+
 def file_picker_action_factory[Context: (ObjectActionContext, DataviewActionContext)](
     id: str,
-    action_type: Literal["dataview", "object"],
+    *,
+    action_type: Literal["dataview", "object"] = "object",
     handler: Callable[[Context, File], HttpResponse | None],
     allow_multiple: bool = False,
     is_visible: Callable[[Context], bool] | None = None,
@@ -559,7 +732,7 @@ def file_picker_action_factory[Context: (ObjectActionContext, DataviewActionCont
 
     The handler receives one uploaded file at a time, in selection order. The
     last non-None response is shown in the main panel. If all calls return None,
-    show the configured success message or the standard action notice. When both
+    show a toast only when a success message is configured. When both
     the label and icon are omitted, display a default picker label.
 
     <!--START_BLOOMERP_EXAMPLE title="Inspect an uploaded file" kind="usage"-->
@@ -641,7 +814,9 @@ def file_picker_action_factory[Context: (ObjectActionContext, DataviewActionCont
         else:
             if response is not None:
                 return response
-            message = gettext(success_message or "Action executed successfully")
+            if not success_message:
+                return HttpResponse(status=204)
+            message = gettext(success_message)
             notice = render_message(context.request, conditional_escape(message), "success")
         notice["HX-Retarget"] = "#object-actions-target"
         return notice

@@ -41,7 +41,7 @@ class OneToManyCleanedData(StructuredFormValue):
     _saved: bool = dataclass_field(default=False, init=False, repr=False)
 
     def save(self, parent: models.Model, *, user: AbstractBaseUser | None = None) -> None:
-        """Persist the validated changes after the parent object has been saved."""
+        """Persist new, edited, and removed rows while leaving unchanged children untouched."""
         if self._saved:
             return
         if self.to_insert:
@@ -50,6 +50,8 @@ class OneToManyCleanedData(StructuredFormValue):
             instance.delete()
 
         for child_form, instance in zip(self._forms, self.to_save):
+            if not instance._state.adding and not child_form.has_changed():
+                continue
             parent_field_name = self.application_field._get_model_field().field.name
             setattr(instance, parent_field_name, parent)
             instance.save()

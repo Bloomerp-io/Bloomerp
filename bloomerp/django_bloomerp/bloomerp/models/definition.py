@@ -492,7 +492,7 @@ class BloomerpModelConfig(BaseModel):
     )
     is_internal: bool = Field(
         default=False,
-        description="Exclude the model from global search and object reference discovery.",
+        description="Exclude the model and its routes from global search and the model from object reference discovery.",
     )
     api_settings: Optional[ApiSettings] = Field(
         default=None,

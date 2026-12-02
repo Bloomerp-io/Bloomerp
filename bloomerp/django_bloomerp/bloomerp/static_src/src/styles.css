@@ -262,6 +262,8 @@
     color: var(--color-zinc-100);
   }
 
+  .dark { --input-focus-border-color: var(--color-zinc-600); }
+
   .dark .input:not([type='checkbox']):not([type='radio']),
   .dark .select,
   .dark .node-input,
@@ -1166,7 +1168,13 @@
 @layer utilities {
     /*Default utilities*/
     .input:not([type='checkbox']):not([type='radio']) {
-      @apply px-3 py-2 text-sm border border-gray-200 rounded-xl focus:ring-1 focus:ring-primary focus:border-primary bg-white
+      @apply px-3 py-2 text-sm border border-gray-200 rounded-xl bg-white
+    }
+
+    .input:not([type='checkbox']):not([type='radio']):focus,
+    .input-focus-within:not([data-disabled="true"]):focus-within {
+      @apply ring-1 ring-primary outline-hidden;
+      border-color: var(--input-focus-border-color, var(--color-primary));
     }
 
     /* Input size variants */

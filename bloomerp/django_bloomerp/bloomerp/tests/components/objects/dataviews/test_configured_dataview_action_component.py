@@ -314,8 +314,8 @@ class TestConfiguredDataviewActionComponent(BloomerpComponentTestCase):
         self.confirmed_ids = []
         action = confirm_action_factory(
             id="context", action_type="dataview", label="Review", on_confirm=self.confirm_customers,
-            text=lambda context: format_html("Review <strong>{}</strong> record?", len(context.selected_ids)),
-            confirmation_message=lambda context: f"Reviewed {len(context.selected_ids)}",
+            prompt=lambda context: format_html("Review <strong>{}</strong> record?", len(context.selected_ids)),
+            success_message=lambda context: f"Reviewed {len(context.selected_ids)}",
         )
         self.enterContext(patch.dict(DATAVIEW_ACTION_REGISTRY._registry, {action.id: action}))
 

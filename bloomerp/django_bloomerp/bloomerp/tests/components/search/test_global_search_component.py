@@ -8,6 +8,7 @@ from django.urls import reverse
 
 from bloomerp.models import ApplicationField, ContentType, Policy
 from bloomerp.models.audit.activity_log import ActivityLog, ActivityLogAction
+from bloomerp.models.communication.label import Label
 from bloomerp.modules.definition import ModuleConfig
 from bloomerp.router import BloomerpRoute, RouteType, ViewType
 from bloomerp.tests.base import (
@@ -330,9 +331,12 @@ class TestGlobalSearchComponent(BloomerpComponentTestCase):
         )
 
     def _prepare_action_route_ranking(self, _scenario: RequestScenario) -> None:
-        """Rank an action name over a description matching reversed query words."""
+        """Rank visible actions while excluding an internal model's matching create route."""
+        internal_create = self._ranking_route("Create label", "Create a Todo label")
+        internal_create.model = Label
         self._set_ranking_routes(
             [
+                internal_create,
                 self._ranking_route("Todos", "Create a Todo"),
                 self._ranking_route("Create Todo"),
                 self._ranking_route("Unrelated"),
