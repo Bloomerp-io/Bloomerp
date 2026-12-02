@@ -6745,6 +6745,26 @@
     font-size: var(--text-xs);
     line-height: var(--tw-leading, var(--text-xs--line-height));
   }
+  input.input-sm:not([type='checkbox']):not([type='radio']), [data-is-m2m="false"] > .relative > .foreign-field-control.input-sm {
+    box-sizing: border-box;
+    height: calc(var(--spacing) * 7);
+    min-height: calc(var(--spacing) * 7);
+    padding-block: calc(var(--spacing) * 0);
+    vertical-align: middle;
+    --tw-leading: calc(var(--spacing) * 4);
+    line-height: calc(var(--spacing) * 4);
+  }
+  [data-is-m2m="false"] > .relative > .foreign-field-control.input-sm {
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+  .foreign-field-control.input-sm .foreign-field-badge, .foreign-field-control.input-sm input[type='text'] {
+    min-width: calc(var(--spacing) * 0);
+    font-size: var(--text-xs);
+    line-height: var(--tw-leading, var(--text-xs--line-height));
+    --tw-leading: calc(var(--spacing) * 4);
+    line-height: calc(var(--spacing) * 4);
+  }
   .input-lg:not([type='checkbox']):not([type='radio']) {
     padding-inline: calc(var(--spacing) * 4);
     padding-block: calc(var(--spacing) * 3);
