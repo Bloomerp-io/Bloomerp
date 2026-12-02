@@ -1,0 +1,70 @@
+name: PerformanceReview
+meta:
+  verbose_name: Performance Review
+  verbose_name_plural: Performance Reviews
+  db_table: hrm_performance_performance_review
+bloomerp_config:
+  module: hrm.performance
+  description: Performance review record
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Review
+        columns: 2
+        items:
+        - id: employee
+        - id: performance_cycle
+        - id: reviewer
+        - id: status
+        - id: overall_rating
+      - title: Summary
+        columns: 1
+        items:
+        - id: summary
+string_representation: '{employee} - {performance_cycle}'
+fields:
+  employee:
+    type: FOREIGN_KEY
+    verbose_name: Employee
+    help_text: null
+    to: Employee
+    on_delete: CASCADE
+  performance_cycle:
+    type: FOREIGN_KEY
+    verbose_name: Performance Cycle
+    help_text: null
+    to: PerformanceCycle
+    on_delete: CASCADE
+  reviewer:
+    type: USER_FIELD
+    verbose_name: Reviewer
+    help_text: null
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  status:
+    type: CHOICE_FIELD
+    verbose_name: Status
+    help_text: null
+    choices:
+    - - draft
+      - Draft
+    - - in_review
+      - In Review
+    - - completed
+      - Completed
+    default: draft
+  overall_rating:
+    type: DECIMAL_FIELD
+    verbose_name: Overall Rating
+    help_text: null
+    max_digits: 4
+    decimal_places: 2
+    'null': true
+    blank: true
+  summary:
+    type: TEXT_FIELD
+    verbose_name: Summary
+    help_text: null
+    'null': true
+    blank: true

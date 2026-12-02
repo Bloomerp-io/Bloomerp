@@ -1,0 +1,48 @@
+name: GoalProgress
+meta:
+  verbose_name: Goal Progress
+  verbose_name_plural: Goal Progress Updates
+  db_table: hrm_performance_goal_progress
+bloomerp_config:
+  module: hrm.performance
+  description: Progress update for a goal
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Progress
+        columns: 2
+        items:
+        - id: goal
+        - id: progress_percent
+        - id: update_date
+      - title: Notes
+        columns: 1
+        items:
+        - id: notes
+string_representation: '{goal}'
+fields:
+  goal:
+    type: FOREIGN_KEY
+    verbose_name: Goal
+    help_text: null
+    to: Goal
+    on_delete: CASCADE
+  progress_percent:
+    type: DECIMAL_FIELD
+    verbose_name: Progress Percent
+    help_text: null
+    max_digits: 5
+    decimal_places: 2
+    default: 0
+  update_date:
+    type: DATE_FIELD
+    verbose_name: Update Date
+    help_text: null
+    'null': true
+    blank: true
+  notes:
+    type: TEXT_FIELD
+    verbose_name: Notes
+    help_text: null
+    'null': true
+    blank: true

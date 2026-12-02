@@ -1,0 +1,169 @@
+name: Employee
+meta:
+  verbose_name: Employee
+  verbose_name_plural: Employees
+  db_table: hrm_employees_employee
+bloomerp_config:
+  module: hrm.employees
+  description: Employee record
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Personal Details
+        columns: 2
+        items:
+        - id: first_name
+        - id: middle_name
+        - id: last_name
+        - id: date_of_birth
+      - title: Job Details
+        columns: 2
+        items:
+        - id: job_title
+        - id: department
+        - id: team
+        - id: office_location
+        - id: cost_center
+        - id: employment_type
+        - id: hire_date
+        - id: status
+      - title: Contact
+        columns: 2
+        items:
+        - id: email
+        - id: phone
+string_representation: '{first_name} {last_name}'
+fields:
+  first_name:
+    type: CHAR_FIELD
+    verbose_name: First Name
+    help_text: First name of the employee
+    max_length: 100
+  last_name:
+    type: CHAR_FIELD
+    verbose_name: Last Name
+    help_text: Last name of the employee
+    max_length: 100
+    'null': true
+    blank: true
+  middle_name:
+    type: CHAR_FIELD
+    verbose_name: Middle Name
+    help_text: Middle name of the employee
+    max_length: 100
+    'null': true
+    blank: true
+  date_of_birth:
+    type: DATE_FIELD
+    verbose_name: Date of birth
+    help_text: null
+    'null': true
+    blank: true
+  email:
+    type: EMAIL_FIELD
+    verbose_name: Work Email
+    help_text: Primary work email address
+    'null': true
+    blank: true
+  phone:
+    type: CHAR_FIELD
+    verbose_name: Phone Number
+    help_text: Primary contact phone
+    max_length: 30
+    'null': true
+    blank: true
+  job_title:
+    type: FOREIGN_KEY
+    verbose_name: Job Title
+    help_text: Employee role or title
+    to: JobTitle
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  department:
+    type: FOREIGN_KEY
+    verbose_name: Department
+    help_text: Department or team name
+    to: Department
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  team:
+    type: FOREIGN_KEY
+    verbose_name: Team
+    help_text: Assigned team
+    to: Team
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  office_location:
+    type: FOREIGN_KEY
+    verbose_name: Office Location
+    help_text: Primary office location
+    to: OfficeLocation
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  cost_center:
+    type: FOREIGN_KEY
+    verbose_name: Cost Center
+    help_text: Cost center for employee expenses
+    to: HrCostCenter
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  employment_type:
+    type: CHOICE_FIELD
+    verbose_name: Employment Type
+    help_text: Type of employment
+    choices:
+    - - full_time
+      - Full Time
+    - - part_time
+      - Part Time
+    - - contractor
+      - Contractor
+    - - intern
+      - Intern
+    'null': true
+    blank: true
+  hire_date:
+    type: DATE_FIELD
+    verbose_name: Hire Date
+    help_text: Date employment started
+    'null': true
+    blank: true
+  status:
+    type: CHOICE_FIELD
+    verbose_name: Employment Status
+    help_text: Current employment status
+    choices:
+    - - active
+      - Active
+    - - leave
+      - On Leave
+    - - terminated
+      - Terminated
+    default: active
+  user:
+    type: ONE_TO_ONE_USER_FIELD
+    verbose_name: User Account
+    help_text: Associated user account for login
+    on_delete: SET_NULL
+    'null': true
+    blank: true
+  active:
+    type: BOOLEAN_FIELD
+    verbose_name: Active
+    help_text: Whether the employee is currently active
+    default: true
+  start_week:
+    type: WEEK_FIELD
+    verbose_name: Start week
+    help_text: The week the employee started
+    'null': true
+    blank: true
+  resume:
+    type: BLOOMERP_FILE_FIELD
+    verbose_name: Resume
+    help_text: The resume

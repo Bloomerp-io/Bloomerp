@@ -1,0 +1,44 @@
+name: HrCostCenter
+meta:
+  verbose_name: HR Cost Center
+  verbose_name_plural: Cost Centers
+  db_table: hrm_core_people_hr_cost_center
+bloomerp_config:
+  module: hrm.core_people
+  description: Cost center used for HR allocations
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Cost Center
+        columns: 2
+        items:
+        - id: code
+        - id: name
+        - id: is_active
+      - title: Description
+        columns: 1
+        items:
+        - id: description
+string_representation: '{code} - {name}'
+fields:
+  code:
+    type: CHAR_FIELD
+    verbose_name: Code
+    help_text: null
+    max_length: 30
+  name:
+    type: CHAR_FIELD
+    verbose_name: Name
+    help_text: null
+    max_length: 120
+  description:
+    type: TEXT_FIELD
+    verbose_name: Description
+    help_text: null
+    'null': true
+    blank: true
+  is_active:
+    type: BOOLEAN_FIELD
+    verbose_name: Is Active
+    help_text: null
+    default: true

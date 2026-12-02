@@ -1,0 +1,61 @@
+name: OfferApproval
+meta:
+  verbose_name: Offer Approval
+  verbose_name_plural: Offer Approvals
+  db_table: hrm_recruitment_offer_approval
+bloomerp_config:
+  module: hrm.recruitment
+  description: Offer approval workflow
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Approval
+        columns: 2
+        items:
+        - id: offer
+        - id: approver
+        - id: status
+        - id: decided_at
+      - title: Notes
+        columns: 1
+        items:
+        - id: notes
+string_representation: '{offer}'
+fields:
+  offer:
+    type: FOREIGN_KEY
+    verbose_name: Offer
+    help_text: null
+    to: Offer
+    on_delete: CASCADE
+  approver:
+    type: USER_FIELD
+    verbose_name: Approver
+    help_text: null
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  status:
+    type: CHOICE_FIELD
+    verbose_name: Status
+    help_text: null
+    choices:
+    - - pending
+      - Pending
+    - - approved
+      - Approved
+    - - rejected
+      - Rejected
+    default: pending
+  decided_at:
+    type: DATE_TIME_FIELD
+    verbose_name: Decided At
+    help_text: null
+    'null': true
+    blank: true
+  notes:
+    type: TEXT_FIELD
+    verbose_name: Notes
+    help_text: null
+    'null': true
+    blank: true

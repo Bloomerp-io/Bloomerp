@@ -1,0 +1,33 @@
+name: Operation
+meta:
+  verbose_name: Operation
+  verbose_name_plural: Operations
+  db_table: manufacturing_bom_routings_operation
+bloomerp_config:
+  module: manufacturing.bom_routings
+  description: Operation definitions
+string_representation: '{name}'
+fields:
+  name:
+    type: CHAR_FIELD
+    verbose_name: Name
+    help_text: null
+    max_length: 100
+  code:
+    type: CHAR_FIELD
+    verbose_name: Code
+    help_text: null
+    max_length: 20
+    unique: true
+  description:
+    type: TEXT_FIELD
+    verbose_name: Description
+    help_text: null
+    'null': true
+    blank: true
+  work_center:
+    type: FOREIGN_KEY
+    verbose_name: Work Center
+    help_text: null
+    to: WorkCenter
+    on_delete: PROTECT

@@ -1,0 +1,44 @@
+name: OvertimeRule
+meta:
+  verbose_name: Overtime Rule
+  verbose_name_plural: Overtime Rules
+  db_table: hrm_time_attendance_overtime_rule
+bloomerp_config:
+  module: hrm.time_attendance
+  description: Overtime calculation rule
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Rule
+        columns: 2
+        items:
+        - id: name
+        - id: minimum_hours
+        - id: rate_multiplier
+        - id: is_active
+string_representation: '{name}'
+fields:
+  name:
+    type: CHAR_FIELD
+    verbose_name: Name
+    help_text: null
+    max_length: 120
+  minimum_hours:
+    type: DECIMAL_FIELD
+    verbose_name: Minimum Hours
+    help_text: null
+    max_digits: 5
+    decimal_places: 2
+    default: 0
+  rate_multiplier:
+    type: DECIMAL_FIELD
+    verbose_name: Rate Multiplier
+    help_text: null
+    max_digits: 5
+    decimal_places: 2
+    default: 1.0
+  is_active:
+    type: BOOLEAN_FIELD
+    verbose_name: Is Active
+    help_text: null
+    default: true

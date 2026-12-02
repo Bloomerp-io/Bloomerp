@@ -23,6 +23,16 @@
         {% endfor %}
     {% endif %}
 >
+    {% if item.component_name == 'detail-view-value' %}
+    <style>
+        .layout-item[bloomerp-component="detail-view-value"] { flex-direction: row; align-items: baseline; gap: .75rem; border: 0; }
+        [bloomerp-component="detail-view-value"] > .layout-item__header { flex: 0 1 35%; }
+        [bloomerp-component="detail-view-value"] [data-detail-label] { margin: 0; }
+        [bloomerp-component="detail-view-value"] > .layout-item__body { flex: 1; }
+        [bloomerp-component="detail-view-value"] > .layout-item__body :is(.input, .select, textarea):not([type="checkbox"], [type="radio"]) { border: 0; }
+        [bloomerp-component="detail-view-value"] > .layout-item__body > p.text-gray-600.mt-1 { display: none; }
+    </style>
+    {% endif %}
     <div class="layout-item__header flex items-center justify-between gap-2" data-layout-item-header>
         <label class="text-slate-700 font-medium text-sm my-2 mb-0" data-detail-label>
             {% if item.icon %}
@@ -81,7 +91,7 @@
 
     <div class="layout-item__body min-w-0" data-layout-item-body>
         {{ item.content | safe }}
-        {% if item.help_text %}
+        {% if item.help_text and item.component_name != 'detail-view-value' %}
             <c-ui.text.help_text>{{ item.help_text|safe }}</c-ui.text.help_text>
         {% endif %}
     </div>

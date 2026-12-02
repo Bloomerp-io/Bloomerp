@@ -1,0 +1,140 @@
+name: GlTransaction
+meta:
+  verbose_name: GL Transaction
+  verbose_name_plural: GL Transactions
+  db_table: finance_general_ledger_gl_transaction
+bloomerp_config:
+  module: finance.general_ledger
+  description: Posted general ledger transaction
+fields:
+  journal_entry_line:
+    type: FOREIGN_KEY
+    verbose_name: Journal Entry Line
+    help_text: Source journal entry line for this transaction
+    to: bloomerp_modules.JournalEntryLine
+    on_delete: CASCADE
+  account:
+    type: FOREIGN_KEY
+    verbose_name: Account
+    help_text: General ledger account
+    to: bloomerp_modules.Account
+    on_delete: PROTECT
+  fiscal_period:
+    type: FOREIGN_KEY
+    verbose_name: Fiscal Period
+    help_text: Fiscal period when transaction was posted
+    to: bloomerp_modules.FiscalPeriod
+    on_delete: PROTECT
+  transaction_date:
+    type: DATE_FIELD
+    verbose_name: Transaction Date
+    help_text: Date of the transaction
+  posting_date:
+    type: DATE_FIELD
+    verbose_name: Posting Date
+    help_text: Date when transaction was posted
+  description:
+    type: TEXT_FIELD
+    verbose_name: Description
+    help_text: Description of the transaction
+  debit_amount:
+    type: DECIMAL_FIELD
+    verbose_name: Debit Amount
+    help_text: Debit amount
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  credit_amount:
+    type: DECIMAL_FIELD
+    verbose_name: Credit Amount
+    help_text: Credit amount
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  currency:
+    type: CHAR_FIELD
+    verbose_name: Currency
+    help_text: null
+    max_length: 10
+    default: USD
+  exchange_rate:
+    type: DECIMAL_FIELD
+    verbose_name: Exchange Rate
+    help_text: null
+    max_digits: 15
+    decimal_places: 6
+    default: 1
+  transaction_type:
+    type: CHOICE_FIELD
+    verbose_name: Transaction Type
+    help_text: null
+    choices:
+    - - DEBIT
+      - Debit
+    - - CREDIT
+      - Credit
+    - - ADJUSTMENT
+      - Adjustment
+    - - TRANSFER
+      - Transfer
+    - - REVALUATION
+      - Revaluation
+    default: DEBIT
+  batch_number:
+    type: CHAR_FIELD
+    verbose_name: Batch Number
+    help_text: null
+    max_length: 30
+    'null': true
+    blank: true
+  line_number:
+    type: INTEGER_FIELD
+    verbose_name: Line Number
+    help_text: null
+    default: 1
+  is_reconciled:
+    type: BOOLEAN_FIELD
+    verbose_name: Reconciled
+    help_text: null
+    default: false
+  reconciliation_date:
+    type: DATE_FIELD
+    verbose_name: Reconciliation Date
+    help_text: null
+    'null': true
+    blank: true
+  running_balance:
+    type: DECIMAL_FIELD
+    verbose_name: Running Balance
+    help_text: Running balance after this transaction
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  reference_number:
+    type: CHAR_FIELD
+    verbose_name: Reference Number
+    help_text: External reference number
+    max_length: 50
+    'null': true
+    blank: true
+  cost_center:
+    type: CHAR_FIELD
+    verbose_name: Cost Center
+    help_text: Cost center for tracking
+    max_length: 20
+    'null': true
+    blank: true
+  project_code:
+    type: CHAR_FIELD
+    verbose_name: Project Code
+    help_text: Project code for tracking
+    max_length: 20
+    'null': true
+    blank: true
+  department:
+    type: CHAR_FIELD
+    verbose_name: Department
+    help_text: Department for tracking
+    max_length: 50
+    'null': true
+    blank: true

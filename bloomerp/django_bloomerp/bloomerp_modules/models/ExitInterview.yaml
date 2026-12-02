@@ -1,0 +1,48 @@
+name: ExitInterview
+meta:
+  verbose_name: Exit Interview
+  verbose_name_plural: Exit Interviews
+  db_table: hrm_onboarding_exit_interview
+bloomerp_config:
+  module: hrm.onboarding
+  description: Exit interview record
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Interview
+        columns: 2
+        items:
+        - id: offboarding_process
+        - id: interviewer
+        - id: scheduled_at
+      - title: Notes
+        columns: 1
+        items:
+        - id: notes
+string_representation: '{offboarding_process}'
+fields:
+  offboarding_process:
+    type: FOREIGN_KEY
+    verbose_name: Offboarding Process
+    help_text: null
+    to: OffboardingProcess
+    on_delete: CASCADE
+  interviewer:
+    type: USER_FIELD
+    verbose_name: Interviewer
+    help_text: null
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  scheduled_at:
+    type: DATE_TIME_FIELD
+    verbose_name: Scheduled At
+    help_text: null
+    'null': true
+    blank: true
+  notes:
+    type: TEXT_FIELD
+    verbose_name: Notes
+    help_text: null
+    'null': true
+    blank: true

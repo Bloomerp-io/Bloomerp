@@ -1,0 +1,105 @@
+name: EmployeeContract
+meta:
+  verbose_name: Employee Contract
+  verbose_name_plural: Employee Contracts
+  db_table: hrm_employees_employee_contract
+bloomerp_config:
+  module: hrm.employees
+  description: Stores contract information for employees
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Contract Details
+        columns: 2
+        items:
+        - id: employee
+        - id: contract_type
+        - id: status
+        - id: start_date
+        - id: end_date
+        - id: signed_date
+      - title: Compensation
+        columns: 2
+        items:
+        - id: salary
+        - id: currency
+      - title: Notes
+        columns: 1
+        items:
+        - id: notes
+string_representation: '{employee} - {start_date}'
+fields:
+  employee:
+    type: FOREIGN_KEY
+    verbose_name: Employee
+    help_text: Link to employee
+    to: Employee
+    on_delete: CASCADE
+  contract_type:
+    type: CHOICE_FIELD
+    verbose_name: Contract Type
+    help_text: null
+    choices:
+    - - permanent
+      - Permanent
+    - - fixed_term
+      - Fixed Term
+    - - contractor
+      - Contractor
+    - - intern
+      - Intern
+    'null': true
+    blank: true
+  start_date:
+    type: DATE_FIELD
+    verbose_name: Start Date
+    help_text: Start date of the contract
+    'null': true
+    blank: true
+  end_date:
+    type: DATE_FIELD
+    verbose_name: End Date
+    help_text: End date of the contract
+    'null': true
+    blank: true
+  status:
+    type: CHOICE_FIELD
+    verbose_name: Status
+    help_text: null
+    choices:
+    - - draft
+      - Draft
+    - - active
+      - Active
+    - - expired
+      - Expired
+    - - terminated
+      - Terminated
+    default: draft
+  salary:
+    type: DECIMAL_FIELD
+    verbose_name: Salary
+    help_text: null
+    max_digits: 12
+    decimal_places: 2
+    'null': true
+    blank: true
+  currency:
+    type: CHAR_FIELD
+    verbose_name: Currency
+    help_text: null
+    max_length: 10
+    'null': true
+    blank: true
+  signed_date:
+    type: DATE_FIELD
+    verbose_name: Signed Date
+    help_text: null
+    'null': true
+    blank: true
+  notes:
+    type: TEXT_FIELD
+    verbose_name: Notes
+    help_text: null
+    'null': true
+    blank: true

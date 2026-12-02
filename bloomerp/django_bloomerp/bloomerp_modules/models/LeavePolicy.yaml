@@ -1,0 +1,56 @@
+name: LeavePolicy
+meta:
+  verbose_name: Leave Policy
+  verbose_name_plural: Leave Policies
+  db_table: hrm_time_attendance_leave_policy
+bloomerp_config:
+  module: hrm.time_attendance
+  description: Leave accrual policy
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Policy
+        columns: 2
+        items:
+        - id: name
+        - id: leave_type
+        - id: accrual_rate
+        - id: max_balance
+      - title: Notes
+        columns: 1
+        items:
+        - id: notes
+string_representation: '{name}'
+fields:
+  name:
+    type: CHAR_FIELD
+    verbose_name: Name
+    help_text: null
+    max_length: 120
+  leave_type:
+    type: FOREIGN_KEY
+    verbose_name: Leave Type
+    help_text: null
+    to: LeaveType
+    on_delete: CASCADE
+  accrual_rate:
+    type: DECIMAL_FIELD
+    verbose_name: Accrual Rate
+    help_text: null
+    max_digits: 6
+    decimal_places: 2
+    default: 0
+  max_balance:
+    type: DECIMAL_FIELD
+    verbose_name: Max Balance
+    help_text: null
+    max_digits: 6
+    decimal_places: 2
+    'null': true
+    blank: true
+  notes:
+    type: TEXT_FIELD
+    verbose_name: Notes
+    help_text: null
+    'null': true
+    blank: true

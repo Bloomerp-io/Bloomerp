@@ -1,0 +1,95 @@
+name: Customer
+meta:
+  verbose_name: Customer
+  verbose_name_plural: Customers
+  db_table: finance_accounts_receivable_customer
+bloomerp_config:
+  module: finance.accounts_receivable
+  description: Customer master record for accounts receivable
+string_representation: '{customer_code} - {customer_name}'
+fields:
+  customer_code:
+    type: CHAR_FIELD
+    verbose_name: Customer Code
+    help_text: null
+    max_length: 20
+    unique: true
+  customer_name:
+    type: CHAR_FIELD
+    verbose_name: Customer Name
+    help_text: null
+    max_length: 200
+  crm_account:
+    type: FOREIGN_KEY
+    verbose_name: CRM Account
+    help_text: null
+    to: CrmAccount
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  email:
+    type: EMAIL_FIELD
+    verbose_name: Billing Email
+    help_text: null
+    'null': true
+    blank: true
+  phone:
+    type: CHAR_FIELD
+    verbose_name: Billing Phone
+    help_text: null
+    max_length: 30
+    'null': true
+    blank: true
+  billing_address:
+    type: TEXT_FIELD
+    verbose_name: Billing Address
+    help_text: null
+    'null': true
+    blank: true
+  currency:
+    type: CHAR_FIELD
+    verbose_name: Currency
+    help_text: null
+    max_length: 10
+    default: USD
+  payment_terms_days:
+    type: INTEGER_FIELD
+    verbose_name: Payment Terms Days
+    help_text: null
+    default: 30
+  credit_limit:
+    type: DECIMAL_FIELD
+    verbose_name: Credit Limit
+    help_text: null
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  tax_number:
+    type: CHAR_FIELD
+    verbose_name: Tax Number
+    help_text: null
+    max_length: 50
+    'null': true
+    blank: true
+  status:
+    type: CHOICE_FIELD
+    verbose_name: Status
+    help_text: null
+    choices:
+    - - ACTIVE
+      - Active
+    - - ON_HOLD
+      - On Hold
+    - - INACTIVE
+      - Inactive
+  is_active:
+    type: BOOLEAN_FIELD
+    verbose_name: Is Active
+    help_text: null
+    default: true
+  notes:
+    type: TEXT_FIELD
+    verbose_name: Notes
+    help_text: null
+    'null': true
+    blank: true

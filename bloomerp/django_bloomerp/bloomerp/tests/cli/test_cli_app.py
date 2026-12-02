@@ -38,7 +38,8 @@ def initialize_local_project(runner: CliRunner):
     assert result.exit_code == 0, result.output
 
 
-def test_app_init_creates_an_independent_app_manifest():
+def test_app_init_creates_an_independent_app_manifest() -> None:
+    """Scaffold a concrete consumer config with default declaration directories."""
     runner = CliRunner()
 
     with runner.isolated_filesystem():
@@ -46,10 +47,13 @@ def test_app_init_creates_an_independent_app_manifest():
         result = runner.invoke(main, ["app", "init", "sales-tools"])
 
         assert result.exit_code == 0
-        assert Path("apps/sales_tools/apps.py").is_file()
+        config = Path("apps/sales_tools/apps.py").read_text()
+        assert "class SalesToolsConfig(BloomerpAppConfig):" in config
         manifest = tomllib.loads(
             Path("apps/sales_tools/app.bloomerp.toml").read_text(encoding="utf-8")
         )
+        assert manifest["django"]["app_config"] == "apps.sales_tools.apps.SalesToolsConfig"
+        assert {"models_dir", "modules_dir"}.isdisjoint(manifest)
         assert manifest["name"] == "sales_tools"
         assert manifest["environment"] == {"required": [], "optional": []}
 
@@ -199,7 +203,8 @@ def test_app_manifest_discovers_routes_owned_by_the_app(tmp_path: Path):
     ]
 
 
-def test_app_build_creates_a_wheel_with_the_app_manifest():
+def test_app_build_creates_a_wheel_with_the_app_manifest() -> None:
+    """Package YAML from the default model root and a manifest-overridden module root."""
     runner = CliRunner()
 
     with runner.isolated_filesystem():
@@ -207,11 +212,20 @@ def test_app_build_creates_a_wheel_with_the_app_manifest():
         result = runner.invoke(main, ["app", "init", "sample-app"])
         assert result.exit_code == 0, result.output
 
-        wheel = build_app_wheel(Path("apps/sample_app"), Path("dist"))
+        app_dir = Path("apps/sample_app")
+        manifest_path = app_dir / "app.bloomerp.toml"
+        manifest_path.write_text('modules_dir = "catalog"\n' + manifest_path.read_text())
+        (app_dir / "models" / "Example.yaml").write_text("name: Example\nfields: {}")
+        catalog = app_dir / "catalog" / "nested"
+        catalog.mkdir(parents=True)
+        (catalog / "sales.yaml").write_text("id: sales\nname: Sales\ncode: SAL")
+        wheel = build_app_wheel(app_dir, Path("dist"))
 
         assert wheel.name.startswith("sample_app-0.1.0-")
         with zipfile.ZipFile(wheel) as archive:
             assert "apps/sample_app/app.bloomerp.toml" in archive.namelist()
+            assert "apps/sample_app/models/Example.yaml" in archive.namelist()
+            assert "apps/sample_app/catalog/nested/sales.yaml" in archive.namelist()
 
 
 def test_app_link_selects_an_existing_marketplace_app():

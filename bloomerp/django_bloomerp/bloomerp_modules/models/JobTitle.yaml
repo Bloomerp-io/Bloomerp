@@ -1,0 +1,54 @@
+name: JobTitle
+meta:
+  verbose_name: Job Title
+  verbose_name_plural: Job Titles
+  db_table: hrm_core_people_job_title
+bloomerp_config:
+  module: hrm.core_people
+  description: Job title catalog
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Details
+        columns: 2
+        items:
+        - id: title
+        - id: code
+        - id: level
+        - id: is_active
+      - title: Description
+        columns: 1
+        items:
+        - id: description
+string_representation: '{title}'
+fields:
+  title:
+    type: CHAR_FIELD
+    verbose_name: Title
+    help_text: null
+    max_length: 150
+  code:
+    type: CHAR_FIELD
+    verbose_name: Code
+    help_text: null
+    max_length: 50
+    'null': true
+    blank: true
+  level:
+    type: CHAR_FIELD
+    verbose_name: Level
+    help_text: null
+    max_length: 50
+    'null': true
+    blank: true
+  description:
+    type: TEXT_FIELD
+    verbose_name: Description
+    help_text: null
+    'null': true
+    blank: true
+  is_active:
+    type: BOOLEAN_FIELD
+    verbose_name: Is Active
+    help_text: null
+    default: true

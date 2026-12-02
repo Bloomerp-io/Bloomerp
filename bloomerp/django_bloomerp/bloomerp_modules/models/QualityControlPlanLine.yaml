@@ -1,0 +1,65 @@
+name: QualityControlPlanLine
+meta:
+  verbose_name: Quality Control Plan Line
+  verbose_name_plural: Quality Control Plan Lines
+  db_table: manufacturing_quality_management_quality_control_plan_line
+bloomerp_config:
+  module: manufacturing.quality_management
+  description: Defines individual tests
+string_representation: '{control_plan} - {test_name}'
+fields:
+  control_plan:
+    type: FOREIGN_KEY
+    verbose_name: Control Plan
+    help_text: null
+    to: QualityControlPlan
+    on_delete: CASCADE
+  test_name:
+    type: CHAR_FIELD
+    verbose_name: Test Name
+    help_text: null
+    max_length: 100
+  test_type:
+    type: CHOICE_FIELD
+    verbose_name: Test Type
+    help_text: null
+    choices:
+    - - attribute
+      - Attribute
+    - - measurement
+      - Measurement
+  target_value:
+    type: DECIMAL_FIELD
+    verbose_name: Target Value
+    help_text: null
+    max_digits: 10
+    decimal_places: 5
+    'null': true
+    blank: true
+  tolerance_minus:
+    type: DECIMAL_FIELD
+    verbose_name: Tolerance Minus
+    help_text: null
+    max_digits: 10
+    decimal_places: 5
+    'null': true
+    blank: true
+  tolerance_plus:
+    type: DECIMAL_FIELD
+    verbose_name: Tolerance Plus
+    help_text: null
+    max_digits: 10
+    decimal_places: 5
+    'null': true
+    blank: true
+  sample_size:
+    type: INTEGER_FIELD
+    verbose_name: Sample Size
+    help_text: null
+    'null': true
+    blank: true
+  sequence:
+    type: INTEGER_FIELD
+    verbose_name: Sequence
+    help_text: null
+    default: 0

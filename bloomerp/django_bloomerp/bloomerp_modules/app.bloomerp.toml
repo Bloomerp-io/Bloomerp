@@ -1,0 +1,4 @@
+name = "bloomerp_modules"
+
+[django]
+app_config = "bloomerp_modules.apps.BloomerpModulesConfig"

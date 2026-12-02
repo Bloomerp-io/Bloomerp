@@ -1,0 +1,61 @@
+name: ProductionCost
+meta:
+  verbose_name: Production Cost
+  verbose_name_plural: Production Costs
+  db_table: manufacturing_costing_production_cost
+bloomerp_config:
+  module: manufacturing.costing
+  description: Actual or standard cost per MO
+string_representation: '{manufacturing_order} - {total_cost}'
+fields:
+  manufacturing_order:
+    type: ONE_TO_ONE_FIELD
+    verbose_name: Manufacturing Order
+    help_text: null
+    to: ManufacturingOrder
+    on_delete: CASCADE
+  material_cost:
+    type: DECIMAL_FIELD
+    verbose_name: Material Cost
+    help_text: null
+    max_digits: 10
+    decimal_places: 2
+  labor_cost:
+    type: DECIMAL_FIELD
+    verbose_name: Labor Cost
+    help_text: null
+    max_digits: 10
+    decimal_places: 2
+  overhead_cost:
+    type: DECIMAL_FIELD
+    verbose_name: Overhead Cost
+    help_text: null
+    max_digits: 10
+    decimal_places: 2
+  total_cost:
+    type: DECIMAL_FIELD
+    verbose_name: Total Cost
+    help_text: null
+    max_digits: 10
+    decimal_places: 2
+  cost_per_unit:
+    type: DECIMAL_FIELD
+    verbose_name: Cost Per Unit
+    help_text: null
+    max_digits: 10
+    decimal_places: 2
+  valuation_method:
+    type: CHOICE_FIELD
+    verbose_name: Valuation Method
+    help_text: null
+    choices:
+    - - standard
+      - Standard
+    - - actual
+      - Actual
+    - - average
+      - Average
+  calculated_at:
+    type: DATE_TIME_FIELD
+    verbose_name: Calculated At
+    help_text: null

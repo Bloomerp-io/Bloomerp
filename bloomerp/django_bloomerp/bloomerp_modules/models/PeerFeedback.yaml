@@ -1,0 +1,57 @@
+name: PeerFeedback
+meta:
+  verbose_name: Peer Feedback
+  verbose_name_plural: Peer Feedback
+  db_table: hrm_performance_peer_feedback
+bloomerp_config:
+  module: hrm.performance
+  description: Peer feedback for an employee
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Feedback
+        columns: 2
+        items:
+        - id: employee
+        - id: performance_cycle
+        - id: reviewer
+        - id: rating
+      - title: Details
+        columns: 1
+        items:
+        - id: feedback
+string_representation: '{employee}'
+fields:
+  employee:
+    type: FOREIGN_KEY
+    verbose_name: Employee
+    help_text: null
+    to: Employee
+    on_delete: CASCADE
+  performance_cycle:
+    type: FOREIGN_KEY
+    verbose_name: Performance Cycle
+    help_text: null
+    to: PerformanceCycle
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  reviewer:
+    type: USER_FIELD
+    verbose_name: Reviewer
+    help_text: null
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  rating:
+    type: INTEGER_FIELD
+    verbose_name: Rating
+    help_text: null
+    'null': true
+    blank: true
+  feedback:
+    type: TEXT_FIELD
+    verbose_name: Feedback
+    help_text: null
+    'null': true
+    blank: true

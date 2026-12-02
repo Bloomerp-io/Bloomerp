@@ -1,0 +1,53 @@
+name: CostRate
+meta:
+  verbose_name: Cost Rate
+  verbose_name_plural: Cost Rates
+  db_table: manufacturing_costing_cost_rate
+bloomerp_config:
+  module: manufacturing.costing
+  description: Rates used for costing
+string_representation: '{rate_type} - {rate_per_hour}'
+fields:
+  work_center:
+    type: FOREIGN_KEY
+    verbose_name: Work Center
+    help_text: null
+    to: WorkCenter
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  cost_center:
+    type: FOREIGN_KEY
+    verbose_name: Cost Center
+    help_text: null
+    to: CostCenter
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  rate_type:
+    type: CHOICE_FIELD
+    verbose_name: Rate Type
+    help_text: null
+    choices:
+    - - labor
+      - Labor
+    - - machine
+      - Machine
+    - - overhead
+      - Overhead
+  effective_from:
+    type: DATE_FIELD
+    verbose_name: Effective From
+    help_text: null
+  effective_to:
+    type: DATE_FIELD
+    verbose_name: Effective To
+    help_text: null
+    'null': true
+    blank: true
+  rate_per_hour:
+    type: DECIMAL_FIELD
+    verbose_name: Rate Per Hour
+    help_text: null
+    max_digits: 10
+    decimal_places: 2

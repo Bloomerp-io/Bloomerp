@@ -1,0 +1,70 @@
+name: Goal
+meta:
+  verbose_name: Goal
+  verbose_name_plural: Goals
+  db_table: hrm_performance_goal
+bloomerp_config:
+  module: hrm.performance
+  description: Employee goal
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Goal
+        columns: 2
+        items:
+        - id: employee
+        - id: performance_cycle
+        - id: title
+        - id: status
+        - id: target_date
+      - title: Description
+        columns: 1
+        items:
+        - id: description
+string_representation: '{title}'
+fields:
+  employee:
+    type: FOREIGN_KEY
+    verbose_name: Employee
+    help_text: null
+    to: Employee
+    on_delete: CASCADE
+  performance_cycle:
+    type: FOREIGN_KEY
+    verbose_name: Performance Cycle
+    help_text: null
+    to: PerformanceCycle
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  title:
+    type: CHAR_FIELD
+    verbose_name: Title
+    help_text: null
+    max_length: 200
+  description:
+    type: TEXT_FIELD
+    verbose_name: Description
+    help_text: null
+    'null': true
+    blank: true
+  target_date:
+    type: DATE_FIELD
+    verbose_name: Target Date
+    help_text: null
+    'null': true
+    blank: true
+  status:
+    type: CHOICE_FIELD
+    verbose_name: Status
+    help_text: null
+    choices:
+    - - not_started
+      - Not Started
+    - - in_progress
+      - In Progress
+    - - completed
+      - Completed
+    - - blocked
+      - Blocked
+    default: not_started

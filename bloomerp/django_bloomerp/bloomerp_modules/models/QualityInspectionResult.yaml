@@ -1,0 +1,60 @@
+name: QualityInspectionResult
+meta:
+  verbose_name: Quality Inspection Result
+  verbose_name_plural: Quality Inspection Results
+  db_table: manufacturing_quality_management_quality_inspection_result
+bloomerp_config:
+  module: manufacturing.quality_management
+  description: Result per test
+string_representation: '{inspection} - {test_name}'
+fields:
+  inspection:
+    type: FOREIGN_KEY
+    verbose_name: Inspection
+    help_text: null
+    to: QualityInspection
+    on_delete: CASCADE
+  test_name:
+    type: CHAR_FIELD
+    verbose_name: Test Name
+    help_text: null
+    max_length: 100
+  test_type:
+    type: CHOICE_FIELD
+    verbose_name: Test Type
+    help_text: null
+    choices:
+    - - attribute
+      - Attribute
+    - - measurement
+      - Measurement
+  value_text:
+    type: CHAR_FIELD
+    verbose_name: Value Text
+    help_text: null
+    max_length: 100
+    'null': true
+    blank: true
+  value_numeric:
+    type: DECIMAL_FIELD
+    verbose_name: Value Numeric
+    help_text: null
+    max_digits: 10
+    decimal_places: 5
+    'null': true
+    blank: true
+  result:
+    type: CHOICE_FIELD
+    verbose_name: Result
+    help_text: null
+    choices:
+    - - pass
+      - Pass
+    - - fail
+      - Fail
+  notes:
+    type: TEXT_FIELD
+    verbose_name: Notes
+    help_text: null
+    'null': true
+    blank: true

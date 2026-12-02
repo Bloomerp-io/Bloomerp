@@ -1,0 +1,75 @@
+name: CustomerInvoiceLine
+meta:
+  verbose_name: Customer Invoice Line
+  verbose_name_plural: Customer Invoice Lines
+  db_table: finance_accounts_receivable_customer_invoice_line
+bloomerp_config:
+  module: finance.accounts_receivable
+  description: Line item on a customer invoice
+fields:
+  invoice:
+    type: FOREIGN_KEY
+    verbose_name: Invoice
+    help_text: null
+    to: CustomerInvoice
+    on_delete: CASCADE
+  line_number:
+    type: INTEGER_FIELD
+    verbose_name: Line Number
+    help_text: null
+  product:
+    type: FOREIGN_KEY
+    verbose_name: Product
+    help_text: null
+    to: Product
+    'null': true
+    blank: true
+  description:
+    type: CHAR_FIELD
+    verbose_name: Description
+    help_text: null
+    'null': true
+    blank: true
+  quantity:
+    type: DECIMAL_FIELD
+    verbose_name: Quantity
+    help_text: null
+    max_digits: 15
+    decimal_places: 3
+    default: 1
+  unit_price:
+    type: DECIMAL_FIELD
+    verbose_name: Unit Price
+    help_text: null
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  tax_rate:
+    type: DECIMAL_FIELD
+    verbose_name: Tax Rate
+    help_text: null
+    max_digits: 7
+    decimal_places: 4
+    default: 0
+  tax_amount:
+    type: DECIMAL_FIELD
+    verbose_name: Tax Amount
+    help_text: null
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  line_total:
+    type: DECIMAL_FIELD
+    verbose_name: Line Total
+    help_text: null
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  revenue_account:
+    type: FOREIGN_KEY
+    verbose_name: Revenue Account
+    help_text: null
+    to: Account
+    'null': true
+    blank: true
+    on_delete: SET_NULL

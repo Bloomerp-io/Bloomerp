@@ -1,0 +1,99 @@
+name: Candidate
+meta:
+  verbose_name: Candidate
+  verbose_name_plural: Candidates
+  db_table: hrm_recruitment_candidate
+bloomerp_config:
+  module: hrm.recruitment
+  description: Candidate profile
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Candidate Details
+        columns: 2
+        items:
+        - id: person
+        - id: status
+        - id: first_name
+        - id: last_name
+        - id: email
+        - id: phone
+        - id: source
+      - title: Notes
+        columns: 1
+        items:
+        - id: notes
+string_representation: '{first_name} {last_name}'
+fields:
+  person:
+    type: FOREIGN_KEY
+    verbose_name: Person
+    help_text: null
+    to: Person
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  first_name:
+    type: CHAR_FIELD
+    verbose_name: First Name
+    help_text: null
+    max_length: 100
+  last_name:
+    type: CHAR_FIELD
+    verbose_name: Last Name
+    help_text: null
+    max_length: 100
+  email:
+    type: EMAIL_FIELD
+    verbose_name: Email
+    help_text: null
+    'null': true
+    blank: true
+  phone:
+    type: CHAR_FIELD
+    verbose_name: Phone
+    help_text: null
+    max_length: 30
+    'null': true
+    blank: true
+  source:
+    type: CHOICE_FIELD
+    verbose_name: Source
+    help_text: null
+    choices:
+    - - referral
+      - Referral
+    - - job_board
+      - Job Board
+    - - website
+      - Website
+    - - agency
+      - Agency
+    - - other
+      - Other
+    'null': true
+    blank: true
+  status:
+    type: CHOICE_FIELD
+    verbose_name: Status
+    help_text: null
+    choices:
+    - - new
+      - New
+    - - screening
+      - Screening
+    - - interviewing
+      - Interviewing
+    - - offered
+      - Offered
+    - - hired
+      - Hired
+    - - rejected
+      - Rejected
+    default: new
+  notes:
+    type: TEXT_FIELD
+    verbose_name: Notes
+    help_text: null
+    'null': true
+    blank: true

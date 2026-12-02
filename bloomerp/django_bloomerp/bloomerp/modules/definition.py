@@ -338,9 +338,17 @@ class ModuleRegistry(BaseRegistry[ModuleConfig]):
         return None
 
     def refresh(self) -> None:
+        """Refresh Python and manifest-declared modules from installed apps."""
+        from bloomerp.app_io.modules import BloomerpModuleIO
+        from bloomerp.config.definition import BloomerpAppConfig
+
         self.clear()
 
         for app_config in apps.apps.get_app_configs():
+            if isinstance(app_config, BloomerpAppConfig):
+                for _, module in BloomerpModuleIO.iter_declarations(app_config):
+                    self.register(module)
+
             try:
                 module_package = importlib.import_module(f"{app_config.name}.modules")
             except ModuleNotFoundError:
@@ -371,19 +379,6 @@ class ModuleRegistry(BaseRegistry[ModuleConfig]):
                         source=module_name,
                         owner_app_label=app_config.label,
                     )
-
-        try:
-            from bloomerp_modules.utils.reader import scan_modules_directory
-        except Exception:
-            scan_modules_directory = None
-
-        if scan_modules_directory is not None:
-            try:
-                for module in scan_modules_directory():
-                    module.owner_app_label = module.owner_app_label or "bloomerp_modules"
-                    self.register(module)
-            except Exception as exc:
-                logger.error("Error loading YAML module definitions: %s", exc)
 
         self._rebuild_hierarchy_metadata()
         self._register_models_from_apps()

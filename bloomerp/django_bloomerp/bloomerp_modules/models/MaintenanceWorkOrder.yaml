@@ -1,0 +1,84 @@
+name: MaintenanceWorkOrder
+meta:
+  verbose_name: Maintenance Work Order
+  verbose_name_plural: Maintenance Work Orders
+  db_table: manufacturing_maintenance_maintenance_work_order
+bloomerp_config:
+  module: manufacturing.maintenance
+  description: Work order generated from a request/plan
+string_representation: '{number}'
+fields:
+  number:
+    type: CHAR_FIELD
+    verbose_name: Number
+    help_text: null
+    max_length: 50
+    unique: true
+  maintenance_request:
+    type: FOREIGN_KEY
+    verbose_name: Maintenance Request
+    help_text: null
+    to: MaintenanceRequest
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  maintenance_plan:
+    type: FOREIGN_KEY
+    verbose_name: Maintenance Plan
+    help_text: null
+    to: MaintenancePlan
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  equipment:
+    type: FOREIGN_KEY
+    verbose_name: Equipment
+    help_text: null
+    to: Equipment
+    on_delete: PROTECT
+  planned_start_date:
+    type: DATE_TIME_FIELD
+    verbose_name: Planned Start Date
+    help_text: null
+    'null': true
+    blank: true
+  planned_end_date:
+    type: DATE_TIME_FIELD
+    verbose_name: Planned End Date
+    help_text: null
+    'null': true
+    blank: true
+  actual_start_date:
+    type: DATE_TIME_FIELD
+    verbose_name: Actual Start Date
+    help_text: null
+    'null': true
+    blank: true
+  actual_end_date:
+    type: DATE_TIME_FIELD
+    verbose_name: Actual End Date
+    help_text: null
+    'null': true
+    blank: true
+  status:
+    type: CHOICE_FIELD
+    verbose_name: Status
+    help_text: null
+    choices:
+    - - draft
+      - Draft
+    - - released
+      - Released
+    - - in_progress
+      - In Progress
+    - - done
+      - Done
+    - - cancelled
+      - Cancelled
+    default: draft
+  notes:
+    type: TEXT_FIELD
+    verbose_name: Notes
+    help_text: null
+    'null': true
+    blank: true

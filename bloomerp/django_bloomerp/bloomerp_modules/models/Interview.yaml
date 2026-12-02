@@ -1,0 +1,83 @@
+name: Interview
+meta:
+  verbose_name: Interview
+  verbose_name_plural: Interviews
+  db_table: hrm_recruitment_interview
+bloomerp_config:
+  module: hrm.recruitment
+  description: Interview session
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Interview Details
+        columns: 2
+        items:
+        - id: application
+        - id: status
+        - id: scheduled_at
+        - id: interview_type
+        - id: location
+        - id: interviewer
+      - title: Notes
+        columns: 1
+        items:
+        - id: notes
+string_representation: '{application}'
+fields:
+  application:
+    type: FOREIGN_KEY
+    verbose_name: Application
+    help_text: null
+    to: Application
+    on_delete: CASCADE
+  scheduled_at:
+    type: DATE_TIME_FIELD
+    verbose_name: Scheduled At
+    help_text: null
+    'null': true
+    blank: true
+  interview_type:
+    type: CHOICE_FIELD
+    verbose_name: Interview Type
+    help_text: null
+    choices:
+    - - phone
+      - Phone
+    - - video
+      - Video
+    - - onsite
+      - On-site
+    'null': true
+    blank: true
+  location:
+    type: CHAR_FIELD
+    verbose_name: Location
+    help_text: null
+    max_length: 200
+    'null': true
+    blank: true
+  interviewer:
+    type: USER_FIELD
+    verbose_name: Interviewer
+    help_text: null
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  status:
+    type: CHOICE_FIELD
+    verbose_name: Status
+    help_text: null
+    choices:
+    - - scheduled
+      - Scheduled
+    - - completed
+      - Completed
+    - - cancelled
+      - Cancelled
+    default: scheduled
+  notes:
+    type: TEXT_FIELD
+    verbose_name: Notes
+    help_text: null
+    'null': true
+    blank: true

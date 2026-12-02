@@ -1,0 +1,81 @@
+name: ManufacturingOrderComponent
+meta:
+  verbose_name: Manufacturing Order Component
+  verbose_name_plural: Manufacturing Order Components
+  db_table: manufacturing_shop_floor_manufacturing_order_component
+bloomerp_config:
+  module: manufacturing.shop_floor
+  description: Components reserved/consumed for the MO
+string_representation: '{manufacturing_order} - {component}'
+fields:
+  manufacturing_order:
+    type: FOREIGN_KEY
+    verbose_name: Manufacturing Order
+    help_text: null
+    to: ManufacturingOrder
+    on_delete: CASCADE
+  component:
+    type: FOREIGN_KEY
+    verbose_name: Component
+    help_text: null
+    to: Product
+    on_delete: PROTECT
+  location_source:
+    type: FOREIGN_KEY
+    verbose_name: Source Location
+    help_text: null
+    to: Location
+    on_delete: PROTECT
+    related_name: source_manufacturing_order_components
+  location_destination:
+    type: FOREIGN_KEY
+    verbose_name: Destination Location
+    help_text: null
+    to: Location
+    on_delete: PROTECT
+    related_name: destination_manufacturing_order_components
+  quantity_required:
+    type: DECIMAL_FIELD
+    verbose_name: Quantity Required
+    help_text: null
+    max_digits: 10
+    decimal_places: 5
+  quantity_issued:
+    type: DECIMAL_FIELD
+    verbose_name: Quantity Issued
+    help_text: null
+    max_digits: 10
+    decimal_places: 5
+    default: 0
+  uom:
+    type: FOREIGN_KEY
+    verbose_name: Unit of Measure
+    help_text: null
+    to: UnitOfMeasure
+    on_delete: PROTECT
+  lot_number:
+    type: CHAR_FIELD
+    verbose_name: Lot Number
+    help_text: null
+    max_length: 50
+    'null': true
+    blank: true
+  serial_number:
+    type: CHAR_FIELD
+    verbose_name: Serial Number
+    help_text: null
+    max_length: 50
+    'null': true
+    blank: true
+  status:
+    type: CHOICE_FIELD
+    verbose_name: Status
+    help_text: null
+    choices:
+    - - planned
+      - Planned
+    - - partially_issued
+      - Partially Issued
+    - - fully_issued
+      - Fully Issued
+    default: planned

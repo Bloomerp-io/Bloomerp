@@ -1,0 +1,79 @@
+name: Offer
+meta:
+  verbose_name: Offer
+  verbose_name_plural: Offers
+  db_table: hrm_recruitment_offer
+bloomerp_config:
+  module: hrm.recruitment
+  description: Employment offer
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Offer
+        columns: 2
+        items:
+        - id: application
+        - id: status
+        - id: offer_date
+        - id: proposed_start_date
+        - id: salary
+        - id: currency
+      - title: Notes
+        columns: 1
+        items:
+        - id: notes
+string_representation: '{application}'
+fields:
+  application:
+    type: FOREIGN_KEY
+    verbose_name: Application
+    help_text: null
+    to: Application
+    on_delete: CASCADE
+  offer_date:
+    type: DATE_FIELD
+    verbose_name: Offer Date
+    help_text: null
+    'null': true
+    blank: true
+  proposed_start_date:
+    type: DATE_FIELD
+    verbose_name: Proposed Start Date
+    help_text: null
+    'null': true
+    blank: true
+  salary:
+    type: DECIMAL_FIELD
+    verbose_name: Salary
+    help_text: null
+    max_digits: 12
+    decimal_places: 2
+    'null': true
+    blank: true
+  currency:
+    type: CHAR_FIELD
+    verbose_name: Currency
+    help_text: null
+    max_length: 10
+    'null': true
+    blank: true
+  status:
+    type: CHOICE_FIELD
+    verbose_name: Status
+    help_text: null
+    choices:
+    - - draft
+      - Draft
+    - - sent
+      - Sent
+    - - accepted
+      - Accepted
+    - - declined
+      - Declined
+    default: draft
+  notes:
+    type: TEXT_FIELD
+    verbose_name: Notes
+    help_text: null
+    'null': true
+    blank: true

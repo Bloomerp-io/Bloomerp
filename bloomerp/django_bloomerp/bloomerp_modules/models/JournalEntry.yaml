@@ -1,0 +1,177 @@
+name: JournalEntry
+meta:
+  verbose_name: Journal Entry
+  verbose_name_plural: Journal Entries
+  db_table: finance_general_ledger_journal_entry
+bloomerp_config:
+  module: finance.general_ledger
+  description: Individual journal entry containing multiple line items
+fields:
+  journal:
+    type: FOREIGN_KEY
+    verbose_name: Journal
+    help_text: The journal this entry belongs to
+    to: bloomerp_modules.Journal
+    on_delete: CASCADE
+  entry_number:
+    type: CHAR_FIELD
+    verbose_name: Entry Number
+    help_text: Sequential number within the journal
+    max_length: 20
+  reference_number:
+    type: CHAR_FIELD
+    verbose_name: Reference Number
+    help_text: External reference number (invoice, receipt, etc.)
+    max_length: 50
+    'null': true
+    blank: true
+  source_system:
+    type: CHAR_FIELD
+    verbose_name: Source System
+    help_text: null
+    max_length: 50
+    'null': true
+    blank: true
+  is_recurring:
+    type: BOOLEAN_FIELD
+    verbose_name: Recurring Entry
+    help_text: null
+    default: false
+  recurrence_key:
+    type: CHAR_FIELD
+    verbose_name: Recurrence Key
+    help_text: null
+    max_length: 50
+    'null': true
+    blank: true
+  notes:
+    type: TEXT_FIELD
+    verbose_name: Notes
+    help_text: null
+    'null': true
+    blank: true
+  entry_date:
+    type: DATE_FIELD
+    verbose_name: Entry Date
+    help_text: Date of the journal entry
+  document_date:
+    type: DATE_FIELD
+    verbose_name: Document Date
+    help_text: Date shown on the source document
+    'null': true
+    blank: true
+  posting_date:
+    type: DATE_FIELD
+    verbose_name: Posting Date
+    help_text: Date when entry was posted to ledger
+    'null': true
+    blank: true
+  description:
+    type: TEXT_FIELD
+    verbose_name: Description
+    help_text: Description of the transaction
+  total_debit:
+    type: DECIMAL_FIELD
+    verbose_name: Total Debit
+    help_text: Total debit amount for this entry
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  total_credit:
+    type: DECIMAL_FIELD
+    verbose_name: Total Credit
+    help_text: Total credit amount for this entry
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  currency:
+    type: CHAR_FIELD
+    verbose_name: Currency
+    help_text: null
+    max_length: 10
+    default: USD
+  exchange_rate:
+    type: DECIMAL_FIELD
+    verbose_name: Exchange Rate
+    help_text: Rate from the transaction currency to the ledger currency
+    max_digits: 15
+    decimal_places: 6
+    default: 1
+  due_date:
+    type: DATE_FIELD
+    verbose_name: Due Date
+    help_text: null
+    'null': true
+    blank: true
+  status:
+    type: CHAR_FIELD
+    verbose_name: Status
+    help_text: Status of the journal entry
+    max_length: 20
+    choices:
+      DRAFT: Draft
+      PENDING: Pending Approval
+      APPROVED: Approved
+      POSTED: Posted
+      CANCELLED: Cancelled
+    default: DRAFT
+  approved_by:
+    type: FOREIGN_KEY
+    verbose_name: Approved By
+    help_text: User who approved this entry
+    to: bloomerp.User
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+    related_name: approved_journal_entries
+  approved_date:
+    type: DATE_TIME_FIELD
+    verbose_name: Approved Date
+    help_text: Date when entry was approved
+    'null': true
+    blank: true
+  posted_by:
+    type: FOREIGN_KEY
+    verbose_name: Posted By
+    help_text: User who posted this entry
+    to: bloomerp.User
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+    related_name: posted_journal_entries
+  posted_date:
+    type: DATE_TIME_FIELD
+    verbose_name: Posted Date
+    help_text: Date when entry was posted
+    'null': true
+    blank: true
+  reversed_by:
+    type: FOREIGN_KEY
+    verbose_name: Reversed By
+    help_text: Reference to the entry that reverses this one
+    to: self
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+    related_name: reversed_entries
+  source_document_type:
+    type: CHAR_FIELD
+    verbose_name: Source Document Type
+    help_text: Type of source document
+    max_length: 50
+    'null': true
+    blank: true
+    choices:
+      INVOICE: Invoice
+      RECEIPT: Receipt
+      PAYMENT: Payment
+      ADJUSTMENT: Adjustment
+      TRANSFER: Transfer
+      OTHER: Other
+  source_document_id:
+    type: CHAR_FIELD
+    verbose_name: Source Document ID
+    help_text: ID of the source document
+    max_length: 50
+    'null': true
+    blank: true

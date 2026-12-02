@@ -1,0 +1,49 @@
+name: RoutingOperation
+meta:
+  verbose_name: Routing Operation
+  verbose_name_plural: Routing Operations
+  db_table: manufacturing_bom_routings_routing_operation
+bloomerp_config:
+  module: manufacturing.bom_routings
+  description: Steps in the routing
+string_representation: '{routing} - {operation}'
+fields:
+  routing:
+    type: FOREIGN_KEY
+    verbose_name: Routing
+    help_text: null
+    to: Routing
+    on_delete: CASCADE
+  operation:
+    type: FOREIGN_KEY
+    verbose_name: Operation
+    help_text: null
+    to: Operation
+    on_delete: PROTECT
+  sequence:
+    type: INTEGER_FIELD
+    verbose_name: Sequence
+    help_text: null
+    default: 0
+  queue_time_minutes:
+    type: INTEGER_FIELD
+    verbose_name: Queue Time (Minutes)
+    help_text: null
+    default: 0
+  setup_time_minutes:
+    type: INTEGER_FIELD
+    verbose_name: Setup Time (Minutes)
+    help_text: null
+    default: 0
+  run_time_minutes_per_unit:
+    type: DECIMAL_FIELD
+    verbose_name: Run Time (Minutes/Unit)
+    help_text: null
+    max_digits: 10
+    decimal_places: 2
+    default: 0
+  move_time_minutes:
+    type: INTEGER_FIELD
+    verbose_name: Move Time (Minutes)
+    help_text: null
+    default: 0

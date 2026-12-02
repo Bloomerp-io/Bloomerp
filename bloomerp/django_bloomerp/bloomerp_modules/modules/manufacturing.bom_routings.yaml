@@ -1,0 +1,6 @@
+id: bom_routings
+name: BOM & Routings
+code: BOM
+description: Bills of Materials and Routings
+
+parent_module_id: manufacturing

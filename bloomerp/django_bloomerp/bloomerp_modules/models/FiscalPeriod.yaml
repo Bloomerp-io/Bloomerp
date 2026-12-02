@@ -1,0 +1,81 @@
+name: FiscalPeriod
+meta:
+  verbose_name: Fiscal Period
+  verbose_name_plural: Fiscal Periods
+  db_table: finance_general_ledger_fiscal_period
+bloomerp_config:
+  module: finance.general_ledger
+  description: Fiscal p  - id
+fields:
+  period_code:
+    type: CHAR_FIELD
+    verbose_name: Period Code
+    help_text: Unique code for the fiscal period
+    max_length: 20
+    unique: true
+  period_name:
+    type: CHAR_FIELD
+    verbose_name: Period Name
+    help_text: Name of the fiscal period
+    max_length: 100
+  fiscal_year:
+    type: INTEGER_FIELD
+    verbose_name: Fiscal Year
+    help_text: Fiscal year this period belongs to
+  period_number:
+    type: INTEGER_FIELD
+    verbose_name: Period Number
+    help_text: Period number within the fiscal year
+  quarter:
+    type: INTEGER_FIELD
+    verbose_name: Quarter
+    help_text: Calendar quarter containing the period
+    default: 1
+  is_year_end:
+    type: BOOLEAN_FIELD
+    verbose_name: Year End Period
+    help_text: null
+    default: false
+  start_date:
+    type: DATE_FIELD
+    verbose_name: Start Date
+    help_text: Start date of the fiscal period
+  end_date:
+    type: DATE_FIELD
+    verbose_name: End Date
+    help_text: End date of the fiscal period
+  status:
+    type: CHAR_FIELD
+    verbose_name: Status
+    help_text: Status of the fiscal period
+    max_length: 20
+    choices:
+      OPEN: Open
+      CLOSED: Closed
+      LOCKED: Locked
+    default: OPEN
+  is_adjusting_period:
+    type: BOOLEAN_FIELD
+    verbose_name: Is Adjusting Period
+    help_text: Whether this is an adjusting period
+    default: false
+  closed_by:
+    type: FOREIGN_KEY
+    verbose_name: Closed By
+    help_text: User who closed this period
+    to: bloomerp.User
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  closed_date:
+    type: DATE_TIME_FIELD
+    verbose_name: Closed Date
+    help_text: Date when period was closed
+    'null': true
+    blank: true
+  notes:
+    type: TEXT_FIELD
+    verbose_name: Notes
+    help_text: null
+    'null': true
+    blank: true

@@ -1,0 +1,90 @@
+name: VendorPayment
+meta:
+  verbose_name: Vendor Payment
+  verbose_name_plural: Vendor Payments
+  db_table: finance_accounts_payable_vendor_payment
+bloomerp_config:
+  module: finance.accounts_payable
+  description: Payment made to a vendor from a bank account
+string_representation: '{payment_number} - {vendor}'
+fields:
+  payment_number:
+    type: CHAR_FIELD
+    verbose_name: Payment Number
+    help_text: null
+    max_length: 30
+    unique: true
+  vendor:
+    type: FOREIGN_KEY
+    verbose_name: Vendor
+    help_text: null
+    to: Vendor
+    on_delete: PROTECT
+  bank_account:
+    type: FOREIGN_KEY
+    verbose_name: Bank Account
+    help_text: null
+    to: BankAccount
+    on_delete: PROTECT
+  journal_entry:
+    type: FOREIGN_KEY
+    verbose_name: Journal Entry
+    help_text: null
+    to: JournalEntry
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  payment_date:
+    type: DATE_FIELD
+    verbose_name: Payment Date
+    help_text: null
+  amount:
+    type: DECIMAL_FIELD
+    verbose_name: Amount
+    help_text: null
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  currency:
+    type: CHAR_FIELD
+    verbose_name: Currency
+    help_text: null
+    max_length: 10
+    default: USD
+  payment_method:
+    type: CHOICE_FIELD
+    verbose_name: Payment Method
+    help_text: null
+    choices:
+    - - ACH
+      - ACH
+    - - WIRE
+      - Wire
+    - - CARD
+      - Card
+    - - CHECK
+      - Check
+  reference_number:
+    type: CHAR_FIELD
+    verbose_name: Reference Number
+    help_text: null
+    max_length: 50
+    'null': true
+    blank: true
+  status:
+    type: CHOICE_FIELD
+    verbose_name: Status
+    help_text: null
+    choices:
+    - - SCHEDULED
+      - Scheduled
+    - - PAID
+      - Paid
+    - - VOIDED
+      - Voided
+  notes:
+    type: TEXT_FIELD
+    verbose_name: Notes
+    help_text: null
+    'null': true
+    blank: true

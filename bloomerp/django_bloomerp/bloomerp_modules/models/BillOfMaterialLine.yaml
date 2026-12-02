@@ -1,0 +1,51 @@
+name: BillOfMaterialLine
+meta:
+  verbose_name: Bill of Material Line
+  verbose_name_plural: Bill of Material Lines
+  db_table: manufacturing_bom_routings_bill_of_material_line
+bloomerp_config:
+  module: manufacturing.bom_routings
+  description: Components of the BOM
+string_representation: '{bom} - {component}'
+fields:
+  bom:
+    type: FOREIGN_KEY
+    verbose_name: Bill of Material
+    help_text: null
+    to: BillOfMaterial
+    on_delete: CASCADE
+  component:
+    type: FOREIGN_KEY
+    verbose_name: Component
+    help_text: null
+    to: Product
+    on_delete: PROTECT
+  quantity:
+    type: DECIMAL_FIELD
+    verbose_name: Quantity
+    help_text: null
+    max_digits: 10
+    decimal_places: 5
+  uom:
+    type: FOREIGN_KEY
+    verbose_name: Unit of Measure
+    help_text: null
+    to: UnitOfMeasure
+    on_delete: PROTECT
+  scrap_factor_percent:
+    type: DECIMAL_FIELD
+    verbose_name: Scrap Factor (%)
+    help_text: null
+    max_digits: 5
+    decimal_places: 2
+    default: 0
+  is_phantom:
+    type: BOOLEAN_FIELD
+    verbose_name: Is Phantom
+    help_text: null
+    default: false
+  sequence:
+    type: INTEGER_FIELD
+    verbose_name: Sequence
+    help_text: null
+    default: 0

@@ -1,0 +1,48 @@
+name: OpportunityStage
+meta:
+  verbose_name: Opportunity Stage
+  verbose_name_plural: Opportunity Stages
+  db_table: crm_sales_opportunity_stage
+bloomerp_config:
+  module: crm.sales
+  description: Sales pipeline stage definition
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Stage Details
+        columns: 2
+        items:
+        - id: stage_name
+        - id: sequence
+        - id: probability
+        - id: is_won
+        - id: is_lost
+string_representation: '{stage_name}'
+fields:
+  stage_name:
+    type: CHAR_FIELD
+    verbose_name: Stage Name
+    help_text: null
+    max_length: 120
+  sequence:
+    type: INTEGER_FIELD
+    verbose_name: Sequence
+    help_text: null
+    default: 0
+  probability:
+    type: DECIMAL_FIELD
+    verbose_name: Probability (%)
+    help_text: null
+    max_digits: 5
+    decimal_places: 2
+    default: 0
+  is_won:
+    type: BOOLEAN_FIELD
+    verbose_name: Is Won Stage
+    help_text: null
+    default: false
+  is_lost:
+    type: BOOLEAN_FIELD
+    verbose_name: Is Lost Stage
+    help_text: null
+    default: false

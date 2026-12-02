@@ -1,0 +1,106 @@
+name: Contact
+meta:
+  verbose_name: Contact
+  verbose_name_plural: Contacts
+  db_table: crm_core_contact
+bloomerp_config:
+  module: crm.core
+  description: Individual contact within an account
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Contact Info
+        columns: 2
+        items:
+        - id: account
+        - id: is_primary
+        - id: first_name
+        - id: last_name
+        - id: title
+        - id: department
+      - title: Communication
+        columns: 2
+        items:
+        - id: email
+        - id: phone
+        - id: mobile_phone
+        - id: address
+      - title: Notes
+        columns: 1
+        items:
+        - id: notes
+string_representation: '{first_name} {last_name}'
+fields:
+  account:
+    type: FOREIGN_KEY
+    verbose_name: Account
+    help_text: null
+    to: CrmAccount
+    on_delete: CASCADE
+  first_name:
+    type: CHAR_FIELD
+    verbose_name: First Name
+    help_text: null
+    max_length: 100
+  last_name:
+    type: CHAR_FIELD
+    verbose_name: Last Name
+    help_text: null
+    max_length: 100
+  title:
+    type: CHAR_FIELD
+    verbose_name: Job Title
+    help_text: null
+    max_length: 120
+    'null': true
+    blank: true
+  department:
+    type: CHAR_FIELD
+    verbose_name: Department
+    help_text: null
+    max_length: 120
+    'null': true
+    blank: true
+  email:
+    type: EMAIL_FIELD
+    verbose_name: Email
+    help_text: null
+    'null': true
+    blank: true
+  phone:
+    type: CHAR_FIELD
+    verbose_name: Phone
+    help_text: null
+    max_length: 30
+    'null': true
+    blank: true
+  mobile_phone:
+    type: CHAR_FIELD
+    verbose_name: Mobile Phone
+    help_text: null
+    max_length: 30
+    'null': true
+    blank: true
+  is_primary:
+    type: BOOLEAN_FIELD
+    verbose_name: Primary Contact
+    help_text: null
+    default: false
+  notes:
+    type: TEXT_FIELD
+    verbose_name: Notes
+    help_text: null
+    'null': true
+    blank: true
+  address:
+    type: ADDRESS_FIELD
+    verbose_name: Address
+    help_text: null
+    'null': true
+    blank: true
+  country:
+    type: COUNTRY_FIELD
+    verbose_name: Country
+    help_text: null
+    'null': true
+    blank: true

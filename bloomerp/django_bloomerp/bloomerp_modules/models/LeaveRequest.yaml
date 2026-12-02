@@ -1,0 +1,73 @@
+name: LeaveRequest
+meta:
+  verbose_name: Leave Request
+  verbose_name_plural: Leave Requests
+  db_table: hrm_time_attendance_leave_request
+bloomerp_config:
+  module: hrm.time_attendance
+  description: Employee leave request
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Request
+        columns: 2
+        items:
+        - id: employee
+        - id: leave_type
+        - id: start_date
+        - id: end_date
+        - id: status
+        - id: approved_by
+      - title: Reason
+        columns: 1
+        items:
+        - id: reason
+string_representation: '{employee} - {start_date}'
+fields:
+  employee:
+    type: FOREIGN_KEY
+    verbose_name: Employee
+    help_text: null
+    to: Employee
+    on_delete: CASCADE
+  leave_type:
+    type: FOREIGN_KEY
+    verbose_name: Leave Type
+    help_text: null
+    to: LeaveType
+    on_delete: CASCADE
+  start_date:
+    type: DATE_FIELD
+    verbose_name: Start Date
+    help_text: null
+  end_date:
+    type: DATE_FIELD
+    verbose_name: End Date
+    help_text: null
+  status:
+    type: CHOICE_FIELD
+    verbose_name: Status
+    help_text: null
+    choices:
+    - - requested
+      - Requested
+    - - approved
+      - Approved
+    - - rejected
+      - Rejected
+    - - cancelled
+      - Cancelled
+    default: requested
+  reason:
+    type: TEXT_FIELD
+    verbose_name: Reason
+    help_text: null
+    'null': true
+    blank: true
+  approved_by:
+    type: USER_FIELD
+    verbose_name: Approved By
+    help_text: null
+    'null': true
+    blank: true
+    on_delete: SET_NULL

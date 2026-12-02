@@ -1,5 +1,5 @@
 import os
-from typing import Literal
+from typing import Literal, Optional
 from uuid import UUID
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, model_validator
@@ -130,6 +130,14 @@ class BloomerpAppManifest(BaseModel):
     models: list[BloomerpAppModel] = Field(default_factory=list)
     routes: list[BloomerpAppRoute] = Field(default_factory=list)
 
+    models_dir: Optional[str] = Field(
+        default=None,
+        description="App-relative YAML model directory override (default: models/)"
+    )
+    modules_dir: Optional[str] = Field(
+        default=None,
+        description="App-relative YAML module directory override (default: modules/)"
+    )
 
 class BloomerpAppState(BaseModel):
     app_id: str = Field(default="", validation_alias=AliasChoices("app_id", "marketplace_app_id"))

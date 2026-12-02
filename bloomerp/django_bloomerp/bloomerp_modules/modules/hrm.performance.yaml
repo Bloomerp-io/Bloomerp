@@ -1,0 +1,6 @@
+id: performance
+name: Performance Management
+code: PERF
+description: Performance cycles, goals, and reviews
+
+parent_module_id: hrm

@@ -1,0 +1,74 @@
+name: Department
+meta:
+  verbose_name: Department
+  verbose_name_plural: Departments
+  db_table: hrm_core_people_department
+bloomerp_config:
+  module: hrm.core_people
+  description: Organizational department
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Department Details
+        columns: 2
+        items:
+        - id: name
+        - id: code
+        - id: parent_department
+        - id: manager
+        - id: cost_center
+        - id: is_active
+      - title: Description
+        columns: 1
+        items:
+        - id: description
+string_representation: '{name}'
+fields:
+  name:
+    type: CHAR_FIELD
+    verbose_name: Name
+    help_text: null
+    max_length: 120
+  code:
+    type: CHAR_FIELD
+    verbose_name: Code
+    help_text: null
+    max_length: 30
+    'null': true
+    blank: true
+  parent_department:
+    type: FOREIGN_KEY
+    verbose_name: Parent Department
+    help_text: null
+    to: self
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  manager:
+    type: FOREIGN_KEY
+    verbose_name: Manager
+    help_text: null
+    to: Employee
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+    related_name: managed_departments
+  cost_center:
+    type: FOREIGN_KEY
+    verbose_name: Cost Center
+    help_text: null
+    to: HrCostCenter
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  description:
+    type: TEXT_FIELD
+    verbose_name: Description
+    help_text: null
+    'null': true
+    blank: true
+  is_active:
+    type: BOOLEAN_FIELD
+    verbose_name: Is Active
+    help_text: null
+    default: true

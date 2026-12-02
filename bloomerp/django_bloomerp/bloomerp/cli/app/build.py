@@ -18,6 +18,9 @@ def build_app_wheel(app_dir: Path, output_dir: Path) -> Path:
     manifest = read_app_manifest(app_dir)
     app_id = read_app_state(app_dir).app_id
     distribution = "bloomerp-app-" + app_id.replace("-", "") if app_id else manifest.name.replace("_", "-")
+    yaml_globs = [
+        f"{root}/**/*.yaml" for root in (manifest.models_dir or "models", manifest.modules_dir or "modules")
+    ]
     output_dir = output_dir.expanduser().resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
     build_frontend(app_dir)
@@ -52,6 +55,7 @@ def build_app_wheel(app_dir: Path, output_dir: Path) -> Path:
                     "",
                     "[tool.setuptools.package-data]",
                     '"*" = ["templates/**/*", "static/**/*", "app.bloomerp.toml"]',
+                    f'{json.dumps(f"apps.{app_dir.name}")} = {json.dumps(yaml_globs)}',
                     "",
                 ]
             ),

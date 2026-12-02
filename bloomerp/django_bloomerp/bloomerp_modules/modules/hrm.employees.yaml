@@ -1,0 +1,6 @@
+id: employees
+name: Employee Management
+code: EMP
+description: Manage employee data
+
+parent_module_id: hrm

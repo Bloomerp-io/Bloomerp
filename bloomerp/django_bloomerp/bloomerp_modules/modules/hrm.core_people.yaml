@@ -1,0 +1,6 @@
+id: core_people
+name: Core People
+code: CORE
+description: Core HR structures and organizational data
+
+parent_module_id: hrm
