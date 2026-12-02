@@ -45,12 +45,13 @@ class BaseAppIO[Declaration: BaseModel](ABC):
     def directory(cls, app: AppConfig) -> Path | None:
         """Resolve this declaration kind's optional directory inside the owning app."""
         root = Path(app.path).resolve()
-        if not (root / APP_MANIFEST_FILENAME).is_file():
-            return None
-        directory = getattr(read_app_manifest(root), cls.directory_option)
-        if directory is None:
-            return None
+        override = None
+        if (root / APP_MANIFEST_FILENAME).is_file():
+            override = getattr(read_app_manifest(root), cls.directory_option)
+        directory = cls.directory_option.removesuffix("_dir") if override is None else override
         path = (root / directory).resolve()
+        if override is None and not path.exists():
+            return None
         if not path.is_relative_to(root) or not path.is_dir():
             raise ValueError(f"{app.label}.{cls.directory_option} must identify a directory inside {root}: {directory}")
         return path

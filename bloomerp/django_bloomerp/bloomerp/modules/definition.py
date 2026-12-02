@@ -340,12 +340,14 @@ class ModuleRegistry(BaseRegistry[ModuleConfig]):
     def refresh(self) -> None:
         """Refresh Python and manifest-declared modules from installed apps."""
         from bloomerp.app_io.modules import BloomerpModuleIO
+        from bloomerp.config.definition import BloomerpAppConfig
 
         self.clear()
 
         for app_config in apps.apps.get_app_configs():
-            for _, module in BloomerpModuleIO.iter_declarations(app_config):
-                self.register(module)
+            if isinstance(app_config, BloomerpAppConfig):
+                for _, module in BloomerpModuleIO.iter_declarations(app_config):
+                    self.register(module)
 
             try:
                 module_package = importlib.import_module(f"{app_config.name}.modules")

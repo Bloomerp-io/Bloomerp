@@ -132,11 +132,11 @@ class BloomerpAppManifest(BaseModel):
 
     models_dir: Optional[str] = Field(
         default=None,
-        description="Optional directory for yaml model files"
+        description="App-relative YAML model directory override (default: models/)"
     )
     modules_dir: Optional[str] = Field(
         default=None,
-        description="Optional directory for module files"
+        description="App-relative YAML module directory override (default: modules/)"
     )
 
 class BloomerpAppState(BaseModel):

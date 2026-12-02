@@ -163,8 +163,20 @@ class BloomerpModelIO(BaseAppIO[BloomerpSerializedModel]):
     @classmethod
     def load_app_models(cls, app: AppConfig) -> dict[str, type[Model]]:
         """Create the owning app's declared models for export from its models module."""
+        declarations = list(cls.iter_declarations(app))
+        namespace = vars(app.models_module) if app.models_module is not None else {}
+        previous = namespace.get("_bloomerp_yaml_models", {})
         result = {}
-        for path, model in list(cls.iter_declarations(app)):
-            with cls.file_errors(path):
-                result[model.name] = model.build_model(app)
+        for path, model in declarations:
+            existing = app.models.get(cls.identity(model))
+            if existing is not None and previous.get(model.name) is existing:
+                # Django retains imported models when rebuilding the installed-app registry.
+                result[model.name] = existing
+            elif existing is not None or model.name in namespace:
+                raise ValueError(f"{path}: {app.label}.{model.name} conflicts with an existing Python model or export")
+
+        for path, model in declarations:
+            if model.name not in result:
+                with cls.file_errors(path):
+                    result[model.name] = model.build_model(app)
         return result

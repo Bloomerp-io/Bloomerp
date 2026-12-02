@@ -8,11 +8,52 @@ Configuration settings for a Bloomerp project.
 
 
 import os
+import sys
+from importlib.machinery import ModuleSpec
+from importlib.util import module_from_spec
 from typing import Literal, Optional
 from urllib.parse import urlsplit
 
+from django.apps import AppConfig
 from django.conf import settings
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
+
+
+class BloomerpAppConfig(AppConfig):
+    """Discover Python models first, then export the consuming app's declared YAML models."""
+
+    # Django also inspects imported AppConfig classes when selecting an app's config.
+    default = False
+
+    def __init_subclass__(cls) -> None:
+        """Make concrete configs eligible for Django discovery unless they explicitly opt out."""
+        super().__init_subclass__()
+        if "default" not in cls.__dict__:
+            cls.default = True
+
+    def import_models(self) -> None:
+        """Populate Django's registry and models module during the model-import phase."""
+        super().import_models()
+        from bloomerp.app_io.models import BloomerpModelIO
+
+        module_name = f"{self.name}.models"
+        if self.models_module is None:
+            self.models_module = sys.modules.get(module_name)
+        declared = BloomerpModelIO.load_app_models(self)
+        if not declared:
+            return
+
+        if self.models_module is None:
+            # A manifest can point to YAML outside models/ in an otherwise Python-free app.
+            self.models_module = module_from_spec(ModuleSpec(module_name, loader=None))
+            sys.modules[module_name] = self.models_module
+            setattr(self.module, "models", self.models_module)
+
+        namespace = vars(self.models_module)
+        namespace.update(declared)
+        namespace["_bloomerp_yaml_models"] = declared
+        if "__all__" in namespace:
+            namespace["__all__"] = list(dict.fromkeys([*namespace["__all__"], *declared]))
 
 
 class SocialProviderSettings(BaseModel):
