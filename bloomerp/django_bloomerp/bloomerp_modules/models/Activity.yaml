@@ -1,0 +1,104 @@
+name: Activity
+meta:
+  verbose_name: Activity
+  verbose_name_plural: Activities
+  db_table: crm_sales_activity
+bloomerp_config:
+  module: crm.sales
+  description: Sales activity or customer interaction
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Activity Details
+        columns: 2
+        items:
+        - id: subject
+        - id: activity_type
+        - id: due_date
+        - id: completed
+        - id: completed_at
+      - title: Related Records
+        columns: 2
+        items:
+        - id: account
+        - id: contact
+        - id: opportunity
+        - id: assigned_to
+      - title: Notes
+        columns: 1
+        items:
+        - id: notes
+string_representation: '{subject}'
+fields:
+  subject:
+    type: CHAR_FIELD
+    verbose_name: Subject
+    help_text: null
+    max_length: 200
+  activity_type:
+    type: CHOICE_FIELD
+    verbose_name: Activity Type
+    help_text: null
+    choices:
+    - - call
+      - Call
+    - - email
+      - Email
+    - - meeting
+      - Meeting
+    - - task
+      - Task
+  due_date:
+    type: DATE_FIELD
+    verbose_name: Due Date
+    help_text: null
+    'null': true
+    blank: true
+  completed:
+    type: BOOLEAN_FIELD
+    verbose_name: Completed
+    help_text: null
+    default: false
+  completed_at:
+    type: DATE_TIME_FIELD
+    verbose_name: Completed At
+    help_text: null
+    'null': true
+    blank: true
+  account:
+    type: FOREIGN_KEY
+    verbose_name: Account
+    help_text: null
+    to: CrmAccount
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  contact:
+    type: FOREIGN_KEY
+    verbose_name: Contact
+    help_text: null
+    to: Contact
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  opportunity:
+    type: FOREIGN_KEY
+    verbose_name: Opportunity
+    help_text: null
+    to: Opportunity
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  assigned_to:
+    type: USER_FIELD
+    verbose_name: Assigned To
+    help_text: null
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  notes:
+    type: TEXT_FIELD
+    verbose_name: Notes
+    help_text: null
+    'null': true
+    blank: true

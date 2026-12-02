@@ -1,0 +1,26 @@
+name: WorkCenterCalendar
+meta:
+  verbose_name: Work Center Calendar
+  verbose_name_plural: Work Center Calendars
+  db_table: manufacturing_bom_routings_work_center_calendar
+bloomerp_config:
+  module: manufacturing.bom_routings
+  description: Working time for capacity planning
+string_representation: '{name}'
+fields:
+  name:
+    type: CHAR_FIELD
+    verbose_name: Name
+    help_text: null
+    max_length: 100
+  timezone:
+    type: CHAR_FIELD
+    verbose_name: Timezone
+    help_text: null
+    max_length: 50
+  description:
+    type: TEXT_FIELD
+    verbose_name: Description
+    help_text: null
+    'null': true
+    blank: true

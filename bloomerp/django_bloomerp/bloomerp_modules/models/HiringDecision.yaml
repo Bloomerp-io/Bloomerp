@@ -1,0 +1,62 @@
+name: HiringDecision
+meta:
+  verbose_name: Hiring Decision
+  verbose_name_plural: Hiring Decisions
+  db_table: hrm_recruitment_hiring_decision
+bloomerp_config:
+  module: hrm.recruitment
+  description: Decision for a candidate application
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Decision
+        columns: 2
+        items:
+        - id: application
+        - id: decision
+        - id: decided_at
+        - id: decided_by
+      - title: Notes
+        columns: 1
+        items:
+        - id: notes
+string_representation: '{application}'
+fields:
+  application:
+    type: FOREIGN_KEY
+    verbose_name: Application
+    help_text: null
+    to: Application
+    on_delete: CASCADE
+  decision:
+    type: CHOICE_FIELD
+    verbose_name: Decision
+    help_text: null
+    choices:
+    - - hire
+      - Hire
+    - - reject
+      - Reject
+    - - hold
+      - Hold
+    'null': true
+    blank: true
+  decided_at:
+    type: DATE_TIME_FIELD
+    verbose_name: Decided At
+    help_text: null
+    'null': true
+    blank: true
+  decided_by:
+    type: USER_FIELD
+    verbose_name: Decided By
+    help_text: null
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  notes:
+    type: TEXT_FIELD
+    verbose_name: Notes
+    help_text: null
+    'null': true
+    blank: true

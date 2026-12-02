@@ -1,0 +1,47 @@
+name: ReviewResponse
+meta:
+  verbose_name: Review Response
+  verbose_name_plural: Review Responses
+  db_table: hrm_performance_review_response
+bloomerp_config:
+  module: hrm.performance
+  description: Response to a review question
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Response
+        columns: 2
+        items:
+        - id: performance_review
+        - id: question
+        - id: rating
+      - title: Text
+        columns: 1
+        items:
+        - id: response_text
+string_representation: '{performance_review}'
+fields:
+  performance_review:
+    type: FOREIGN_KEY
+    verbose_name: Performance Review
+    help_text: null
+    to: PerformanceReview
+    on_delete: CASCADE
+  question:
+    type: FOREIGN_KEY
+    verbose_name: Question
+    help_text: null
+    to: ReviewQuestion
+    on_delete: CASCADE
+  rating:
+    type: INTEGER_FIELD
+    verbose_name: Rating
+    help_text: null
+    'null': true
+    blank: true
+  response_text:
+    type: TEXT_FIELD
+    verbose_name: Response
+    help_text: null
+    'null': true
+    blank: true

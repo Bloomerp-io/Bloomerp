@@ -1,0 +1,67 @@
+name: Equipment
+meta:
+  verbose_name: Equipment
+  verbose_name_plural: Equipment
+  db_table: manufacturing_maintenance_equipment
+bloomerp_config:
+  module: manufacturing.maintenance
+  description: Machines or tools that need maintenance
+string_representation: '{name}'
+fields:
+  name:
+    type: CHAR_FIELD
+    verbose_name: Name
+    help_text: null
+    max_length: 100
+  code:
+    type: CHAR_FIELD
+    verbose_name: Code
+    help_text: null
+    max_length: 50
+    unique: true
+  work_center:
+    type: FOREIGN_KEY
+    verbose_name: Work Center
+    help_text: null
+    to: WorkCenter
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  serial_number:
+    type: CHAR_FIELD
+    verbose_name: Serial Number
+    help_text: null
+    max_length: 50
+    'null': true
+    blank: true
+  purchase_date:
+    type: DATE_FIELD
+    verbose_name: Purchase Date
+    help_text: null
+    'null': true
+    blank: true
+  manufacturer:
+    type: CHAR_FIELD
+    verbose_name: Manufacturer
+    help_text: null
+    max_length: 100
+    'null': true
+    blank: true
+  status:
+    type: CHOICE_FIELD
+    verbose_name: Status
+    help_text: null
+    choices:
+    - - active
+      - Active
+    - - inactive
+      - Inactive
+    - - scrapped
+      - Scrapped
+    default: active
+  notes:
+    type: TEXT_FIELD
+    verbose_name: Notes
+    help_text: null
+    'null': true
+    blank: true

@@ -1,0 +1,6 @@
+id: onboarding
+name: Onboarding & Offboarding
+code: ONB
+description: Onboarding and offboarding workflows
+
+parent_module_id: hrm

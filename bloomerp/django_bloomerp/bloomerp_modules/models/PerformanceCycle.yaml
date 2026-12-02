@@ -1,0 +1,59 @@
+name: PerformanceCycle
+meta:
+  verbose_name: Performance Cycle
+  verbose_name_plural: Performance Cycles
+  db_table: hrm_performance_performance_cycle
+bloomerp_config:
+  module: hrm.performance
+  description: Performance review cycle
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Cycle
+        columns: 2
+        items:
+        - id: name
+        - id: status
+        - id: start_date
+        - id: end_date
+      - title: Description
+        columns: 1
+        items:
+        - id: description
+string_representation: '{name}'
+fields:
+  name:
+    type: CHAR_FIELD
+    verbose_name: Name
+    help_text: null
+    max_length: 150
+  start_date:
+    type: DATE_FIELD
+    verbose_name: Start Date
+    help_text: null
+    'null': true
+    blank: true
+  end_date:
+    type: DATE_FIELD
+    verbose_name: End Date
+    help_text: null
+    'null': true
+    blank: true
+  status:
+    type: CHOICE_FIELD
+    verbose_name: Status
+    help_text: null
+    choices:
+    - - planned
+      - Planned
+    - - active
+      - Active
+    - - closed
+      - Closed
+    default: planned
+  description:
+    type: TEXT_FIELD
+    verbose_name: Description
+    help_text: null
+    'null': true
+    blank: true

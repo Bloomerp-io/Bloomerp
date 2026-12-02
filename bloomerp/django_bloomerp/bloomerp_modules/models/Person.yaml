@@ -1,0 +1,88 @@
+name: Person
+meta:
+  verbose_name: Person
+  verbose_name_plural: People
+  db_table: hrm_core_people_person
+bloomerp_config:
+  module: hrm.core_people
+  description: Person record used across HR lifecycle
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Personal Details
+        columns: 2
+        items:
+        - id: first_name
+        - id: last_name
+        - id: middle_name
+        - id: date_of_birth
+        - id: person_type
+        - id: status
+      - title: Contact
+        columns: 2
+        items:
+        - id: email
+        - id: phone
+string_representation: '{first_name} {last_name}'
+fields:
+  first_name:
+    type: CHAR_FIELD
+    verbose_name: First Name
+    help_text: null
+    max_length: 100
+  last_name:
+    type: CHAR_FIELD
+    verbose_name: Last Name
+    help_text: null
+    max_length: 100
+  middle_name:
+    type: CHAR_FIELD
+    verbose_name: Middle Name
+    help_text: null
+    max_length: 100
+    'null': true
+    blank: true
+  email:
+    type: EMAIL_FIELD
+    verbose_name: Email
+    help_text: null
+    'null': true
+    blank: true
+  phone:
+    type: CHAR_FIELD
+    verbose_name: Phone
+    help_text: null
+    max_length: 30
+    'null': true
+    blank: true
+  date_of_birth:
+    type: DATE_FIELD
+    verbose_name: Date of Birth
+    help_text: null
+    'null': true
+    blank: true
+  person_type:
+    type: CHOICE_FIELD
+    verbose_name: Person Type
+    help_text: null
+    choices:
+    - - employee
+      - Employee
+    - - candidate
+      - Candidate
+    - - contractor
+      - Contractor
+    - - alumni
+      - Alumni
+    'null': true
+    blank: true
+  status:
+    type: CHOICE_FIELD
+    verbose_name: Status
+    help_text: null
+    choices:
+    - - active
+      - Active
+    - - inactive
+      - Inactive
+    default: active

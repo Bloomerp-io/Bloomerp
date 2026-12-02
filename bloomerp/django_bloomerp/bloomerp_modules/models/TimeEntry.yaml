@@ -1,0 +1,54 @@
+name: TimeEntry
+meta:
+  verbose_name: Time Entry
+  verbose_name_plural: Time Entries
+  db_table: hrm_time_attendance_time_entry
+bloomerp_config:
+  module: hrm.time_attendance
+  description: Time entry for work performed
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Entry
+        columns: 2
+        items:
+        - id: employee
+        - id: work_date
+        - id: hours
+        - id: work_type
+      - title: Notes
+        columns: 1
+        items:
+        - id: notes
+string_representation: '{employee} - {work_date}'
+fields:
+  employee:
+    type: FOREIGN_KEY
+    verbose_name: Employee
+    help_text: null
+    to: Employee
+    on_delete: CASCADE
+  work_date:
+    type: DATE_FIELD
+    verbose_name: Work Date
+    help_text: null
+  hours:
+    type: DECIMAL_FIELD
+    verbose_name: Hours
+    help_text: null
+    max_digits: 5
+    decimal_places: 2
+    default: 0
+  work_type:
+    type: CHAR_FIELD
+    verbose_name: Work Type
+    help_text: null
+    max_length: 120
+    'null': true
+    blank: true
+  notes:
+    type: TEXT_FIELD
+    verbose_name: Notes
+    help_text: null
+    'null': true
+    blank: true

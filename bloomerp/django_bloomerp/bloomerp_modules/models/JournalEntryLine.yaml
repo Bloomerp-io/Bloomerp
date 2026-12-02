@@ -1,0 +1,127 @@
+name: JournalEntryLine
+meta:
+  verbose_name: Journal Entry Line
+  verbose_name_plural: Journal Entry Lines
+  db_table: finance_general_ledger_journal_entry_line
+bloomerp_config:
+  module: finance.general_ledger
+  description: Individual line item within a journal entry
+fields:
+  journal_entry:
+    type: FOREIGN_KEY
+    verbose_name: Journal Entry
+    help_text: The journal entry this line belongs to
+    to: bloomerp_modules.JournalEntry
+    on_delete: CASCADE
+  line_number:
+    type: INTEGER_FIELD
+    verbose_name: Line Number
+    help_text: Sequential line number within the entry
+  account:
+    type: FOREIGN_KEY
+    verbose_name: Account
+    help_text: General ledger account for this line
+    to: bloomerp_modules.Account
+    on_delete: PROTECT
+  description:
+    type: TEXT_FIELD
+    verbose_name: Description
+    help_text: Description of this line item
+    'null': true
+    blank: true
+  debit_amount:
+    type: DECIMAL_FIELD
+    verbose_name: Debit Amount
+    help_text: Debit amount for this line
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  credit_amount:
+    type: DECIMAL_FIELD
+    verbose_name: Credit Amount
+    help_text: Credit amount for this line
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  currency:
+    type: CHAR_FIELD
+    verbose_name: Currency
+    help_text: null
+    max_length: 10
+    default: USD
+  exchange_rate:
+    type: DECIMAL_FIELD
+    verbose_name: Exchange Rate
+    help_text: null
+    max_digits: 15
+    decimal_places: 6
+    default: 1
+  quantity:
+    type: DECIMAL_FIELD
+    verbose_name: Quantity
+    help_text: null
+    max_digits: 15
+    decimal_places: 3
+    default: 1
+  unit_price:
+    type: DECIMAL_FIELD
+    verbose_name: Unit Price
+    help_text: null
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  tax_rate:
+    type: DECIMAL_FIELD
+    verbose_name: Tax Rate
+    help_text: null
+    max_digits: 7
+    decimal_places: 4
+    default: 0
+  tax_code:
+    type: CHAR_FIELD
+    verbose_name: Tax Code
+    help_text: Tax code for this line item
+    max_length: 20
+    'null': true
+    blank: true
+  tax_amount:
+    type: DECIMAL_FIELD
+    verbose_name: Tax Amount
+    help_text: Tax amount for this line
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  cost_center:
+    type: CHAR_FIELD
+    verbose_name: Cost Center
+    help_text: Cost center for tracking purposes
+    max_length: 20
+    'null': true
+    blank: true
+  project_code:
+    type: CHAR_FIELD
+    verbose_name: Project Code
+    help_text: Project code for tracking purposes
+    max_length: 20
+    'null': true
+    blank: true
+  department:
+    type: CHAR_FIELD
+    verbose_name: Department
+    help_text: Department for tracking purposes
+    max_length: 50
+    'null': true
+    blank: true
+  reference_number:
+    type: CHAR_FIELD
+    verbose_name: Reference Number
+    help_text: Line-specific reference number
+    max_length: 50
+    'null': true
+    blank: true
+  due_date:
+    type: DATE_FIELD
+    verbose_name: Due Date
+    help_text: null
+    'null': true
+    blank: true

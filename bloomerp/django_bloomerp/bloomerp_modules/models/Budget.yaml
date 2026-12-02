@@ -1,0 +1,128 @@
+name: Budget
+meta:
+  verbose_name: Budget
+  verbose_name_plural: Budgets
+  db_table: finance_general_ledger_budget
+bloomerp_config:
+  module: finance.general_ledger
+  description: Budget allocations for accounts and periods
+fields:
+  budget_code:
+    type: CHAR_FIELD
+    verbose_name: Budget Code
+    help_text: Unique code for the budget
+    max_length: 20
+    unique: true
+  budget_name:
+    type: CHAR_FIELD
+    verbose_name: Budget Name
+    help_text: Name of the budget
+    max_length: 100
+  budget_version:
+    type: CHAR_FIELD
+    verbose_name: Budget Version
+    help_text: null
+    max_length: 20
+    default: BASE
+  account:
+    type: FOREIGN_KEY
+    verbose_name: Account
+    help_text: Account this budget applies to
+    to: bloomerp_modules.Account
+    on_delete: CASCADE
+  fiscal_period:
+    type: FOREIGN_KEY
+    verbose_name: Fiscal Period
+    help_text: Fiscal period for this budget
+    to: bloomerp_modules.FiscalPeriod
+    on_delete: CASCADE
+  budget_type:
+    type: CHAR_FIELD
+    verbose_name: Budget Type
+    help_text: Type of budget
+    max_length: 20
+    choices:
+      OPERATING: Operating Budget
+      CAPITAL: Capital Budget
+      CASH_FLOW: Cash Flow Budget
+      MASTER: Master Budget
+    default: OPERATING
+  budgeted_amount:
+    type: DECIMAL_FIELD
+    verbose_name: Budgeted Amount
+    help_text: Budgeted amount for this account and period
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  actual_amount:
+    type: DECIMAL_FIELD
+    verbose_name: Actual Amount
+    help_text: Actual amount spent/received
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  variance_amount:
+    type: DECIMAL_FIELD
+    verbose_name: Variance Amount
+    help_text: Variance between budget and actual
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  variance_percentage:
+    type: DECIMAL_FIELD
+    verbose_name: Variance Percentage
+    help_text: Variance as percentage of budget
+    max_digits: 5
+    decimal_places: 2
+    default: 0
+  forecast_amount:
+    type: DECIMAL_FIELD
+    verbose_name: Forecast Amount
+    help_text: null
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  committed_amount:
+    type: DECIMAL_FIELD
+    verbose_name: Committed Amount
+    help_text: null
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  currency:
+    type: CHAR_FIELD
+    verbose_name: Currency
+    help_text: null
+    max_length: 10
+    default: USD
+  department:
+    type: CHAR_FIELD
+    verbose_name: Department
+    help_text: null
+    max_length: 50
+    'null': true
+    blank: true
+  cost_center:
+    type: CHAR_FIELD
+    verbose_name: Cost Center
+    help_text: null
+    max_length: 20
+    'null': true
+    blank: true
+  status:
+    type: CHAR_FIELD
+    verbose_name: Status
+    help_text: Status of the budget
+    max_length: 20
+    choices:
+      DRAFT: Draft
+      APPROVED: Approved
+      ACTIVE: Active
+      CLOSED: Closed
+    default: DRAFT
+  notes:
+    type: TEXT_FIELD
+    verbose_name: Notes
+    help_text: Additional notes about this budget
+    'null': true
+    blank: true

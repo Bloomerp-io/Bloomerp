@@ -1,0 +1,73 @@
+name: VendorInvoiceLine
+meta:
+  verbose_name: Vendor Invoice Line
+  verbose_name_plural: Vendor Invoice Lines
+  db_table: finance_accounts_payable_vendor_invoice_line
+bloomerp_config:
+  module: finance.accounts_payable
+  description: Line item on a vendor invoice
+fields:
+  invoice:
+    type: FOREIGN_KEY
+    verbose_name: Invoice
+    help_text: null
+    to: VendorInvoice
+    on_delete: CASCADE
+  line_number:
+    type: INTEGER_FIELD
+    verbose_name: Line Number
+    help_text: null
+  item_code:
+    type: CHAR_FIELD
+    verbose_name: Item Code
+    help_text: null
+    max_length: 50
+    'null': true
+    blank: true
+  description:
+    type: TEXT_FIELD
+    verbose_name: Description
+    help_text: null
+  quantity:
+    type: DECIMAL_FIELD
+    verbose_name: Quantity
+    help_text: null
+    max_digits: 15
+    decimal_places: 3
+    default: 1
+  unit_price:
+    type: DECIMAL_FIELD
+    verbose_name: Unit Price
+    help_text: null
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  tax_rate:
+    type: DECIMAL_FIELD
+    verbose_name: Tax Rate
+    help_text: null
+    max_digits: 7
+    decimal_places: 4
+    default: 0
+  tax_amount:
+    type: DECIMAL_FIELD
+    verbose_name: Tax Amount
+    help_text: null
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  line_total:
+    type: DECIMAL_FIELD
+    verbose_name: Line Total
+    help_text: null
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  expense_account:
+    type: FOREIGN_KEY
+    verbose_name: Expense Account
+    help_text: null
+    to: Account
+    'null': true
+    blank: true
+    on_delete: SET_NULL

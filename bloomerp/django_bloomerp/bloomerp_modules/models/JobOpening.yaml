@@ -1,0 +1,94 @@
+name: JobOpening
+meta:
+  verbose_name: Job Opening
+  verbose_name_plural: Job Openings
+  db_table: hrm_recruitment_job_opening
+bloomerp_config:
+  module: hrm.recruitment
+  description: Approved job opening
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Opening Details
+        columns: 2
+        items:
+        - id: title
+        - id: status
+        - id: job_title
+        - id: department
+        - id: location
+        - id: openings_count
+        - id: posted_date
+        - id: closing_date
+      - title: Description
+        columns: 1
+        items:
+        - id: description
+string_representation: '{title}'
+fields:
+  title:
+    type: CHAR_FIELD
+    verbose_name: Title
+    help_text: null
+    max_length: 200
+  job_title:
+    type: FOREIGN_KEY
+    verbose_name: Job Title
+    help_text: null
+    to: JobTitle
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  department:
+    type: FOREIGN_KEY
+    verbose_name: Department
+    help_text: null
+    to: Department
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  location:
+    type: FOREIGN_KEY
+    verbose_name: Office Location
+    help_text: null
+    to: OfficeLocation
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  openings_count:
+    type: INTEGER_FIELD
+    verbose_name: Openings Count
+    help_text: null
+    default: 1
+  status:
+    type: CHOICE_FIELD
+    verbose_name: Status
+    help_text: null
+    choices:
+    - - draft
+      - Draft
+    - - open
+      - Open
+    - - on_hold
+      - On Hold
+    - - closed
+      - Closed
+    default: draft
+  posted_date:
+    type: DATE_FIELD
+    verbose_name: Posted Date
+    help_text: null
+    'null': true
+    blank: true
+  closing_date:
+    type: DATE_FIELD
+    verbose_name: Closing Date
+    help_text: null
+    'null': true
+    blank: true
+  description:
+    type: TEXT_FIELD
+    verbose_name: Description
+    help_text: null
+    'null': true
+    blank: true

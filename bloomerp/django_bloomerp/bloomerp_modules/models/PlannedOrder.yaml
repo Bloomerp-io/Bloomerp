@@ -1,0 +1,66 @@
+name: PlannedOrder
+meta:
+  verbose_name: Planned Order
+  verbose_name_plural: Planned Orders
+  db_table: manufacturing_production_planning_planned_order
+bloomerp_config:
+  module: manufacturing.production_planning
+  description: Output of MRP
+string_representation: '{product} - {due_date}'
+fields:
+  mrp_run:
+    type: FOREIGN_KEY
+    verbose_name: MRP Run
+    help_text: null
+    to: MrpRun
+    on_delete: CASCADE
+  product:
+    type: FOREIGN_KEY
+    verbose_name: Product
+    help_text: null
+    to: Product
+    on_delete: PROTECT
+  order_type:
+    type: CHOICE_FIELD
+    verbose_name: Order Type
+    help_text: null
+    choices:
+    - - manufacturing
+      - Manufacturing
+    - - purchase
+      - Purchase
+  quantity:
+    type: DECIMAL_FIELD
+    verbose_name: Quantity
+    help_text: null
+    max_digits: 10
+    decimal_places: 2
+  due_date:
+    type: DATE_FIELD
+    verbose_name: Due Date
+    help_text: null
+  suggested_start_date:
+    type: DATE_FIELD
+    verbose_name: Suggested Start Date
+    help_text: null
+    'null': true
+    blank: true
+  source_document:
+    type: CHAR_FIELD
+    verbose_name: Source Document
+    help_text: null
+    max_length: 100
+    'null': true
+    blank: true
+  status:
+    type: CHOICE_FIELD
+    verbose_name: Status
+    help_text: null
+    choices:
+    - - planned
+      - Planned
+    - - converted
+      - Converted
+    - - cancelled
+      - Cancelled
+    default: planned

@@ -1,0 +1,133 @@
+name: Product
+meta:
+  verbose_name: Product
+  verbose_name_plural: Products
+  db_table: manufacturing_master_data_product
+bloomerp_config:
+  module: manufacturing.master_data
+  description: Product record
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Details
+        columns: 2
+        items:
+        - id: code
+        - id: name
+        - id: description
+        - id: sales_price
+      - title: Inventory
+        columns: 2
+        items:
+        - id: lead_time_days
+        - id: safety_stock_quantity
+        - id: reorder_point_quantity
+        - id: standard_lot_size
+        - id: tracking_method
+      - title: Costing
+        columns: 1
+        items:
+        - id: standard_cost
+string_representation: '{code} {name}'
+fields:
+  code:
+    type: CHAR_FIELD
+    verbose_name: Code
+    help_text: null
+    max_length: 50
+    unique: true
+  name:
+    type: CHAR_FIELD
+    verbose_name: Name
+    help_text: Name of the product
+    max_length: 100
+  description:
+    type: TEXT_FIELD
+    verbose_name: Description
+    help_text: null
+    'null': true
+    blank: true
+  type:
+    type: CHOICE_FIELD
+    verbose_name: Type
+    help_text: null
+    choices:
+    - - manufactured
+      - Manufactured
+    - - purchased
+      - Purchased
+    - - service
+      - Service
+  uom:
+    type: FOREIGN_KEY
+    verbose_name: Unit of Measure
+    help_text: null
+    to: UnitOfMeasure
+    on_delete: PROTECT
+  default_warehouse:
+    type: FOREIGN_KEY
+    verbose_name: Default Warehouse
+    help_text: null
+    to: Warehouse
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  is_active:
+    type: BOOLEAN_FIELD
+    verbose_name: Is Active
+    help_text: null
+    default: true
+  lead_time_days:
+    type: INTEGER_FIELD
+    verbose_name: Lead Time (Days)
+    help_text: null
+    default: 0
+  safety_stock_quantity:
+    type: DECIMAL_FIELD
+    verbose_name: Safety Stock Quantity
+    help_text: null
+    max_digits: 10
+    decimal_places: 2
+    default: 0
+  reorder_point_quantity:
+    type: DECIMAL_FIELD
+    verbose_name: Reorder Point Quantity
+    help_text: null
+    max_digits: 10
+    decimal_places: 2
+    default: 0
+  standard_lot_size:
+    type: DECIMAL_FIELD
+    verbose_name: Standard Lot Size
+    help_text: null
+    max_digits: 10
+    decimal_places: 2
+    'null': true
+    blank: true
+  tracking_method:
+    type: CHOICE_FIELD
+    verbose_name: Tracking Method
+    help_text: null
+    choices:
+    - - none
+      - None
+    - - lot
+      - Lot
+    - - serial
+      - Serial
+    default: none
+  standard_cost:
+    type: DECIMAL_FIELD
+    verbose_name: Standard Cost
+    help_text: null
+    max_digits: 10
+    decimal_places: 2
+    default: 0
+  sales_price:
+    type: DECIMAL_FIELD
+    verbose_name: Sales Price
+    help_text: null
+    max_digits: 10
+    decimal_places: 2
+    'null': true
+    blank: true

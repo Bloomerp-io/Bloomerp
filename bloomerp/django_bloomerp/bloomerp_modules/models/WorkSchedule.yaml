@@ -1,0 +1,60 @@
+name: WorkSchedule
+meta:
+  verbose_name: Work Schedule
+  verbose_name_plural: Work Schedules
+  db_table: hrm_time_attendance_work_schedule
+bloomerp_config:
+  module: hrm.time_attendance
+  description: Standard work schedule
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Schedule
+        columns: 2
+        items:
+        - id: name
+        - id: is_active
+        - id: start_time
+        - id: end_time
+        - id: work_days
+      - title: Description
+        columns: 1
+        items:
+        - id: description
+string_representation: '{name}'
+fields:
+  name:
+    type: CHAR_FIELD
+    verbose_name: Name
+    help_text: null
+    max_length: 120
+  description:
+    type: TEXT_FIELD
+    verbose_name: Description
+    help_text: null
+    'null': true
+    blank: true
+  start_time:
+    type: TIME_FIELD
+    verbose_name: Start Time
+    help_text: null
+    'null': true
+    blank: true
+  end_time:
+    type: TIME_FIELD
+    verbose_name: End Time
+    help_text: null
+    'null': true
+    blank: true
+  work_days:
+    type: CHAR_FIELD
+    verbose_name: Work Days
+    help_text: null
+    max_length: 120
+    'null': true
+    blank: true
+  is_active:
+    type: BOOLEAN_FIELD
+    verbose_name: Is Active
+    help_text: null
+    default: true

@@ -1,0 +1,52 @@
+name: OnboardingTask
+meta:
+  verbose_name: Onboarding Task
+  verbose_name_plural: Onboarding Tasks
+  db_table: hrm_onboarding_onboarding_task
+bloomerp_config:
+  module: hrm.onboarding
+  description: Task template for onboarding
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Task
+        columns: 2
+        items:
+        - id: name
+        - id: category
+        - id: default_due_days
+        - id: is_active
+      - title: Description
+        columns: 1
+        items:
+        - id: description
+string_representation: '{name}'
+fields:
+  name:
+    type: CHAR_FIELD
+    verbose_name: Name
+    help_text: null
+    max_length: 150
+  category:
+    type: CHAR_FIELD
+    verbose_name: Category
+    help_text: null
+    max_length: 100
+    'null': true
+    blank: true
+  description:
+    type: TEXT_FIELD
+    verbose_name: Description
+    help_text: null
+    'null': true
+    blank: true
+  default_due_days:
+    type: INTEGER_FIELD
+    verbose_name: Default Due Days
+    help_text: null
+    default: 0
+  is_active:
+    type: BOOLEAN_FIELD
+    verbose_name: Is Active
+    help_text: null
+    default: true

@@ -1,0 +1,142 @@
+name: Opportunity
+meta:
+  verbose_name: Opportunity
+  verbose_name_plural: Opportunities
+  db_table: crm_sales_opportunity
+bloomerp_config:
+  module: crm.sales
+  description: Sales opportunity for revenue pipeline
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Opportunity Details
+        columns: 2
+        items:
+        - id: opportunity_name
+        - id: status
+        - id: account
+        - id: stage
+        - id: contact
+        - id: lead
+      - title: Forecast
+        columns: 2
+        items:
+        - id: amount
+        - id: probability
+        - id: expected_close_date
+        - id: close_date
+      - title: Ownership
+        columns: 2
+        items:
+        - id: source
+        - id: assigned_to
+        - id: next_step
+      - title: Notes
+        columns: 1
+        items:
+        - id: description
+string_representation: '{opportunity_name}'
+fields:
+  opportunity_name:
+    type: CHAR_FIELD
+    verbose_name: Opportunity Name
+    help_text: null
+    max_length: 200
+  account:
+    type: FOREIGN_KEY
+    verbose_name: Account
+    help_text: null
+    to: CrmAccount
+    on_delete: CASCADE
+  contact:
+    type: FOREIGN_KEY
+    verbose_name: Primary Contact
+    help_text: null
+    to: Contact
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  lead:
+    type: FOREIGN_KEY
+    verbose_name: Lead
+    help_text: null
+    to: Lead
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  stage:
+    type: FOREIGN_KEY
+    verbose_name: Stage
+    help_text: null
+    to: OpportunityStage
+    on_delete: PROTECT
+  status:
+    type: CHOICE_FIELD
+    verbose_name: Status
+    help_text: null
+    choices:
+    - - open
+      - Open
+    - - won
+      - Won
+    - - lost
+      - Lost
+  amount:
+    type: DECIMAL_FIELD
+    verbose_name: Amount
+    help_text: null
+    max_digits: 12
+    decimal_places: 2
+    default: 0
+  probability:
+    type: DECIMAL_FIELD
+    verbose_name: Probability (%)
+    help_text: null
+    max_digits: 5
+    decimal_places: 2
+    default: 0
+  expected_close_date:
+    type: DATE_FIELD
+    verbose_name: Expected Close Date
+    help_text: null
+    'null': true
+    blank: true
+  close_date:
+    type: DATE_FIELD
+    verbose_name: Close Date
+    help_text: null
+    'null': true
+    blank: true
+  source:
+    type: CHOICE_FIELD
+    verbose_name: Source
+    help_text: null
+    choices:
+    - - lead
+      - Lead
+    - - referral
+      - Referral
+    - - upsell
+      - Upsell
+    - - renewal
+      - Renewal
+  assigned_to:
+    type: USER_FIELD
+    verbose_name: Owner
+    help_text: null
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  next_step:
+    type: CHAR_FIELD
+    verbose_name: Next Step
+    help_text: null
+    max_length: 200
+    'null': true
+    blank: true
+  description:
+    type: TEXT_FIELD
+    verbose_name: Description
+    help_text: null
+    'null': true
+    blank: true

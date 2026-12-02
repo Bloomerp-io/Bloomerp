@@ -1,0 +1,67 @@
+name: OnboardingTaskAssignment
+meta:
+  verbose_name: Onboarding Task Assignment
+  verbose_name_plural: Onboarding Task Assignments
+  db_table: hrm_onboarding_onboarding_task_assignment
+bloomerp_config:
+  module: hrm.onboarding
+  description: Task assigned to an onboarding process
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Assignment
+        columns: 2
+        items:
+        - id: onboarding_process
+        - id: onboarding_task
+        - id: assignee
+        - id: status
+        - id: due_date
+        - id: completed_at
+string_representation: '{onboarding_process} - {onboarding_task}'
+fields:
+  onboarding_process:
+    type: FOREIGN_KEY
+    verbose_name: Onboarding Process
+    help_text: null
+    to: OnboardingProcess
+    on_delete: CASCADE
+  onboarding_task:
+    type: FOREIGN_KEY
+    verbose_name: Onboarding Task
+    help_text: null
+    to: OnboardingTask
+    on_delete: CASCADE
+  assignee:
+    type: USER_FIELD
+    verbose_name: Assignee
+    help_text: null
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  due_date:
+    type: DATE_FIELD
+    verbose_name: Due Date
+    help_text: null
+    'null': true
+    blank: true
+  status:
+    type: CHOICE_FIELD
+    verbose_name: Status
+    help_text: null
+    choices:
+    - - pending
+      - Pending
+    - - in_progress
+      - In Progress
+    - - completed
+      - Completed
+    - - blocked
+      - Blocked
+    default: pending
+  completed_at:
+    type: DATE_TIME_FIELD
+    verbose_name: Completed At
+    help_text: null
+    'null': true
+    blank: true

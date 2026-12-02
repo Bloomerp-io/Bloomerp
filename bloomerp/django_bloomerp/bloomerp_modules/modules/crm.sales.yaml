@@ -1,0 +1,6 @@
+id: sales
+name: Sales
+code: SAL
+description: All the models related to sales and leads
+
+parent_module_id: crm

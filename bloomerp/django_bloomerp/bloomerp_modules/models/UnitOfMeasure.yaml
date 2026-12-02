@@ -1,0 +1,31 @@
+name: UnitOfMeasure
+meta:
+  verbose_name: Unit of Measure
+  verbose_name_plural: Units of Measure
+  db_table: manufacturing_master_data_unit_of_measure
+bloomerp_config:
+  module: manufacturing.master_data
+  description: Unit of Measure
+string_representation: '{symbol}'
+fields:
+  name:
+    type: CHAR_FIELD
+    verbose_name: Name
+    help_text: null
+    max_length: 100
+  symbol:
+    type: CHAR_FIELD
+    verbose_name: Symbol
+    help_text: null
+    max_length: 20
+  category:
+    type: CHAR_FIELD
+    verbose_name: Category
+    help_text: null
+    max_length: 50
+  ratio_to_base:
+    type: DECIMAL_FIELD
+    verbose_name: Ratio to Base
+    help_text: null
+    max_digits: 10
+    decimal_places: 5

@@ -1,0 +1,112 @@
+name: AccountBalance
+meta:
+  verbose_name: Account Balance
+  verbose_name_plural: Account Balances
+  db_table: finance_general_ledger_account_balance
+bloomerp_config:
+  module: finance.general_ledger
+  description: Period account balance summary
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Balance Summary
+        columns: 2
+        items:
+        - id: account
+        - id: fiscal_period
+        - id: opening_balance
+        - id: closing_balance
+      - title: Activity
+        columns: 2
+        items:
+        - id: debit_total
+        - id: credit_total
+        - id: as_of_date
+        - id: is_locked
+string_representation: '{account} - {fiscal_period}'
+fields:
+  account:
+    type: FOREIGN_KEY
+    verbose_name: Account
+    help_text: General ledger account
+    to: Account
+    on_delete: CASCADE
+  fiscal_period:
+    type: FOREIGN_KEY
+    verbose_name: Fiscal Period
+    help_text: Fiscal period for this balance
+    to: FiscalPeriod
+    on_delete: CASCADE
+  opening_balance:
+    type: DECIMAL_FIELD
+    verbose_name: Opening Balance
+    help_text: null
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  debit_total:
+    type: DECIMAL_FIELD
+    verbose_name: Debit Total
+    help_text: null
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  credit_total:
+    type: DECIMAL_FIELD
+    verbose_name: Credit Total
+    help_text: null
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  closing_balance:
+    type: DECIMAL_FIELD
+    verbose_name: Closing Balance
+    help_text: null
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  currency:
+    type: CHAR_FIELD
+    verbose_name: Currency
+    help_text: null
+    max_length: 10
+    default: USD
+  net_change:
+    type: DECIMAL_FIELD
+    verbose_name: Net Change
+    help_text: null
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  year_to_date_debit:
+    type: DECIMAL_FIELD
+    verbose_name: Year To Date Debit
+    help_text: null
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  year_to_date_credit:
+    type: DECIMAL_FIELD
+    verbose_name: Year To Date Credit
+    help_text: null
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  year_to_date_balance:
+    type: DECIMAL_FIELD
+    verbose_name: Year To Date Balance
+    help_text: null
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  as_of_date:
+    type: DATE_FIELD
+    verbose_name: As Of Date
+    help_text: null
+    'null': true
+    blank: true
+  is_locked:
+    type: BOOLEAN_FIELD
+    verbose_name: Locked
+    help_text: null
+    default: false

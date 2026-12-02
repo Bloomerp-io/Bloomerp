@@ -1,0 +1,6 @@
+id: recruitment
+name: Recruitment
+code: RECR
+description: Hiring and applicant tracking
+
+parent_module_id: hrm

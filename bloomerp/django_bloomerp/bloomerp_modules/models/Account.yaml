@@ -1,0 +1,122 @@
+name: Account
+meta:
+  verbose_name: Account
+  verbose_name_plural: Accounts
+  db_table: finance_general_ledger_account
+bloomerp_config:
+  module: finance.general_ledger
+  description: General ledger account
+string_representation: '{account_code} - {account_name}'
+fields:
+  account_code:
+    type: CHAR_FIELD
+    verbose_name: Account Code
+    help_text: Unique account code or number
+    max_length: 20
+    unique: true
+  account_name:
+    type: CHAR_FIELD
+    verbose_name: Account Name
+    help_text: Name of the account
+    max_length: 200
+  currency:
+    type: CHAR_FIELD
+    verbose_name: Currency
+    help_text: Currency used by this account
+    max_length: 10
+    default: USD
+  account_type:
+    type: CHAR_FIELD
+    verbose_name: Account Type
+    help_text: Type of account (Asset, Liability, Equity, Revenue, Expense)
+    max_length: 20
+    choices:
+      ASSET: Asset
+      LIABILITY: Liability
+      EQUITY: Equity
+      REVENUE: Revenue
+      EXPENSE: Expense
+  account_subtype:
+    type: CHAR_FIELD
+    verbose_name: Account Subtype
+    help_text: Detailed account classification
+    max_length: 50
+    'null': true
+    blank: true
+    choices:
+      CURRENT_ASSET: Current Asset
+      FIXED_ASSET: Fixed Asset
+      CURRENT_LIABILITY: Current Liability
+      LONG_TERM_LIABILITY: Long Term Liability
+      OWNER_EQUITY: Owner's Equity
+      RETAINED_EARNINGS: Retained Earnings
+      OPERATING_REVENUE: Operating Revenue
+      OTHER_REVENUE: Other Revenue
+      OPERATING_EXPENSE: Operating Expense
+      OTHER_EXPENSE: Other Expense
+      COST_OF_GOODS_SOLD: Cost of Goods Sold
+  parent_account:
+    type: FOREIGN_KEY
+    verbose_name: Parent Account
+    help_text: Parent account for hierarchical structure
+    to: self
+    'null': true
+    blank: true
+    on_delete: PROTECT
+  is_active:
+    type: BOOLEAN_FIELD
+    verbose_name: Is Active
+    help_text: Whether the account is active
+    default: true
+  is_system_account:
+    type: BOOLEAN_FIELD
+    verbose_name: Is System Account
+    help_text: Whether this is a system-controlled account
+    default: false
+  description:
+    type: TEXT_FIELD
+    verbose_name: Description
+    help_text: Detailed description of the account
+    'null': true
+    blank: true
+  normal_balance:
+    type: CHAR_FIELD
+    verbose_name: Normal Balance
+    help_text: Normal balance side for this account type
+    max_length: 10
+    choices:
+      DEBIT: Debit
+      CREDIT: Credit
+    default: DEBIT
+  opening_balance:
+    type: DECIMAL_FIELD
+    verbose_name: Opening Balance
+    help_text: Opening balance for the current fiscal year
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  allow_manual_posting:
+    type: BOOLEAN_FIELD
+    verbose_name: Allow Manual Posting
+    help_text: Whether users can post directly to this account
+    default: true
+  requires_reconciliation:
+    type: BOOLEAN_FIELD
+    verbose_name: Requires Reconciliation
+    help_text: Whether activity on this account should be reconciled
+    default: false
+  tax_code:
+    type: CHAR_FIELD
+    verbose_name: Default Tax Code
+    help_text: Default tax code for transactions posted to the account
+    max_length: 20
+    'null': true
+    blank: true
+  bank_account:
+    type: FOREIGN_KEY
+    verbose_name: Bank Account
+    help_text: Bank account associated to this account
+    to: bloomerp_modules.BankAccount
+    'null': true
+    blank: true
+    on_delete: SET_NULL

@@ -1,14 +1,18 @@
+"""
+<!---BLOOMERP_DOCS-->
+Configuration settings for a Bloomerp project.
+
+
+<!---BLOOMERP_DOCS-->
+"""
+
+
 import os
 from typing import Literal, Optional
 from urllib.parse import urlsplit
 
 from django.conf import settings
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
-
-
-INTERNAL_MODELS = [
-    
-]
 
 
 class SocialProviderSettings(BaseModel):
@@ -219,6 +223,7 @@ class BloomerpConfig(BaseModel):
     bloomai_settings: BloomerpAgentSettings | None = Field(
         default_factory=BloomerpAgentSettings
     )
+
 
 def get_bloomerp_config() -> BloomerpConfig:
     """Returns the bloomerp config

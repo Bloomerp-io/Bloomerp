@@ -1,0 +1,45 @@
+name: LeaveBalance
+meta:
+  verbose_name: Leave Balance
+  verbose_name_plural: Leave Balances
+  db_table: hrm_time_attendance_leave_balance
+bloomerp_config:
+  module: hrm.time_attendance
+  description: Leave balance per employee
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Balance
+        columns: 2
+        items:
+        - id: employee
+        - id: leave_type
+        - id: balance
+        - id: as_of_date
+string_representation: '{employee}'
+fields:
+  employee:
+    type: FOREIGN_KEY
+    verbose_name: Employee
+    help_text: null
+    to: Employee
+    on_delete: CASCADE
+  leave_type:
+    type: FOREIGN_KEY
+    verbose_name: Leave Type
+    help_text: null
+    to: LeaveType
+    on_delete: CASCADE
+  balance:
+    type: DECIMAL_FIELD
+    verbose_name: Balance
+    help_text: null
+    max_digits: 6
+    decimal_places: 2
+    default: 0
+  as_of_date:
+    type: DATE_FIELD
+    verbose_name: As Of Date
+    help_text: null
+    'null': true
+    blank: true

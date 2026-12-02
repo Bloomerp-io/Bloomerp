@@ -1,0 +1,79 @@
+name: NonConformanceReport
+meta:
+  verbose_name: Non Conformance Report
+  verbose_name_plural: Non Conformance Reports
+  db_table: manufacturing_quality_management_non_conformance_report
+bloomerp_config:
+  module: manufacturing.quality_management
+  description: Tracks failures / deviations
+string_representation: '{number}'
+fields:
+  number:
+    type: CHAR_FIELD
+    verbose_name: Number
+    help_text: null
+    max_length: 50
+    unique: true
+  product:
+    type: FOREIGN_KEY
+    verbose_name: Product
+    help_text: null
+    to: Product
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  lot_number:
+    type: CHAR_FIELD
+    verbose_name: Lot Number
+    help_text: null
+    max_length: 50
+    'null': true
+    blank: true
+  source_inspection:
+    type: FOREIGN_KEY
+    verbose_name: Source Inspection
+    help_text: null
+    to: QualityInspection
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  date_reported:
+    type: DATE_TIME_FIELD
+    verbose_name: Date Reported
+    help_text: null
+  reported_by:
+    type: FOREIGN_KEY
+    verbose_name: Reported By
+    help_text: null
+    to: Employee
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  description:
+    type: TEXT_FIELD
+    verbose_name: Description
+    help_text: null
+  root_cause:
+    type: TEXT_FIELD
+    verbose_name: Root Cause
+    help_text: null
+    'null': true
+    blank: true
+  corrective_action:
+    type: TEXT_FIELD
+    verbose_name: Corrective Action
+    help_text: null
+    'null': true
+    blank: true
+  status:
+    type: CHOICE_FIELD
+    verbose_name: Status
+    help_text: null
+    choices:
+    - - open
+      - Open
+    - - in_analysis
+      - In Analysis
+    - - closed
+      - Closed
+    default: open

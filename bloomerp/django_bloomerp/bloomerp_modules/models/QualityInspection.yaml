@@ -1,0 +1,69 @@
+name: QualityInspection
+meta:
+  verbose_name: Quality Inspection
+  verbose_name_plural: Quality Inspections
+  db_table: manufacturing_quality_management_quality_inspection
+bloomerp_config:
+  module: manufacturing.quality_management
+  description: Actual QC performed
+string_representation: '{product} - {inspection_date}'
+fields:
+  reference_type:
+    type: CHOICE_FIELD
+    verbose_name: Reference Type
+    help_text: null
+    choices:
+    - - manufacturing_order
+      - Manufacturing Order
+    - - goods_receipt
+      - Goods Receipt
+  reference_id:
+    type: CHAR_FIELD
+    verbose_name: Reference ID
+    help_text: null
+    max_length: 50
+  product:
+    type: FOREIGN_KEY
+    verbose_name: Product
+    help_text: null
+    to: Product
+    on_delete: PROTECT
+  lot_number:
+    type: CHAR_FIELD
+    verbose_name: Lot Number
+    help_text: null
+    max_length: 50
+    'null': true
+    blank: true
+  inspection_date:
+    type: DATE_TIME_FIELD
+    verbose_name: Inspection Date
+    help_text: null
+  inspector:
+    type: FOREIGN_KEY
+    verbose_name: Inspector
+    help_text: null
+    to: Employee
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  status:
+    type: CHOICE_FIELD
+    verbose_name: Status
+    help_text: null
+    choices:
+    - - pending
+      - Pending
+    - - in_progress
+      - In Progress
+    - - passed
+      - Passed
+    - - failed
+      - Failed
+    default: pending
+  notes:
+    type: TEXT_FIELD
+    verbose_name: Notes
+    help_text: null
+    'null': true
+    blank: true

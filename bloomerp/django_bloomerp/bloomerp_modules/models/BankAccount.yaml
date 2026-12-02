@@ -1,0 +1,120 @@
+name: BankAccount
+meta:
+  verbose_name: Bank Account
+  verbose_name_plural: Bank Accounts
+  db_table: finance_treasury_bank_account
+bloomerp_config:
+  module: finance.treasury
+  description: Stores bank account information
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Account Details
+        columns: 2
+        items:
+        - id: bank_name
+        - id: account_name
+        - id: account_number
+        - id: account_type
+        - id: currency
+      - title: Identifiers
+        columns: 2
+        items:
+        - id: iban
+        - id: swift_code
+        - id: branch
+      - title: Status
+        columns: 1
+        items:
+        - id: is_active
+string_representation: '{bank_name} - {account_number}'
+fields:
+  bank_name:
+    type: CHAR_FIELD
+    verbose_name: Bank Name
+    help_text: null
+    max_length: 150
+  account_name:
+    type: CHAR_FIELD
+    verbose_name: Account Name
+    help_text: null
+    max_length: 150
+  account_number:
+    type: CHAR_FIELD
+    verbose_name: Account Number
+    help_text: null
+    max_length: 50
+  account_type:
+    type: CHOICE_FIELD
+    verbose_name: Account Type
+    help_text: null
+    choices:
+    - - checking
+      - Checking
+    - - savings
+      - Savings
+    - - credit
+      - Credit
+  currency:
+    type: CHAR_FIELD
+    verbose_name: Currency
+    help_text: null
+    max_length: 10
+    default: USD
+  opening_balance:
+    type: DECIMAL_FIELD
+    verbose_name: Opening Balance
+    help_text: Balance at the start of the current fiscal year
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  last_reconciled_date:
+    type: DATE_FIELD
+    verbose_name: Last Reconciled Date
+    help_text: null
+    'null': true
+    blank: true
+  last_reconciled_balance:
+    type: DECIMAL_FIELD
+    verbose_name: Last Reconciled Balance
+    help_text: null
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  is_primary:
+    type: BOOLEAN_FIELD
+    verbose_name: Primary Account
+    help_text: null
+    default: false
+  iban:
+    type: CHAR_FIELD
+    verbose_name: IBAN
+    help_text: null
+    max_length: 34
+    'null': true
+    blank: true
+  swift_code:
+    type: CHAR_FIELD
+    verbose_name: SWIFT Code
+    help_text: null
+    max_length: 20
+    'null': true
+    blank: true
+  branch:
+    type: CHAR_FIELD
+    verbose_name: Branch
+    help_text: null
+    max_length: 120
+    'null': true
+    blank: true
+  is_active:
+    type: BOOLEAN_FIELD
+    verbose_name: Is Active
+    help_text: null
+    default: true
+  notes:
+    type: TEXT_FIELD
+    verbose_name: Notes
+    help_text: null
+    'null': true
+    blank: true

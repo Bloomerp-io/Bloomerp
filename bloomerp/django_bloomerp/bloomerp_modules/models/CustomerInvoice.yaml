@@ -1,0 +1,123 @@
+name: CustomerInvoice
+meta:
+  verbose_name: Customer Invoice
+  verbose_name_plural: Customer Invoices
+  db_table: finance_accounts_receivable_customer_invoice
+bloomerp_config:
+  module: finance.accounts_receivable
+  description: Customer invoice tracked in accounts receivable
+string_representation: '{invoice_number} - {customer}'
+fields:
+  invoice_number:
+    type: CHAR_FIELD
+    verbose_name: Invoice Number
+    help_text: null
+    max_length: 30
+    unique: true
+  customer:
+    type: FOREIGN_KEY
+    verbose_name: Customer
+    help_text: null
+    to: Customer
+    on_delete: PROTECT
+  journal_entry:
+    type: FOREIGN_KEY
+    verbose_name: Journal Entry
+    help_text: null
+    to: JournalEntry
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  invoice_date:
+    type: DATE_FIELD
+    verbose_name: Invoice Date
+    help_text: null
+  due_date:
+    type: DATE_FIELD
+    verbose_name: Due Date
+    help_text: null
+  currency:
+    type: CHAR_FIELD
+    verbose_name: Currency
+    help_text: null
+    max_length: 10
+    default: USD
+  exchange_rate:
+    type: DECIMAL_FIELD
+    verbose_name: Exchange Rate
+    help_text: null
+    max_digits: 15
+    decimal_places: 6
+    default: 1
+  subtotal:
+    type: DECIMAL_FIELD
+    verbose_name: Subtotal
+    help_text: null
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  tax_amount:
+    type: DECIMAL_FIELD
+    verbose_name: Tax Amount
+    help_text: null
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  total_amount:
+    type: DECIMAL_FIELD
+    verbose_name: Total Amount
+    help_text: null
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  paid_amount:
+    type: DECIMAL_FIELD
+    verbose_name: Paid Amount
+    help_text: null
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  outstanding_amount:
+    type: DECIMAL_FIELD
+    verbose_name: Outstanding Amount
+    help_text: null
+    max_digits: 15
+    decimal_places: 2
+    default: 0
+  status:
+    type: CHOICE_FIELD
+    verbose_name: Status
+    help_text: null
+    choices:
+    - - DRAFT
+      - Draft
+    - - POSTED
+      - Posted
+    - - PARTIALLY_PAID
+      - Partially Paid
+    - - PAID
+      - Paid
+    - - OVERDUE
+      - Overdue
+    - - CANCELLED
+      - Cancelled
+  sales_order_number:
+    type: CHAR_FIELD
+    verbose_name: Sales Order Number
+    help_text: null
+    max_length: 30
+    'null': true
+    blank: true
+  customer_reference:
+    type: CHAR_FIELD
+    verbose_name: Customer Reference
+    help_text: null
+    max_length: 50
+    'null': true
+    blank: true
+  notes:
+    type: TEXT_FIELD
+    verbose_name: Notes
+    help_text: null
+    'null': true
+    blank: true

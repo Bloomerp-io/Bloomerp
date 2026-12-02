@@ -1,0 +1,67 @@
+name: AttendanceRecord
+meta:
+  verbose_name: Attendance Record
+  verbose_name_plural: Attendance Records
+  db_table: hrm_time_attendance_attendance_record
+bloomerp_config:
+  module: hrm.time_attendance
+  description: Daily attendance record
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Attendance
+        columns: 2
+        items:
+        - id: employee
+        - id: attendance_date
+        - id: status
+        - id: check_in
+        - id: check_out
+      - title: Notes
+        columns: 1
+        items:
+        - id: notes
+string_representation: '{employee} - {attendance_date}'
+fields:
+  employee:
+    type: FOREIGN_KEY
+    verbose_name: Employee
+    help_text: null
+    to: Employee
+    on_delete: CASCADE
+  attendance_date:
+    type: DATE_FIELD
+    verbose_name: Attendance Date
+    help_text: null
+  status:
+    type: CHOICE_FIELD
+    verbose_name: Status
+    help_text: null
+    choices:
+    - - present
+      - Present
+    - - absent
+      - Absent
+    - - late
+      - Late
+    - - leave
+      - Leave
+    default: present
+  check_in:
+    type: TIME_FIELD
+    verbose_name: Check In
+    help_text: null
+    'null': true
+    blank: true
+  check_out:
+    type: TIME_FIELD
+    verbose_name: Check Out
+    help_text: null
+    'null': true
+    blank: true
+  notes:
+    type: TEXT_FIELD
+    verbose_name: Notes
+    help_text: null
+    'null': true
+    blank: true

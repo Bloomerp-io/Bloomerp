@@ -1,0 +1,41 @@
+name: MrpRun
+meta:
+  verbose_name: MRP Run
+  verbose_name_plural: MRP Runs
+  db_table: manufacturing_production_planning_mrp_run
+bloomerp_config:
+  module: manufacturing.production_planning
+  description: A run of the MRP engine
+string_representation: '{run_date}'
+fields:
+  run_date:
+    type: DATE_TIME_FIELD
+    verbose_name: Run Date
+    help_text: null
+  description:
+    type: CHAR_FIELD
+    verbose_name: Description
+    help_text: null
+    max_length: 200
+    'null': true
+    blank: true
+  status:
+    type: CHOICE_FIELD
+    verbose_name: Status
+    help_text: null
+    choices:
+    - - draft
+      - Draft
+    - - running
+      - Running
+    - - completed
+      - Completed
+    - - failed
+      - Failed
+    default: draft
+  parameters_json:
+    type: JSON_FIELD
+    verbose_name: Parameters
+    help_text: null
+    'null': true
+    blank: true

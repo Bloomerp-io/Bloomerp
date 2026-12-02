@@ -1,0 +1,105 @@
+name: CrmAccount
+meta:
+  verbose_name: CRM Account
+  verbose_name_plural: CRM Accounts
+  db_table: crm_core_crm_account
+bloomerp_config:
+  module: crm.core
+  description: Company or organization record in CRM
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Account Details
+        columns: 2
+        items:
+        - id: account_name
+        - id: account_type
+        - id: industry
+        - id: rating
+      - title: Contact
+        columns: 2
+        items:
+        - id: primary_email
+        - id: primary_phone
+        - id: website
+      - title: Addresses
+        columns: 1
+        items:
+        - id: billing_address
+        - id: shipping_address
+string_representation: '{account_name}'
+fields:
+  account_name:
+    type: CHAR_FIELD
+    verbose_name: Account Name
+    help_text: Legal or trading name of the account
+    max_length: 200
+  account_type:
+    type: CHOICE_FIELD
+    verbose_name: Account Type
+    help_text: Classification of the account relationship
+    choices:
+    - - customer
+      - Customer
+    - - prospect
+      - Prospect
+    - - partner
+      - Partner
+    - - vendor
+      - Vendor
+  industry:
+    type: CHAR_FIELD
+    verbose_name: Industry
+    help_text: Primary industry sector
+    max_length: 120
+    'null': true
+    blank: true
+  website:
+    type: URL_FIELD
+    verbose_name: Website
+    help_text: null
+    'null': true
+    blank: true
+  primary_email:
+    type: EMAIL_FIELD
+    verbose_name: Primary Email
+    help_text: null
+    'null': true
+    blank: true
+  primary_phone:
+    type: CHAR_FIELD
+    verbose_name: Primary Phone
+    help_text: null
+    max_length: 30
+    'null': true
+    blank: true
+  billing_address:
+    type: TEXT_FIELD
+    verbose_name: Billing Address
+    help_text: null
+    'null': true
+    blank: true
+  shipping_address:
+    type: TEXT_FIELD
+    verbose_name: Shipping Address
+    help_text: null
+    'null': true
+    blank: true
+  rating:
+    type: CHOICE_FIELD
+    verbose_name: Rating
+    help_text: null
+    choices:
+    - - hot
+      - Hot
+    - - warm
+      - Warm
+    - - cold
+      - Cold
+    'null': true
+    blank: true
+  is_active:
+    type: BOOLEAN_FIELD
+    verbose_name: Is Active
+    help_text: null
+    default: true

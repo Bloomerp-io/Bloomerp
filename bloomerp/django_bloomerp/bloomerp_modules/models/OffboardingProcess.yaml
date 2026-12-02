@@ -1,0 +1,71 @@
+name: OffboardingProcess
+meta:
+  verbose_name: Offboarding Process
+  verbose_name_plural: Offboarding Processes
+  db_table: hrm_onboarding_offboarding_process
+bloomerp_config:
+  module: hrm.onboarding
+  description: Offboarding workflow
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Process
+        columns: 2
+        items:
+        - id: employee
+        - id: status
+        - id: start_date
+        - id: end_date
+        - id: exit_reason
+      - title: Notes
+        columns: 1
+        items:
+        - id: notes
+string_representation: '{employee}'
+fields:
+  employee:
+    type: FOREIGN_KEY
+    verbose_name: Employee
+    help_text: null
+    to: Employee
+    on_delete: CASCADE
+  start_date:
+    type: DATE_FIELD
+    verbose_name: Start Date
+    help_text: null
+    'null': true
+    blank: true
+  end_date:
+    type: DATE_FIELD
+    verbose_name: End Date
+    help_text: null
+    'null': true
+    blank: true
+  status:
+    type: CHOICE_FIELD
+    verbose_name: Status
+    help_text: null
+    choices:
+    - - planned
+      - Planned
+    - - in_progress
+      - In Progress
+    - - completed
+      - Completed
+    - - cancelled
+      - Cancelled
+    default: planned
+  exit_reason:
+    type: FOREIGN_KEY
+    verbose_name: Exit Reason
+    help_text: null
+    to: ExitReason
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  notes:
+    type: TEXT_FIELD
+    verbose_name: Notes
+    help_text: null
+    'null': true
+    blank: true

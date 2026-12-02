@@ -1,0 +1,79 @@
+name: Journal
+meta:
+  verbose_name: Journal
+  verbose_name_plural: Journals
+  db_table: finance_general_ledger_journal
+bloomerp_config:
+  module: finance.general_ledger
+  description: Journal for grouping related transactions
+fields:
+  journal_code:
+    type: CHAR_FIELD
+    verbose_name: Journal Code
+    help_text: Unique identifier for the journal
+    max_length: 20
+    unique: true
+  journal_name:
+    type: CHAR_FIELD
+    verbose_name: Journal Name
+    help_text: Name of the journal
+    max_length: 100
+  sequence_prefix:
+    type: CHAR_FIELD
+    verbose_name: Sequence Prefix
+    help_text: Prefix used when numbering entries in this journal
+    max_length: 10
+    'null': true
+    blank: true
+  journal_type:
+    type: CHAR_FIELD
+    verbose_name: Journal Type
+    help_text: Type of journal (General, Sales, Purchase, Cash, etc.)
+    max_length: 20
+    choices:
+      GENERAL: General Journal
+      SALES: Sales Journal
+      PURCHASE: Purchase Journal
+      CASH_RECEIPTS: Cash Receipts Journal
+      CASH_DISBURSEMENTS: Cash Disbursements Journal
+      PAYROLL: Payroll Journal
+      ADJUSTING: Adjusting Journal
+      CLOSING: Closing Journal
+  description:
+    type: TEXT_FIELD
+    verbose_name: Description
+    help_text: Description of the journal purpose
+    'null': true
+    blank: true
+  is_active:
+    type: BOOLEAN_FIELD
+    verbose_name: Is Active
+    help_text: Whether the journal is active
+    default: true
+  auto_numbering:
+    type: BOOLEAN_FIELD
+    verbose_name: Auto Numbering
+    help_text: Whether entries are automatically numbered
+    default: true
+  next_entry_number:
+    type: INTEGER_FIELD
+    verbose_name: Next Entry Number
+    help_text: Next available entry number for auto numbering
+    default: 1
+  requires_approval:
+    type: BOOLEAN_FIELD
+    verbose_name: Requires Approval
+    help_text: Whether entries in this journal require approval
+    default: false
+  default_currency:
+    type: CHAR_FIELD
+    verbose_name: Default Currency
+    help_text: null
+    max_length: 10
+    default: USD
+  notes:
+    type: TEXT_FIELD
+    verbose_name: Notes
+    help_text: null
+    'null': true
+    blank: true

@@ -1,0 +1,47 @@
+name: ReviewQuestion
+meta:
+  verbose_name: Review Question
+  verbose_name_plural: Review Questions
+  db_table: hrm_performance_review_question
+bloomerp_config:
+  module: hrm.performance
+  description: Question for performance reviews
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Question
+        columns: 2
+        items:
+        - id: performance_cycle
+        - id: category
+        - id: is_active
+      - title: Text
+        columns: 1
+        items:
+        - id: question_text
+string_representation: '{question_text}'
+fields:
+  performance_cycle:
+    type: FOREIGN_KEY
+    verbose_name: Performance Cycle
+    help_text: null
+    to: PerformanceCycle
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  question_text:
+    type: TEXT_FIELD
+    verbose_name: Question
+    help_text: null
+  category:
+    type: CHAR_FIELD
+    verbose_name: Category
+    help_text: null
+    max_length: 120
+    'null': true
+    blank: true
+  is_active:
+    type: BOOLEAN_FIELD
+    verbose_name: Is Active
+    help_text: null
+    default: true

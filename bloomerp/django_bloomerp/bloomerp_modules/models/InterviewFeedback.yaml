@@ -1,0 +1,62 @@
+name: InterviewFeedback
+meta:
+  verbose_name: Interview Feedback
+  verbose_name_plural: Interview Feedback
+  db_table: hrm_recruitment_interview_feedback
+bloomerp_config:
+  module: hrm.recruitment
+  description: Feedback from interviewers
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Feedback
+        columns: 2
+        items:
+        - id: interview
+        - id: reviewer
+        - id: rating
+        - id: recommendation
+      - title: Comments
+        columns: 1
+        items:
+        - id: comments
+string_representation: '{interview}'
+fields:
+  interview:
+    type: FOREIGN_KEY
+    verbose_name: Interview
+    help_text: null
+    to: Interview
+    on_delete: CASCADE
+  reviewer:
+    type: USER_FIELD
+    verbose_name: Reviewer
+    help_text: null
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  rating:
+    type: INTEGER_FIELD
+    verbose_name: Rating
+    help_text: null
+    'null': true
+    blank: true
+  recommendation:
+    type: CHOICE_FIELD
+    verbose_name: Recommendation
+    help_text: null
+    choices:
+    - - hire
+      - Hire
+    - - hold
+      - Hold
+    - - no_hire
+      - No Hire
+    'null': true
+    blank: true
+  comments:
+    type: TEXT_FIELD
+    verbose_name: Comments
+    help_text: null
+    'null': true
+    blank: true

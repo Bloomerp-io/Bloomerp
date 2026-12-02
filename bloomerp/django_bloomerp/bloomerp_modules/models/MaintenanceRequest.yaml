@@ -1,0 +1,78 @@
+name: MaintenanceRequest
+meta:
+  verbose_name: Maintenance Request
+  verbose_name_plural: Maintenance Requests
+  db_table: manufacturing_maintenance_maintenance_request
+bloomerp_config:
+  module: manufacturing.maintenance
+  description: Request for maintenance
+string_representation: '{number}'
+fields:
+  number:
+    type: CHAR_FIELD
+    verbose_name: Number
+    help_text: null
+    max_length: 50
+    unique: true
+  equipment:
+    type: FOREIGN_KEY
+    verbose_name: Equipment
+    help_text: null
+    to: Equipment
+    on_delete: PROTECT
+  request_date:
+    type: DATE_TIME_FIELD
+    verbose_name: Request Date
+    help_text: null
+  requested_by:
+    type: FOREIGN_KEY
+    verbose_name: Requested By
+    help_text: null
+    to: Employee
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  priority:
+    type: CHOICE_FIELD
+    verbose_name: Priority
+    help_text: null
+    choices:
+    - - low
+      - Low
+    - - normal
+      - Normal
+    - - high
+      - High
+    - - critical
+      - Critical
+    default: normal
+  description:
+    type: TEXT_FIELD
+    verbose_name: Description
+    help_text: null
+  status:
+    type: CHOICE_FIELD
+    verbose_name: Status
+    help_text: null
+    choices:
+    - - open
+      - Open
+    - - in_progress
+      - In Progress
+    - - completed
+      - Completed
+    - - cancelled
+      - Cancelled
+    default: open
+  cause:
+    type: TEXT_FIELD
+    verbose_name: Cause
+    help_text: null
+    'null': true
+    blank: true
+  solution:
+    type: TEXT_FIELD
+    verbose_name: Solution
+    help_text: null
+    'null': true
+    blank: true

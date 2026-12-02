@@ -1,0 +1,48 @@
+name: MasterProductionSchedule
+meta:
+  verbose_name: Master Production Schedule
+  verbose_name_plural: Master Production Schedules
+  db_table: manufacturing_production_planning_master_production_schedule
+bloomerp_config:
+  module: manufacturing.production_planning
+  description: Represents planned production output
+string_representation: '{product} - {schedule_date}'
+fields:
+  product:
+    type: FOREIGN_KEY
+    verbose_name: Product
+    help_text: null
+    to: Product
+    on_delete: PROTECT
+  schedule_date:
+    type: DATE_FIELD
+    verbose_name: Schedule Date
+    help_text: null
+  quantity:
+    type: DECIMAL_FIELD
+    verbose_name: Quantity
+    help_text: null
+    max_digits: 10
+    decimal_places: 2
+  source:
+    type: CHOICE_FIELD
+    verbose_name: Source
+    help_text: null
+    choices:
+    - - forecast
+      - Forecast
+    - - sales_orders
+      - Sales Orders
+    - - manual
+      - Manual
+  is_firm:
+    type: BOOLEAN_FIELD
+    verbose_name: Is Firm
+    help_text: null
+    default: false
+  notes:
+    type: TEXT_FIELD
+    verbose_name: Notes
+    help_text: null
+    'null': true
+    blank: true

@@ -331,5 +331,6 @@ docs = BloomerpDocsFolder(
             "Workspaces",
             children=(registry_folder("tiles", "Tiles", TILE_TYPE_REGISTRY),),
         ),
+        BloomerpDocsFolder("reader", "Reader")
     ),
 )

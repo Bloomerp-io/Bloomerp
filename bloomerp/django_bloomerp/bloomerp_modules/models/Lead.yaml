@@ -1,0 +1,149 @@
+name: Lead
+meta:
+  verbose_name: Lead
+  verbose_name_plural: Leads
+  db_table: crm_sales_lead
+bloomerp_config:
+  module: crm.sales
+  description: Potential customer inquiry or prospect
+  detail_view_settings:
+    layouts:
+    - rows:
+      - title: Lead Details
+        columns: 2
+        items:
+        - id: lead_name
+        - id: status
+        - id: company_name
+        - id: lead_source
+        - id: priority
+        - id: assigned_to
+      - title: Contact
+        columns: 2
+        items:
+        - id: account
+        - id: contact
+        - id: email
+        - id: phone
+      - title: Forecast
+        columns: 2
+        items:
+        - id: estimated_value
+        - id: expected_close_date
+      - title: Notes
+        columns: 1
+        items:
+        - id: notes
+string_representation: '{lead_name}'
+fields:
+  lead_name:
+    type: CHAR_FIELD
+    verbose_name: Lead Name
+    help_text: null
+    max_length: 200
+  company_name:
+    type: CHAR_FIELD
+    verbose_name: Company Name
+    help_text: null
+    max_length: 200
+    'null': true
+    blank: true
+  account:
+    type: FOREIGN_KEY
+    verbose_name: Account
+    help_text: null
+    to: CrmAccount
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  contact:
+    type: FOREIGN_KEY
+    verbose_name: Contact
+    help_text: null
+    to: Contact
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  status:
+    type: CHOICE_FIELD
+    verbose_name: Status
+    help_text: null
+    choices:
+    - - new
+      - New
+    - - contacted
+      - Contacted
+    - - qualified
+      - Qualified
+    - - unqualified
+      - Unqualified
+    - - converted
+      - Converted
+  lead_source:
+    type: CHOICE_FIELD
+    verbose_name: Lead Source
+    help_text: null
+    choices:
+    - - web
+      - Web
+    - - email
+      - Email
+    - - phone
+      - Phone
+    - - referral
+      - Referral
+    - - event
+      - Event
+    - - partner
+      - Partner
+  priority:
+    type: CHOICE_FIELD
+    verbose_name: Priority
+    help_text: null
+    choices:
+    - - low
+      - Low
+    - - medium
+      - Medium
+    - - high
+      - High
+  email:
+    type: EMAIL_FIELD
+    verbose_name: Email
+    help_text: null
+    'null': true
+    blank: true
+  phone:
+    type: PHONE_NUMBER_FIELD
+    verbose_name: Phone
+    help_text: null
+    max_length: 30
+    'null': true
+    blank: true
+  estimated_value:
+    type: DECIMAL_FIELD
+    verbose_name: Estimated Value
+    help_text: null
+    max_digits: 12
+    decimal_places: 2
+    'null': true
+    blank: true
+  expected_close_date:
+    type: DATE_FIELD
+    verbose_name: Expected Close Date
+    help_text: null
+    'null': true
+    blank: true
+  assigned_to:
+    type: USER_FIELD
+    verbose_name: Assigned To
+    help_text: null
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  notes:
+    type: TEXT_FIELD
+    verbose_name: Notes
+    help_text: null
+    'null': true
+    blank: true

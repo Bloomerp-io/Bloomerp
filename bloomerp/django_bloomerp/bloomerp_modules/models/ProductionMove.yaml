@@ -1,0 +1,79 @@
+name: ProductionMove
+meta:
+  verbose_name: Production Move
+  verbose_name_plural: Production Moves
+  db_table: manufacturing_shop_floor_production_move
+bloomerp_config:
+  module: manufacturing.shop_floor
+  description: Individual stock movements for production
+string_representation: '{product} - {move_type}'
+fields:
+  manufacturing_order:
+    type: FOREIGN_KEY
+    verbose_name: Manufacturing Order
+    help_text: null
+    to: ManufacturingOrder
+    'null': true
+    blank: true
+    on_delete: SET_NULL
+  product:
+    type: FOREIGN_KEY
+    verbose_name: Product
+    help_text: null
+    to: Product
+    on_delete: PROTECT
+  quantity:
+    type: DECIMAL_FIELD
+    verbose_name: Quantity
+    help_text: null
+    max_digits: 10
+    decimal_places: 5
+  uom:
+    type: FOREIGN_KEY
+    verbose_name: Unit of Measure
+    help_text: null
+    to: UnitOfMeasure
+    on_delete: PROTECT
+  location_from:
+    type: FOREIGN_KEY
+    verbose_name: From Location
+    help_text: null
+    to: Location
+    on_delete: PROTECT
+    related_name: from_production_moves
+  location_to:
+    type: FOREIGN_KEY
+    verbose_name: To Location
+    help_text: null
+    to: Location
+    on_delete: PROTECT
+    related_name: to_production_moves
+  move_type:
+    type: CHOICE_FIELD
+    verbose_name: Move Type
+    help_text: null
+    choices:
+    - - component_issue
+      - Component Issue
+    - - finished_good_receipt
+      - Finished Good Receipt
+    - - scrap
+      - Scrap
+  lot_number:
+    type: CHAR_FIELD
+    verbose_name: Lot Number
+    help_text: null
+    max_length: 50
+    'null': true
+    blank: true
+  serial_number:
+    type: CHAR_FIELD
+    verbose_name: Serial Number
+    help_text: null
+    max_length: 50
+    'null': true
+    blank: true
+  move_date:
+    type: DATE_TIME_FIELD
+    verbose_name: Move Date
+    help_text: null

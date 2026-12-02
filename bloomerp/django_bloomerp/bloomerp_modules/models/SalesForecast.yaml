@@ -1,0 +1,43 @@
+name: SalesForecast
+meta:
+  verbose_name: Sales Forecast
+  verbose_name_plural: Sales Forecasts
+  db_table: manufacturing_production_planning_sales_forecast
+bloomerp_config:
+  module: manufacturing.production_planning
+  description: High-level demand for MPS
+string_representation: '{product} - {forecast_date}'
+fields:
+  product:
+    type: FOREIGN_KEY
+    verbose_name: Product
+    help_text: null
+    to: Product
+    on_delete: PROTECT
+  forecast_date:
+    type: DATE_FIELD
+    verbose_name: Forecast Date
+    help_text: null
+  quantity:
+    type: DECIMAL_FIELD
+    verbose_name: Quantity
+    help_text: null
+    max_digits: 10
+    decimal_places: 2
+  source:
+    type: CHOICE_FIELD
+    verbose_name: Source
+    help_text: null
+    choices:
+    - - manual
+      - Manual
+    - - system
+      - System
+    - - ai
+      - AI
+  notes:
+    type: TEXT_FIELD
+    verbose_name: Notes
+    help_text: null
+    'null': true
+    blank: true

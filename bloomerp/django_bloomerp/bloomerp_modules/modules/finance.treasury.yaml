@@ -1,0 +1,6 @@
+id: treasury
+name: Treasury
+code: TRS
+description: ''
+
+parent_module_id: finance
