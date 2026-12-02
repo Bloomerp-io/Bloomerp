@@ -1174,6 +1174,21 @@
       @apply px-2 py-1 text-xs
     }
 
+    /* Give single-value small pickers the same border-box height as text inputs. */
+    input.input-sm:not([type='checkbox']):not([type='radio']),
+    [data-is-m2m="false"] > .relative > .foreign-field-control.input-sm {
+      @apply box-border h-7 min-h-7 py-0 align-middle leading-4;
+    }
+
+    [data-is-m2m="false"] > .relative > .foreign-field-control.input-sm {
+      @apply flex-nowrap items-center;
+    }
+
+    .foreign-field-control.input-sm .foreign-field-badge,
+    .foreign-field-control.input-sm input[type='text'] {
+      @apply min-w-0 text-xs leading-4;
+    }
+
     .input-lg:not([type='checkbox']):not([type='radio']) {
       @apply px-4 py-3
     }

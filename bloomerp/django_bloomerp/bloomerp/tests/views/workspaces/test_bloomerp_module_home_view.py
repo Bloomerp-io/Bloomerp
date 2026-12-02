@@ -35,10 +35,11 @@ class TestBloomerpModuleHomeView(BloomerpModuleViewTestCase):
                 ]),
             ),
             RequestScenario(
-                name="A module with templates offers to create defaults",
+                name="A first visit opens the configured default workspace",
                 user=self.admin_user,
                 headers=htmx_headers,
-                expected=ExpectedResult(response_validators=self.contains_text("Create default")),
+                prepare=self.use_users_workspace_registry,
+                expected=ExpectedResult(response_validators=self.renders_default_workspace),
             ),
             ModuleRequestScenario(
                 name="Posting the default action without a template keeps the empty state",

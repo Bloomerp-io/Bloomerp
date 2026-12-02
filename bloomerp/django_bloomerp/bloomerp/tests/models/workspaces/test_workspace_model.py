@@ -43,6 +43,7 @@ class TestWorkspaceModel(BloomerpModelTestCase, BaseBloomerpTestCaseWithModels):
         self.other_user = get_user_model().objects.create_user(username='recipient')
 
     def get_test_scenarios(self) -> list[ModelScenario[Workspace]]:
+        """Exercise workspace selection, sharing and declarative tile synchronization."""
         return [
             *default_filter_scenarios(self, lambda: {'user': self.owner, 'name': 'Workspace'}),
             ModelScenario(
@@ -112,7 +113,7 @@ class TestWorkspaceModel(BloomerpModelTestCase, BaseBloomerpTestCaseWithModels):
                     "Expected Result: It resolves to the registered persisted tile type."
                 ),
                 create_operation=lambda: resolve_tile_type_from_config(TextTileConfig(id="notes")),
-                create_validators=lambda tile_type: tile_type == TILE_TYPE_REGISTRY.TEXT_TILE.name,
+                create_validators=lambda tile_type: tile_type == TILE_TYPE_REGISTRY.TEXT_TILE.id,
             ),
             ModelScenario(
                 name="Shared initial workspace creates selected live reference",
@@ -227,11 +228,12 @@ class TestWorkspaceModel(BloomerpModelTestCase, BaseBloomerpTestCaseWithModels):
         registry.get("planning").tiles[0].markdown = "Updated"
         return create_or_update_default_tiles(registry)["planning:notes"]
 
-    def default_tile_was_updated(self, tile):
+    def default_tile_was_updated(self, tile: Tile) -> bool:
+        """Verify the original row now holds the new config and persisted tile type ID."""
         return (
             tile.pk == self.initial_tile_pk
             and tile.auto_generated
-            and tile.type == TILE_TYPE_REGISTRY.TEXT_TILE.name
+            and tile.type == TILE_TYPE_REGISTRY.TEXT_TILE.id
             and tile.schema["id"] == "planning:notes"
             and tile.name == "Updated planning notes"
             and tile.schema["markdown"] == "Updated"

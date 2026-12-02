@@ -125,7 +125,7 @@ class Workspace(DefaultFiltersMixin, ContentLayoutModelMixin, BasePreference):
     def create_default_for_user(
         cls,
         user: AbstractBloomerpUser,
-        **scope,
+        **scope: Any,
     ) -> "Workspace":
         """Create the default workspace for a user's module scope.
 
@@ -142,7 +142,7 @@ class Workspace(DefaultFiltersMixin, ContentLayoutModelMixin, BasePreference):
             from bloomerp.services.workspace_services import create_or_update_default_tiles
 
             tiles_by_native_id = create_or_update_default_tiles(
-                registry=MODULE_REGISTRY,
+                registry=MODULE_REGISTRY, module_id=module_id,
             )
             selected_workspace = None
 

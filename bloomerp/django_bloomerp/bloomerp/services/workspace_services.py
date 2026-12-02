@@ -1,5 +1,6 @@
 from copy import copy
 from typing import Any
+from uuid import NAMESPACE_URL, uuid5
 
 from django.db import transaction
 from django.http import HttpRequest
@@ -49,8 +50,10 @@ def _serialize_default_tile_config(tile_config: BaseTileConfig) -> dict[str, Any
 
 def create_or_update_default_tiles(
     registry: ModuleRegistry | None = None,
+    *,
+    module_id: str | None = None,
 ) -> dict[str, Tile]:
-    """Creates or updates the default tiles from models and modules
+    """Synchronize tiles for a single workspace module or for the whole registry.
 
     Returns:
         dict[str, Tile]: dictionary of the native tile ID's together with their tile database objects.
@@ -69,8 +72,9 @@ def create_or_update_default_tiles(
         existing_tiles[tile_id] = tile
 
     tile_configs: dict[str, BaseTileConfig] = {}
-    for module_id in registry.get_all():
-        for tile_config in registry.get_tiles_for_module(module_id):
+    module_ids = (module_id,) if module_id is not None else registry.get_all()
+    for scope_id in module_ids:
+        for tile_config in registry.get_tiles_for_module(scope_id):
             tile_id = str(tile_config.id or "").strip()
             if not tile_id:
                 raise ValueError("Every declarative tile must have a native id.")
@@ -95,13 +99,9 @@ def create_or_update_default_tiles(
             }
             existing_tile = existing_tiles.get(tile_id)
 
-            if existing_tile is None:
-                tile = Tile.objects.create(**values)
-            else:
-                tile = existing_tile
-                for field, value in values.items():
-                    setattr(tile, field, value)
-                tile.save(update_fields=[*values, "datetime_updated"])
+            # Keep historical tile IDs. Concurrent first visits share the same new tile.
+            pk = existing_tile.pk if existing_tile else uuid5(NAMESPACE_URL, f"bloomerp:workspace-tile:{tile_id}")
+            tile, _ = Tile.objects.update_or_create(pk=pk, defaults=values)
 
             synchronized[tile_id] = tile
 
