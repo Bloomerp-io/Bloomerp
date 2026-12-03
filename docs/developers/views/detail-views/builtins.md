@@ -228,7 +228,7 @@ Submit a form
 
 **Template** `views/generic/detail/create_user_for_object.html`
 
-This view is registered on 50 routes. The table shows one example per route type.
+This view is registered on 53 routes. The table shows one example per route type.
 
 | Route type | URL pattern | Reverse name | Model | Module |
 | --- | --- | --- | --- | --- |
@@ -242,7 +242,7 @@ Delete an object from Access Control Policy
 
 **Template** `views/generic/detail/delete.html`
 
-This view is registered on 202 routes. The table shows one example per route type.
+This view is registered on 207 routes. The table shows one example per route type.
 
 | Route type | URL pattern | Reverse name | Model | Module |
 | --- | --- | --- | --- | --- |
@@ -258,7 +258,7 @@ List document templates applicable to the current record.
 
 **Template** `views/generic/detail/document_templates.html`
 
-This view is registered on 196 routes. The table shows one example per route type.
+This view is registered on 201 routes. The table shows one example per route type.
 
 | Route type | URL pattern | Reverse name | Model | Module |
 | --- | --- | --- | --- | --- |
@@ -274,7 +274,7 @@ Show file nodes associated with the viewed object's content type and key.
 
 **Template** `mixins/dataview_mixin.html`
 
-This view is registered on 196 routes. The table shows one example per route type.
+This view is registered on 201 routes. The table shows one example per route type.
 
 | Route type | URL pattern | Reverse name | Model | Module |
 | --- | --- | --- | --- | --- |
@@ -288,7 +288,7 @@ Accounts relationship for Account
 
 **Template** `mixins/dataview_mixin.html`
 
-This view is registered on 673 routes. The table shows one example per route type.
+This view is registered on 689 routes. The table shows one example per route type.
 
 | Route type | URL pattern | Reverse name | Model | Module |
 | --- | --- | --- | --- | --- |
@@ -302,7 +302,7 @@ Overview of object from Access Control Policy model
 
 **Template** `mixins/bloomerp_layout_form_mixin.html`
 
-This view is registered on 204 routes. The table shows one example per route type.
+This view is registered on 209 routes. The table shows one example per route type.
 
 | Route type | URL pattern | Reverse name | Model | Module |
 | --- | --- | --- | --- | --- |
@@ -318,7 +318,7 @@ A generic view for displaying todos related to a specific object.
 
 **Template** `mixins/dataview_mixin.html`
 
-This view is registered on 201 routes. The table shows one example per route type.
+This view is registered on 206 routes. The table shows one example per route type.
 
 | Route type | URL pattern | Reverse name | Model | Module |
 | --- | --- | --- | --- | --- |

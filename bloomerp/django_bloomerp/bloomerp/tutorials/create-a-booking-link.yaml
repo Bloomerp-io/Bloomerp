@@ -13,7 +13,8 @@ tutorial:
       trigger_route: inbox
       auto_start: false
       steps:
-        - sequence: 1
+        - &booking_step_1
+          sequence: 1
           key: open-calendar
           name: Open your Inbox calendar
           destination_route: inbox
@@ -25,14 +26,15 @@ tutorial:
             <p>In <strong>Inbox</strong>, select <strong>Calendar</strong>.
             If you have several inboxes, use <strong>Select Inbox</strong>
             in the folder menu to choose the one you want to organize bookings.</p>
-          interaction:
+          interaction: &open_calendar_interaction
             highlights:
               - {id: calendar, label: Calendar, selector: '#inbox [data-inbox-calendar]', allow_interaction: true}
             tooltip_highlight_id: calendar
             before: []
             after: []
 
-        - sequence: 2
+        - &booking_step_2
+          sequence: 2
           key: open-booking-links
           name: Open Booking links
           show_as_tooltip: true
@@ -43,7 +45,7 @@ tutorial:
           text: >-
             <p>Select <strong>Booking links</strong> on the calendar toolbar
             to see the links for this inbox.</p>
-          interaction:
+          interaction: &open_booking_links_interaction
             highlights:
               - {id: bookings, label: Booking links, selector: '#main-content [data-data-view-button="bookings"] button', allow_interaction: true}
             tooltip_highlight_id: bookings
@@ -51,7 +53,8 @@ tutorial:
             before: []
             after: []
 
-        - sequence: 3
+        - &booking_step_3
+          sequence: 3
           key: add-link
           name: Add a booking link
           show_as_tooltip: true
@@ -63,7 +66,7 @@ tutorial:
             <p>Select <strong>Add</strong> in the Booking links drawer.
             If Add is unavailable, switch to your own inbox or use an inbox
             where you have permission to create booking links.</p>
-          interaction:
+          interaction: &add_link_interaction
             highlights:
               - {id: add, label: Add, selector: '#bloomerp-general-use-drawer [data-dataview-create-button]', allow_interaction: true}
             tooltip_highlight_id: add
@@ -71,7 +74,8 @@ tutorial:
             before: []
             after: []
 
-        - sequence: 4
+        - &booking_step_4
+          sequence: 4
           key: booking-details
           name: Set the appointment details
           show_as_tooltip: true
@@ -84,14 +88,15 @@ tutorial:
             <p>Keep <strong>Auto approve</strong> on to confirm appointments
             automatically. Turn it off to review requests under
             <strong>Submissions</strong> on the saved link.</p>
-          interaction:
+          interaction: &booking_details_interaction
             highlights:
               - {id: title, label: Title, selector: '[data-modal-instance-of="create-object-modal"] input[name="title"]', allow_interaction: true}
             tooltip_highlight_id: title
             before: []
             after: []
 
-        - sequence: 5
+        - &booking_step_5
+          sequence: 5
           key: availability
           name: Choose when people can book
           show_as_tooltip: true
@@ -105,7 +110,7 @@ tutorial:
             the booking period, or use <strong>Add date</strong> to set
             different hours for a specific day. An override with no hours
             makes that date unavailable.</p>
-          interaction:
+          interaction: &availability_interaction
             highlights:
               - {id: duration, label: Meeting duration, selector: '[data-modal-instance-of="create-object-modal"] input[name="meeting_duration_minutes"]', allow_interaction: true}
             tooltip_highlight_id: duration
@@ -152,3 +157,381 @@ tutorial:
             to review who requested an appointment and when. If you turned off
             <strong>Auto approve</strong>, open a pending request and select
             <strong>Approve booking</strong> to confirm it.</p>
+
+    - number: 2
+      published_at: "2026-12-03T00:00:00+01:00"
+      trigger_route: inbox
+      auto_start: false
+      steps:
+        - *booking_step_1
+        - *booking_step_2
+        - *booking_step_3
+        - *booking_step_4
+        - *booking_step_5
+        - &booking_step_6
+          sequence: 6
+          key: add-hours
+          name: Add weekly hours
+          advance_mode: click
+          text: >-
+            <p>Select <strong>+ Hours</strong> on the first day to add a bookable
+            time range. Adjust its start and end times as needed.</p>
+          interaction: &add_hours_interaction
+            highlights:
+              - {id: hours, label: Add hours, selector: '[data-modal-instance-of="create-object-modal"] [data-availability-day] [data-availability-add-hours]', allow_interaction: true}
+            advance_highlight_id: hours
+            before: []
+            after: []
+
+        - &booking_step_7
+          sequence: 7
+          key: activate-link
+          name: Activate the booking link
+          advance_mode: click
+          text: >-
+            <p>Turn on <strong>Active</strong> to let visitors open the booking page.</p>
+          interaction: &activate_link_interaction
+            highlights:
+              - {id: active, label: Active, selector: '[data-modal-instance-of="create-object-modal"] input[name="active"]', allow_interaction: true}
+            advance_highlight_id: active
+            before: []
+            after: []
+
+        - &booking_step_8
+          sequence: 8
+          key: save-link
+          name: Save the booking link
+          advance_mode: click
+          text: >-
+            <p>Select <strong>Save</strong> to close the form and return to Booking links.</p>
+            <p>If you chose an email account to send booking emails, fill in Email message before saving.</p>
+          interaction: &save_link_interaction
+            highlights:
+              - {id: save, label: Save, selector: '[data-modal-instance-of="create-object-modal"] #object-crud-container-save-button', allow_interaction: true}
+            advance_highlight_id: save
+            before: []
+            after: []
+
+        - &booking_step_9
+          sequence: 9
+          key: share-link
+          name: Copy the public booking link
+          advance_mode: click
+          text: >-
+            <p>Select <strong>Copy booking link</strong> in the row you just created.</p>
+            <p>Paste it into a private browser window to check the title, timezone,
+            and available slots. Visitors can choose a time and enter their name and email.</p>
+            <p>To review requests later, double-click the link and open <strong>Submissions</strong>.
+            If auto approval is off, select a pending request and choose <strong>Approve booking</strong>.</p>
+          interaction: &share_link_interaction
+            highlights:
+              - {id: copy, label: Copy booking link, selector: '#bloomerp-general-use-drawer [data-dataview-record] button[data-object-action-id="share_booking_link"]', allow_interaction: true}
+            advance_highlight_id: copy
+            before: []
+            after: []
+
+    - number: 3
+      published_at: "2026-12-03T12:00:00+01:00"
+      trigger_route: bloomerp_home_view
+      auto_start: false
+      steps:
+        - &booking_step_0
+          sequence: 0
+          key: open-inbox
+          name: Open Inbox from Home
+          destination_route: bloomerp_home_view
+          show_as_tooltip: true
+          include_backdrop: false
+          advance_mode: navigation
+          advance_url_pattern: '/inbox/'
+          text: >-
+            <p>From Home, select <strong>Inbox</strong> in the sidebar.</p>
+          interaction: &open_inbox_interaction
+            highlights:
+              - {id: inbox, label: Inbox, selector: '#inbox-btn', allow_interaction: true}
+            tooltip_highlight_id: inbox
+            advance_highlight_id: inbox
+            before: []
+            after: []
+        - *booking_step_1
+        - *booking_step_2
+        - *booking_step_3
+        - *booking_step_4
+        - *booking_step_5
+        - *booking_step_6
+        - *booking_step_7
+        - *booking_step_8
+        - *booking_step_9
+
+    - number: 4
+      published_at: "2026-12-03T12:05:00+01:00"
+      trigger_route: bloomerp_home_view
+      auto_start: false
+      steps:
+        - *booking_step_0
+        - *booking_step_1
+        - *booking_step_2
+        - *booking_step_3
+        - *booking_step_4
+        - *booking_step_5
+        - *booking_step_6
+        - *booking_step_7
+        - *booking_step_8
+        - *booking_step_9
+        - sequence: 10
+          key: open-public-link
+          name: Open the visitor booking page
+          advance_mode: click
+          include_backdrop: false
+          text: >-
+            <p>Select <strong>Open booking link</strong> on the same row to see the page visitors use.</p>
+            <p>In the new tab, check the appointment title, duration and timezone.
+            Select an available date and time to preview the visitor form.</p>
+          interaction: &open_public_link_interaction
+            highlights:
+              - {id: open, label: Open booking link, selector: '#bloomerp-general-use-drawer [data-dataview-record] a[data-object-action-id="open_booking_link"]', allow_interaction: true}
+            advance_highlight_id: open
+            before: []
+            after: []
+
+        - sequence: 11
+          key: visitor-overview
+          name: Check the appointment details
+          include_backdrop: false
+          text: >-
+            <p>The visitor sees the appointment title and duration beside the calendar.</p>
+          interaction: &visitor_overview_interaction
+            highlights:
+              - {id: details, label: Appointment details, selector: 'main[data-booking-page] header', allow_interaction: false}
+            before: []
+            after: []
+
+        - sequence: 12
+          key: visitor-date
+          name: Choose an available date
+          advance_mode: click
+          include_backdrop: false
+          is_optional: true
+          text: >-
+            <p>Select an available date to see its times in the timezone shown above the calendar.</p>
+          interaction: &visitor_date_interaction
+            highlights:
+              - {id: date, label: Available date, selector: 'main[data-booking-page] table a[href*="?day="]', allow_interaction: true}
+            advance_highlight_id: date
+            before: []
+            after: []
+
+        - sequence: 13
+          key: visitor-time
+          name: Preview a time slot
+          advance_mode: click
+          include_backdrop: false
+          is_optional: true
+          text: >-
+            <p>Select a time to see how a visitor starts a booking.</p>
+          interaction: &visitor_time_interaction
+            highlights:
+              - {id: time, label: Available time, selector: 'main[data-booking-page] label:has(input[name="slot"])', allow_interaction: true}
+            advance_highlight_id: time
+            before: []
+            after: []
+
+        - sequence: 14
+          key: visitor-contact
+          name: Review the visitor form
+          include_backdrop: false
+          is_optional: true
+          text: >-
+            <p>Visitors enter their name and email here to book or request the appointment.</p>
+            <p>To return to your calendar, close the booking tab.</p>
+          interaction: &visitor_contact_interaction
+            highlights:
+              - {id: email, label: Email, selector: 'main[data-booking-page] input[name="email"]', allow_interaction: false}
+            before: []
+            after: []
+
+    - number: 5
+      published_at: "2026-12-03T13:00:00+01:00"
+      trigger_route: bloomerp_home_view
+      auto_start: false
+      steps:
+        - sequence: 0
+          key: open-inbox
+          name: Open Inbox from Home
+          destination_route: bloomerp_home_view
+          show_as_tooltip: true
+          include_backdrop: false
+          advance_mode: navigation
+          advance_url_pattern: '/inbox/'
+          text: >-
+            <p>Let’s start in your <strong>Inbox</strong>, just below Search in the
+            sidebar.</p>
+          interaction: *open_inbox_interaction
+
+        - sequence: 1
+          key: open-calendar
+          name: Open your Inbox calendar
+          destination_route: inbox
+          show_as_tooltip: true
+          include_backdrop: false
+          advance_mode: navigation
+          advance_url_pattern: '/inbox/*/calendar/'
+          text: >-
+            <p>Your <strong>Calendar</strong> is where you manage bookings for this inbox. If
+            you have several inboxes, use <strong>Select Inbox</strong> to switch to the one
+            that will host the appointments.</p>
+          interaction: *open_calendar_interaction
+
+        - sequence: 2
+          key: open-booking-links
+          name: Open Booking links
+          show_as_tooltip: true
+          include_backdrop: false
+          advance_mode: click
+          advance_delay_ms: 250
+          hide_next_button: true
+          text: >-
+            <p>On the calendar toolbar, <strong>Booking links</strong> brings all this inbox’s
+            booking pages together.</p>
+          interaction: *open_booking_links_interaction
+
+        - sequence: 3
+          key: add-link
+          name: Add a booking link
+          show_as_tooltip: true
+          include_backdrop: false
+          advance_mode: click
+          advance_delay_ms: 250
+          hide_next_button: true
+          text: >-
+            <p>Use <strong>Add</strong> to start a new booking page. If the button is missing,
+            switch to an inbox where you can create links.</p>
+          interaction: *add_link_interaction
+
+        - sequence: 4
+          key: booking-details
+          name: Set the appointment details
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Give the appointment a title your guests will recognize, like
+            <strong>Introductory call</strong>. The description is a good place to tell them
+            what to expect. Leave <strong>Auto approve</strong> on to confirm appointments
+            automatically, or turn it off to review requests yourself.</p>
+          interaction: *booking_details_interaction
+
+        - sequence: 5
+          key: online-meeting
+          name: Offer a conference call
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>With conference calling enabled in Bloomerp, <strong>Create a Bloomerp meeting</strong>
+            adds a join link to each confirmed appointment. Leave it unchecked to enter
+            your own meeting link or a physical location.</p>
+          interaction:
+            highlights:
+              - {id: meeting, label: Create a Bloomerp meeting, selector: '[data-modal-instance-of="create-object-modal"] [data-booking-meeting]', allow_interaction: false}
+            tooltip_highlight_id: meeting
+            before: []
+            after: []
+
+        - sequence: 6
+          key: availability
+          name: Choose when people can book
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>How long should each appointment last? Enter the duration in minutes and check
+            the availability timezone below.</p>
+          interaction: *availability_interaction
+
+        - sequence: 7
+          key: add-hours
+          name: Add weekly hours
+          advance_mode: click
+          text: >-
+            <p>Under <strong>Weekly hours</strong>, use <strong>+ Hours</strong> beside a day
+            you’re free. Set the start and end times for that day. Date overrides let you make
+            exceptions, including days when you’re unavailable.</p>
+          interaction: *add_hours_interaction
+
+        - sequence: 8
+          key: activate-link
+          name: Activate the booking link
+          advance_mode: click
+          text: >-
+            <p>Ready for visitors? Turn on <strong>Active</strong> so guests can open the
+            page.</p>
+          interaction: *activate_link_interaction
+
+        - sequence: 9
+          key: save-link
+          name: Save the booking link
+          advance_mode: click
+          text: >-
+            <p>Save your changes to return to the list, where your new booking link now
+            appears. If you chose an email account for confirmations, fill in <strong>Email
+            message</strong> before saving.</p>
+          interaction: *save_link_interaction
+
+        - sequence: 10
+          key: share-link
+          name: Copy the public booking link
+          advance_mode: click
+          text: >-
+            <p>Now you can share the page with a guest using <strong>Copy booking
+            link</strong>. To review requests later, double-click the row and open
+            <strong>Submissions</strong>.</p>
+          interaction: *share_link_interaction
+
+        - sequence: 11
+          key: open-public-link
+          name: Open the visitor booking page
+          advance_mode: click
+          include_backdrop: false
+          text: >-
+            <p>Before you send it, use <strong>Open booking link</strong> to see the page as
+            your guest will.</p>
+          interaction: *open_public_link_interaction
+
+        - sequence: 12
+          key: visitor-overview
+          name: Check the appointment details
+          include_backdrop: false
+          text: >-
+            <p>Here’s what guests see first: the appointment title and duration beside the
+            calendar.</p>
+          interaction: *visitor_overview_interaction
+
+        - sequence: 13
+          key: visitor-date
+          name: Choose an available date
+          advance_mode: click
+          include_backdrop: false
+          is_optional: true
+          text: >-
+            <p>Pick an available date to see which times are free. The timezone above the
+            calendar tells guests how to read those times.</p>
+          interaction: *visitor_date_interaction
+
+        - sequence: 14
+          key: visitor-time
+          name: Preview a time slot
+          advance_mode: click
+          include_backdrop: false
+          is_optional: true
+          text: >-
+            <p>Choosing a time slot opens the guest’s booking form.</p>
+          interaction: *visitor_time_interaction
+
+        - sequence: 15
+          key: visitor-contact
+          name: Review the visitor form
+          include_backdrop: false
+          is_optional: true
+          text: >-
+            <p>Guests finish here with their name and email. With auto approval on, the
+            appointment is confirmed when they book. Otherwise, you’ll find their request
+            under <strong>Submissions</strong>.</p>
+          interaction: *visitor_contact_interaction

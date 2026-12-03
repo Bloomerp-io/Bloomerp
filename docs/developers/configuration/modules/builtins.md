@@ -192,24 +192,6 @@ Manage users, roles, and permissions within the ERP system.
 | `depth` | `0` |
 | `owner_app_label` | `bloomerp` |
 
-## Customer Relationship Management
-
-**ID** `crm`
-
-Manage your customer relationships effectively.
-
-| Field | Value |
-| --- | --- |
-| `enabled` | `True` |
-| `code` | `CRM` |
-| `icon` | `fa-users` |
-| `visible` | `True` |
-| `full_id` | `crm` |
-| `route_path` | `crm` |
-| `root_module_id` | `crm` |
-| `depth` | `0` |
-| `owner_app_label` | `bloomerp_modules` |
-
 ## Core CRM
 
 **ID** `core` · **Lookup ID** `crm.core`
@@ -248,21 +230,21 @@ All the models related to sales and leads
 | `depth` | `1` |
 | `owner_app_label` | `bloomerp_modules` |
 
-## Finance
+## Customer Relationship Management
 
-**ID** `finance`
+**ID** `crm`
 
-Financial management module of the application
+Manage your customer relationships effectively.
 
 | Field | Value |
 | --- | --- |
 | `enabled` | `True` |
-| `code` | `FIN` |
-| `icon` | `fa-solid fa-chart-line` |
+| `code` | `CRM` |
+| `icon` | `fa-users` |
 | `visible` | `True` |
-| `full_id` | `finance` |
-| `route_path` | `finance` |
-| `root_module_id` | `finance` |
+| `full_id` | `crm` |
+| `route_path` | `crm` |
+| `root_module_id` | `crm` |
 | `depth` | `0` |
 | `owner_app_label` | `bloomerp_modules` |
 
@@ -340,21 +322,21 @@ Everything related to accounting
 | `depth` | `1` |
 | `owner_app_label` | `bloomerp_modules` |
 
-## Human Resources
+## Finance
 
-**ID** `hrm`
+**ID** `finance`
 
-Complete HR system
+Financial management module of the application
 
 | Field | Value |
 | --- | --- |
 | `enabled` | `True` |
-| `code` | `HRM` |
-| `icon` | `fa-solid fa-user-tie` |
+| `code` | `FIN` |
+| `icon` | `fa-solid fa-chart-line` |
 | `visible` | `True` |
-| `full_id` | `hrm` |
-| `route_path` | `hrm` |
-| `root_module_id` | `hrm` |
+| `full_id` | `finance` |
+| `route_path` | `finance` |
+| `root_module_id` | `finance` |
 | `depth` | `0` |
 | `owner_app_label` | `bloomerp_modules` |
 
@@ -472,21 +454,21 @@ Time tracking, attendance, and leave management
 | `depth` | `1` |
 | `owner_app_label` | `bloomerp_modules` |
 
-## Manufacturing
+## Human Resources
 
-**ID** `manufacturing`
+**ID** `hrm`
 
-Manufacturing module for Bloomerp
+Complete HR system
 
 | Field | Value |
 | --- | --- |
 | `enabled` | `True` |
-| `code` | `MAN` |
-| `icon` | `fa-industry` |
+| `code` | `HRM` |
+| `icon` | `fa-solid fa-user-tie` |
 | `visible` | `True` |
-| `full_id` | `manufacturing` |
-| `route_path` | `manufacturing` |
-| `root_module_id` | `manufacturing` |
+| `full_id` | `hrm` |
+| `route_path` | `hrm` |
+| `root_module_id` | `hrm` |
 | `depth` | `0` |
 | `owner_app_label` | `bloomerp_modules` |
 
@@ -621,4 +603,22 @@ Manufacturing Orders and Execution
 | `route_path` | `manufacturing/shop_floor` |
 | `root_module_id` | `manufacturing` |
 | `depth` | `1` |
+| `owner_app_label` | `bloomerp_modules` |
+
+## Manufacturing
+
+**ID** `manufacturing`
+
+Manufacturing module for Bloomerp
+
+| Field | Value |
+| --- | --- |
+| `enabled` | `True` |
+| `code` | `MAN` |
+| `icon` | `fa-industry` |
+| `visible` | `True` |
+| `full_id` | `manufacturing` |
+| `route_path` | `manufacturing` |
+| `root_module_id` | `manufacturing` |
+| `depth` | `0` |
 | `owner_app_label` | `bloomerp_modules` |

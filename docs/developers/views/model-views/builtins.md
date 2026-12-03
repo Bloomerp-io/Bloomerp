@@ -148,7 +148,7 @@ Bulk upload objects from Access Control Policy
 
 **Template** `views/base_wizard.html`
 
-This view is registered on 202 routes. The table shows one example per route type.
+This view is registered on 207 routes. The table shows one example per route type.
 
 | Route type | URL pattern | Reverse name | Model | Module |
 | --- | --- | --- | --- | --- |
@@ -162,7 +162,7 @@ Create a new object from Access Control Policy
 
 **Template** `mixins/bloomerp_layout_form_mixin.html`
 
-This view is registered on 190 routes. The table shows one example per route type.
+This view is registered on 195 routes. The table shows one example per route type.
 
 | Route type | URL pattern | Reverse name | Model | Module |
 | --- | --- | --- | --- | --- |
@@ -176,7 +176,7 @@ List of records for Access Control Policy model
 
 **Template** `views/generic/model/bloomerp_list.html`
 
-This view is registered on 203 routes. The table shows one example per route type.
+This view is registered on 208 routes. The table shows one example per route type.
 
 | Route type | URL pattern | Reverse name | Model | Module |
 | --- | --- | --- | --- | --- |

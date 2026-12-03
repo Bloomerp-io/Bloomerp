@@ -230,9 +230,15 @@ class TestInboxCalendarView(InboxCalendarFixtures, BloomerpViewTestCase):
             button["data-booking-url"],
             drawer.wsgi_request.build_absolute_uri(booking.get_public_url()),
         )
+        links = markup.select('tr a[data-object-action-id="open_booking_link"]')
+        self.assertEqual(len(links), 1)
+        self.assertEqual(links[0].find_parent("tr"), button.find_parent("tr"))
+        self.assertEqual(links[0]["href"], booking.get_public_url())
+        self.assertEqual(links[0]["target"], "_blank")
+        self.assertIn("noopener", links[0]["rel"])
         self.assertNotContains(drawer, str(booking.public_token))
         token = get_token(drawer.wsgi_request).dataviews[BookingLink]
-        self.assertEqual(token.object_actions, ["share_booking_link"])
+        self.assertEqual(token.object_actions, ["share_booking_link", "open_booking_link"])
         self.assertEqual(token.dataview_actions, ["add"])
         self.assertContains(drawer, "data-dataview-create-button")
         create_url = drawer.context["create_component_url"]
@@ -263,12 +269,12 @@ class TestInboxCalendarView(InboxCalendarFixtures, BloomerpViewTestCase):
         return True
 
     def booking_context_headers(self, drawer: HttpResponse) -> dict[str, str]:
-        """Read the context carried by the drawer's shared HTMX container."""
+        """Read the authorization context shared by the drawer and its nested views."""
         container = BeautifulSoup(drawer.content, "html.parser").select_one(
             '[data-content-type-id][hx-headers]',
         )
         self.assertIsNotNone(container)
-        return json.loads(container["hx-headers"])
+        return {REQUEST_TOKEN_HEADER: json.loads(container["hx-headers"])[REQUEST_TOKEN_HEADER]}
 
     def booking_row_detail_url(self, drawer: HttpResponse, booking: BookingLink) -> str:
         """Read the ordinary detail URL used by the drawer's double-click handler."""
@@ -565,6 +571,7 @@ class TestInboxCalendarView(InboxCalendarFixtures, BloomerpViewTestCase):
         self.assertEqual([booking.title for booking in drawer.context["queryset"]], ["Organized consultation"])
         self.assertNotContains(drawer, "data-dataview-create-button")
         self.assertNotContains(drawer, "Copy booking link")
+        self.assertNotContains(drawer, "Open booking link")
         booking = BookingLink.objects.get(title="Organized consultation")
         self.assertNotContains(drawer, booking.get_public_url())
         return True

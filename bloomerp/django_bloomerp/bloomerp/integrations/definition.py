@@ -13,6 +13,7 @@ from django import forms
 from django.db.models import ForeignKey, Model
 from django.http import HttpRequest
 from pydantic import (
+    AliasChoices,
     BaseModel,
     ConfigDict,
     Field,
@@ -230,7 +231,20 @@ class _ConnectedResourceContext:
 
 
 @dataclass(frozen=True, kw_only=True)
-class SynchronizationContext(_ConnectedResourceContext):
+class _ManualSyncContext(_ConnectedResourceContext):
+    """Expose the optional input from the manual action to its handler."""
+
+    form_data: Mapping[str, Any] = field(
+        default_factory=dict,
+        repr=False,
+        metadata={
+            "description": "Cleaned fields from the submitted manual form. Empty for actions without a form and for scheduled or on-connect runs."
+        },
+    )
+
+
+@dataclass(frozen=True, kw_only=True)
+class ConnectionSyncContext(_ManualSyncContext):
     """Supply the trigger and resume position for a manual or automatic operation."""
 
     trigger: Literal["manual", "scheduled", "on_connect"] = field(
@@ -247,7 +261,7 @@ class SynchronizationContext(_ConnectedResourceContext):
 
 
 @dataclass(frozen=True, kw_only=True)
-class RecordSynchronizationContext(_ConnectedResourceContext):
+class RecordSyncContext(_ManualSyncContext):
     """Supply the selected row alongside the connected instance that authorizes it."""
 
     record: Model = field(
@@ -258,7 +272,7 @@ class RecordSynchronizationContext(_ConnectedResourceContext):
 
 
 @dataclass(frozen=True, kw_only=True)
-class SynchronizationResult:
+class SyncResult:
     """Report processed records and the durable position reached by a successful run."""
 
     processed: int = field(
@@ -359,7 +373,7 @@ class WebhookPayloadError(ValueError):
 
 
 @dataclass(frozen=True, kw_only=True)
-class WebhookSynchronizationContext(_ConnectedResourceContext):
+class WebhookContext(_ConnectedResourceContext):
     """Supply one matching event and its resolved connection to the webhook handler."""
 
     event: WebhookEvent = field(
@@ -375,7 +389,35 @@ class WebhookSynchronizationContext(_ConnectedResourceContext):
     )
 
 
-class _SynchronizationOperation(BaseModel):
+RecordChangeEvent = Literal["create", "update", "delete"]
+
+
+@dataclass(frozen=True, kw_only=True)
+class RecordChangeContext(_ConnectedResourceContext):
+    """Describe a committed local change, including the identity of a deleted record."""
+
+    event_id: str = field(
+        metadata={
+            "description": "Stable delivery identity to use for provider-side idempotency across retries."
+        }
+    )
+    event: RecordChangeEvent = field(
+        metadata={"description": "Local model event that triggered this operation."}
+    )
+    record_id: str = field(
+        metadata={
+            "description": "Local primary key of the changed row, captured as text before deletion."
+        }
+    )
+    snapshot: Mapping[str, JsonValue] = field(
+        repr=False,
+        metadata={
+            "description": "Values of snapshot_fields after a save or immediately before a delete, keyed by local field name."
+        },
+    )
+
+
+class _IntegrationOperation(BaseModel):
     """Declare the identity and credential requirements common to integration operations."""
 
     model_config = ConfigDict(extra="forbid")
@@ -385,8 +427,9 @@ class _SynchronizationOperation(BaseModel):
         description="Stable operation ID used within this integration to identify runs.",
     )
     name: str = Field(
+        default_factory=lambda data: data.get("id", ""),
         min_length=1,
-        description="Human-readable operation label, such as Import orders or Apply product update.",
+        description="Human-readable operation label. Defaults to the operation ID.",
     )
     description: str | None = Field(
         default=None,
@@ -403,99 +446,125 @@ class _SynchronizationOperation(BaseModel):
     )
 
 
-class RecordSynchronization(_SynchronizationOperation):
-    """Declare a user-initiated object action on a record belonging to a connected resource."""
+class _ManualSyncOperation(_IntegrationOperation):
+    """Configure form input for operations with a user-facing action."""
 
-    type: Literal["record"] = Field(
-        default="record",
-        description="Identify an operation invoked on one selected record.",
+    name: str = Field(
+        min_length=1, description="Label shown on the synchronization action."
     )
+
+    manual_form: builtins.type[forms.BaseForm] | None = Field(
+        default=None,
+        description="Optional Django form displayed when a user starts this action. Its cleaned fields are available as context.form_data for that run.",
+    )
+
+
+class _RecordOperation(_IntegrationOperation):
+    """Resolve the connected resource through a forward relation on the local record."""
+
     model: builtins.type[Model] = Field(
-        description="Concrete Django model on which to offer the synchronization action."
+        description="Concrete Django model whose records belong to the connected resource."
     )
     connection_field: str = Field(
         min_length=1,
         description="Name of the forward foreign key or one-to-one field from the selected row to the integration's connected model.",
     )
-    handler: Callable[[RecordSynchronizationContext], None] = Field(
-        description="Synchronize the selected record using the resolved connection and credential. Return on success or raise on failure."
+
+    def validate_connection_field(self, connected_model: type[Model]) -> None:
+        """Verify that the declared relation points to the integration's connected model."""
+        _validate_connection_field(self.model, self.connection_field, connected_model)
+
+
+def _validate_connection_field(
+    model: type[Model], connection_field: str, connected_model: type[Model]
+) -> None:
+    """Check that the local record points to the integration's connected model."""
+    if model is Model or model._meta.abstract:
+        raise ValueError("A record operation requires a concrete model.")
+    relation = next(
+        (f for f in model._meta.concrete_fields if f.name == connection_field), None
+    )
+    if (
+        not isinstance(relation, ForeignKey)
+        or relation.remote_field.model is not connected_model
+    ):
+        raise ValueError(
+            f"{model._meta.label}.{connection_field} must be a forward foreign key "
+            f"or one-to-one field to {connected_model._meta.label}."
+        )
+
+
+def _validate_schedule(schedule: str, operation_id: str) -> None:
+    """Check that Celery can execute the declared five-part cron schedule."""
+    try:
+        crontab(**parse_cron_schedule(schedule, source_key=operation_id))
+    except (ParseException, ValueError, ZeroDivisionError) as error:
+        raise ValueError(
+            f"Invalid cron schedule for operation {operation_id!r}."
+        ) from error
+
+
+class ManualSync(_ManualSyncOperation):
+    """Offer a sync action on the connection, or on one of its related records."""
+
+    model: type[Model] | None = Field(
+        default=None,
+        description="Related record model for a row action. Omit to put the action on the connected model.",
+    )
+    connection_field: str | None = Field(
+        default=None,
+        min_length=1,
+        description="Forward relation on model pointing to the connected resource. Required when model is set.",
+    )
+    handler: (
+        Callable[[ConnectionSyncContext], SyncResult]
+        | Callable[[RecordSyncContext], None]
+    ) = Field(
+        description="For a connection, accept ConnectionSyncContext and return SyncResult. For a related row, accept RecordSyncContext and return None.",
     )
     is_visible: RecordActionVisibility | None = Field(
         default=None,
-        description="Optional object-action visibility rule evaluated with ObjectActionContext. Omit to use the normal action eligibility checks.",
-    )
-
-    def validate_connection_field(self, connected_model: builtins.type[Model]) -> None:
-        """Check that the action's record has a named forward relation to the integration model."""
-        if self.model is Model or self.model._meta.abstract:
-            raise ValueError(
-                f"Record synchronization {self.id!r} requires a concrete record model."
-            )
-        relation = next(
-            (
-                f
-                for f in self.model._meta.concrete_fields
-                if f.name == self.connection_field
-            ),
-            None,
-        )
-        if (
-            not isinstance(relation, ForeignKey)
-            or relation.remote_field.model is not connected_model
-        ):
-            raise ValueError(
-                f"Record synchronization {self.id!r} requires {self.model._meta.label}.{self.connection_field} "
-                f"to be a forward foreign key or one-to-one field to {connected_model._meta.label}."
-            )
-
-
-class Synchronization(_SynchronizationOperation):
-    """Configure a manual, scheduled or initial synchronization on a connected resource."""
-
-    type: Literal["manual", "automatic", "both"] = Field(
-        default="manual",
-        description="Manual runs are user-initiated. Automatic runs can follow connection or a schedule.",
-    )
-    handler: Callable[[SynchronizationContext], SynchronizationResult] = Field(
-        description="Process records for the connected resource and return the processed count and resume position."
-    )
-    default_interval: str | None = Field(
-        default=None,
-        description="Default five-part cron expression for recurring runs. Omit it for an operation without a default schedule.",
-    )
-    sync_on_connect: bool = Field(
-        default=False,
-        description="Queue an initial run after the resource connection is committed.",
+        description="Optional visibility check for the object action, in addition to the connection's eligibility checks.",
     )
 
     @model_validator(mode="after")
-    def validate_automatic_settings(self) -> Self:
-        """Reject automatic defaults for manual actions and schedules Celery cannot execute."""
-        if self.type == "manual" and (
-            self.default_interval is not None or self.sync_on_connect
-        ):
+    def validate_record_target(self) -> Self:
+        """Require both parts of a record target or default to a connection action."""
+        if (self.model is None) != (self.connection_field is None):
             raise ValueError(
-                "A manual synchronization cannot request a schedule or an initial run."
+                "Supply model and connection_field together for a record action."
             )
-        if self.default_interval is not None:
-            try:
-                crontab(
-                    **parse_cron_schedule(self.default_interval, source_key=self.id)
-                )
-            except (ParseException, ValueError, ZeroDivisionError) as error:
-                raise ValueError(
-                    f"Invalid cron schedule for synchronization {self.id!r}."
-                ) from error
         return self
 
 
-class WebhookSynchronization(_SynchronizationOperation):
+class AutomaticSync(_IntegrationOperation):
+    """Run a connection handler on a schedule, immediately after connection, or both."""
+
+    schedule: str | None = Field(
+        default=None,
+        description="Five-part cron expression for recurring runs on each active connection.",
+    )
+    on_connect: bool = Field(
+        default=False,
+        description="Request an initial run when the connection is committed.",
+    )
+    handler: Callable[[ConnectionSyncContext], SyncResult] = Field(
+        description="Process the connected resource with this operation's checkpoint and return the new progress.",
+    )
+
+    @model_validator(mode="after")
+    def validate_triggers(self) -> Self:
+        """Require at least one automatic trigger and validate any cron expression."""
+        if self.schedule is None and not self.on_connect:
+            raise ValueError("An automatic sync requires schedule or on_connect=True.")
+        if self.schedule is not None:
+            _validate_schedule(self.schedule, self.id)
+        return self
+
+
+class OnWebhook(_IntegrationOperation):
     """Apply one provider notification matching a declared topic to a connected resource."""
 
-    type: Literal["webhook"] = Field(
-        default="webhook",
-        description="Identify operations invoked by verified webhook deliveries.",
-    )
     topics: tuple[str, ...] = Field(
         min_length=1,
         description="Provider topic names accepted by this handler, such as products/update.",
@@ -510,7 +579,7 @@ class WebhookSynchronization(_SynchronizationOperation):
     ] = Field(
         description="Return a verified event delivery or the provider's endpoint challenge response. Raise WebhookVerificationError for invalid authentication or WebhookPayloadError for malformed data."
     )
-    handler: Callable[[WebhookSynchronizationContext], None] = Field(
+    handler: Callable[[WebhookContext], None] = Field(
         description="Apply the matching event using its data or fetch the affected record. Return on success or raise on failure."
     )
 
@@ -525,6 +594,109 @@ class WebhookSynchronization(_SynchronizationOperation):
                 "Webhook topics must be nonblank and unique within an operation."
             )
         return topics
+
+
+class OnRecordChange(_RecordOperation):
+    """React after a local record save or delete commits."""
+
+    events: tuple[RecordChangeEvent, ...] = Field(
+        min_length=1, description="Local lifecycle events the handler should receive."
+    )
+    watch_fields: tuple[str, ...] = Field(
+        default=(),
+        description="On update, run when a listed field changes. Empty means any field. Create and delete events ignore this filter.",
+    )
+    snapshot_fields: tuple[str, ...] = Field(
+        default=(),
+        description="Concrete fields to capture for the handler, including any external ID needed after a delete.",
+    )
+    handler: Callable[[RecordChangeContext], None] = Field(
+        description="React to the captured event using the related connection's credential and the declared snapshot."
+    )
+
+    @model_validator(mode="after")
+    def validate_event_fields(self) -> Self:
+        """Reject duplicate events and field names that cannot be captured from the row."""
+        if len(set(self.events)) != len(self.events):
+            raise ValueError("Record change events must be unique within an operation.")
+        fields = {field.name for field in self.model._meta.concrete_fields}
+        for names in (self.watch_fields, self.snapshot_fields):
+            if unknown := set(names) - fields:
+                raise ValueError(
+                    f"Unknown record fields on {self.model._meta.label}: {sorted(unknown)}"
+                )
+        return self
+
+
+# The 1.20.4 executor and installed providers still use these declaration classes.
+class RecordSynchronization(_ManualSyncOperation, _RecordOperation):
+    """Declare a user-initiated object action on a record belonging to a connected resource."""
+
+    type: Literal["record"] = Field(
+        default="record",
+        description="Identify an operation invoked on one selected record.",
+    )
+    handler: Callable[[RecordSyncContext], None] = Field(
+        description="Synchronize the selected record using the resolved connection and credential. Return on success or raise on failure."
+    )
+    is_visible: RecordActionVisibility | None = Field(
+        default=None,
+        description="Optional object-action visibility rule evaluated with ObjectActionContext. Omit to use the normal action eligibility checks.",
+    )
+
+
+class Synchronization(_ManualSyncOperation):
+    """Configure a manual, scheduled or initial synchronization on a connected resource."""
+
+    type: Literal["manual", "automatic", "both"] = Field(
+        default="manual",
+        description="Manual runs are user-initiated. Automatic runs can follow connection or a schedule.",
+    )
+    handler: Callable[[ConnectionSyncContext], SyncResult] = Field(
+        description="Process records for the connected resource and return the processed count and resume position."
+    )
+    default_interval: str | None = Field(
+        default=None,
+        description="Default five-part cron expression for recurring runs. Omit it for an operation without a default schedule.",
+    )
+    sync_on_connect: bool = Field(
+        default=False,
+        description="Queue an initial run after the resource connection is committed.",
+    )
+
+    @model_validator(mode="after")
+    def validate_automatic_settings(self) -> Self:
+        """Reject automatic defaults for manual actions and schedules Celery cannot execute."""
+        if self.type == "automatic" and self.manual_form is not None:
+            raise ValueError(
+                "An automatic-only synchronization cannot have a manual form."
+            )
+        if self.type == "manual" and (
+            self.default_interval is not None or self.sync_on_connect
+        ):
+            raise ValueError(
+                "A manual synchronization cannot request a schedule or an initial run."
+            )
+        if self.default_interval is not None:
+            _validate_schedule(self.default_interval, self.id)
+        return self
+
+
+class WebhookSynchronization(OnWebhook):
+    """Accept the webhook discriminator used by 1.20.4 provider declarations."""
+
+    type: Literal["webhook"] = Field(
+        default="webhook", description="Legacy webhook discriminator."
+    )
+
+
+IntegrationOperation = ManualSync | AutomaticSync | OnWebhook | OnRecordChange
+_LegacyOperation = Synchronization | RecordSynchronization | WebhookSynchronization
+
+SynchronizationContext = ConnectionSyncContext
+RecordSynchronizationContext = RecordSyncContext
+WebhookSynchronizationContext = WebhookContext
+SynchronizationResult = SyncResult
 
 
 class BloomerpIntegrationDefinition(RegistryDefinition):
@@ -556,30 +728,39 @@ class BloomerpIntegrationDefinition(RegistryDefinition):
     with local writes. Provider-side effects should use the provider's idempotency mechanism.
 
     <!--START_BLOOMERP_EXAMPLE title="Pull a Shopify catalog, push a product and apply product webhooks" kind="extension"-->
-    Call this function at app startup. The example app supplies the form and handlers.
-    The catalog handler takes a SynchronizationContext and returns its progress.
-    The push handler takes a RecordSynchronizationContext with the selected product
+    The example app supplies the forms and handlers.
+    Pull now and the hourly pull share pull_product_catalog and its ConnectionSyncContext.
+    Only the button opens CatalogPullForm. The hourly operation also runs on connection.
+    Each operation ID owns its checkpoint, so a filtered manual pull and the hourly
+    import can resume independently.
+    The push handler takes a RecordSyncContext with the selected product
     in record and its ShopifyStore in instance. The optional can_push_product hook
     receives the ObjectActionContext for the product row.
     The verifier authenticates the raw request and returns a WebhookDelivery with
     the shop domain as each event's resource_key. The product-update handler takes
-    a WebhookSynchronizationContext, reads the changed fields from context.event.data,
+    a WebhookContext, reads the changed fields from context.event.data,
     and can fetch missing fields using context.credential.
+    OnRecordChange captures declared fields at save or delete and delivers after commit.
+    Its snapshot carries the Shopify GID after deletion. Use context.event_id for
+    idempotency on retries. Bulk writes that bypass save bypass save-based triggers.
+    Writes by a handler suppress reactions back to its originating connection.
+    Personal connections follow the initiating actor. Background writes without an
+    actor use only shared connections, under the installer's permissions.
 
     ```python
     from django.apps import apps
 
     from bloomerp.integrations.definition import (
         INTEGRATION_REGISTRY, BloomerpIntegrationDefinition, RedirectAuthorization,
-        RecordSynchronization, Synchronization, WebhookSynchronization,
+        ManualSync, AutomaticSync, OnWebhook, OnRecordChange,
     )
 
 
     def register_shopify() -> None:
         '''Register store authorization, catalog pulls, product pushes and update deliveries.'''
-        from apps.shopify.forms import StoreConnectionForm
+        from apps.shopify.forms import CatalogPullForm, StoreConnectionForm
         from apps.shopify.handlers import (
-            apply_product_update, can_push_product, complete_consent, pull_product_catalog,
+            apply_product_update, can_push_product, complete_consent, delete_product_in_shopify, pull_product_catalog,
             push_product, start_consent, verify_and_parse_shopify,
         )
 
@@ -590,17 +771,23 @@ class BloomerpIntegrationDefinition(RegistryDefinition):
             identity_field="shopify_gid",
             setup_form=StoreConnectionForm,
             authorization=RedirectAuthorization(start=start_consent, complete=complete_consent),
-            synchronizations=(
-                Synchronization(
-                    id="pull_products",
-                    name="Pull product catalog",
-                    type="both",
+            operations=(
+                ManualSync(
+                    id="pull_products_now",
+                    name="Pull products now",
+                    handler=pull_product_catalog,
+                    manual_form=CatalogPullForm,
+                    required_scopes=frozenset({"read_products"}),
+                ),
+                AutomaticSync(
+                    id="pull_products_hourly",
+                    name="Pull products hourly",
+                    schedule="0 * * * *",
+                    on_connect=True,
                     handler=pull_product_catalog,
                     required_scopes=frozenset({"read_products"}),
-                    default_interval="0 * * * *",
-                    sync_on_connect=True,
                 ),
-                RecordSynchronization(
+                ManualSync(
                     id="push_product",
                     name="Push to Shopify",
                     model=apps.get_model("shopify", "ShopifyProduct"),
@@ -609,15 +796,23 @@ class BloomerpIntegrationDefinition(RegistryDefinition):
                     is_visible=can_push_product,
                     required_scopes=frozenset({"write_products"}),
                 ),
-                WebhookSynchronization(
+                OnWebhook(
                     id="webhook_product_update",
                     name="Apply Shopify product update",
-                    type="webhook",
                     topics=("products/update",),
                     resource_key_field="myshopify_domain",
                     verify_and_parse=verify_and_parse_shopify,
                     handler=apply_product_update,
                     required_scopes=frozenset({"read_products"}),
+                ),
+                OnRecordChange(
+                    id="delete_product_in_shopify",
+                    model=apps.get_model("shopify", "ShopifyProduct"),
+                    connection_field="store",
+                    events=("delete",),
+                    snapshot_fields=("shopify_gid",),
+                    required_scopes=frozenset({"write_products"}),
+                    handler=delete_product_in_shopify,
                 ),
             ),
         ))
@@ -724,18 +919,30 @@ class BloomerpIntegrationDefinition(RegistryDefinition):
         default=None,
         description="Revoke the entire grant. Unlinking one resource may leave other resources using it.",
     )
-    synchronizations: tuple[
-        Synchronization | RecordSynchronization | WebhookSynchronization, ...
-    ] = Field(
+    operations: tuple[IntegrationOperation | _LegacyOperation, ...] = Field(
         default=(),
+        validation_alias=AliasChoices("operations", "synchronizations"),
         description="Operations available on a connected resource. Each operation ID must be unique within this integration.",
     )
 
+    @property
+    def synchronizations(self) -> tuple[IntegrationOperation | _LegacyOperation, ...]:
+        """Expose operations under the original provider definition field name."""
+        return self.operations
+
+    @synchronizations.setter
+    def synchronizations(
+        self, operations: tuple[IntegrationOperation | _LegacyOperation, ...]
+    ) -> None:
+        """Preserve assignment through the original 1.20.4 field name."""
+        self.operations = operations
+
     def get_operation(
-        self, operation_id: str,
-    ) -> Synchronization | RecordSynchronization | WebhookSynchronization | None:
-        """Find a declared synchronization by its provider-local ID, or return None."""
-        for operation in self.synchronizations:
+        self,
+        operation_id: str,
+    ) -> IntegrationOperation | _LegacyOperation | None:
+        """Find a declared operation by its provider-local ID, or return None."""
+        for operation in self.operations:
             if operation.id == operation_id:
                 return operation
         return None
@@ -750,22 +957,28 @@ class BloomerpIntegrationDefinition(RegistryDefinition):
             raise ValueError(
                 f"{self.model._meta.label} has no concrete field {self.identity_field!r}."
             )
-        for operation in self.synchronizations:
-            if isinstance(operation, RecordSynchronization):
+        for operation in self.operations:
+            if isinstance(operation, _RecordOperation):
                 operation.validate_connection_field(self.model)
+            elif (
+                isinstance(operation, ManualSync)
+                and operation.model is not None
+                and operation.connection_field is not None
+            ):
+                _validate_connection_field(
+                    operation.model, operation.connection_field, self.model
+                )
             if (
-                isinstance(operation, WebhookSynchronization)
+                isinstance(operation, OnWebhook)
                 and operation.resource_key_field is not None
                 and operation.resource_key_field not in model_fields
             ):
                 raise ValueError(
                     f"{self.model._meta.label} has no concrete webhook resource key field {operation.resource_key_field!r}."
                 )
-        ids = [operation.id for operation in self.synchronizations]
+        ids = [operation.id for operation in self.operations]
         if len(set(ids)) != len(ids):
-            raise ValueError(
-                "Synchronization IDs must be unique within an integration."
-            )
+            raise ValueError("Operation IDs must be unique within an integration.")
         return self
 
 
@@ -776,7 +989,10 @@ class BloomerpIntegrationRegistry(BaseRegistry[BloomerpIntegrationDefinition]):
         """Register a provider under its canonical ID so callbacks and lookups agree."""
         if key != obj.id:
             raise ValueError("Integration registry ID must match the definition ID.")
-        from bloomerp.integrations.execution import integration_actions
+        from bloomerp.integrations.execution import (
+            integration_actions,
+            refresh_record_hooks,
+        )
 
         actions = integration_actions(obj)
         if any(registry.get(action.id) is not None for registry, action in actions):
@@ -784,14 +1000,19 @@ class BloomerpIntegrationRegistry(BaseRegistry[BloomerpIntegrationDefinition]):
         super()._register(key, obj)
         for registry, action in actions:
             registry.register(action)
+        refresh_record_hooks()
 
     def unregister(self, key: str) -> BloomerpIntegrationDefinition:
         """Remove the integration and its generated toolbar and record actions."""
-        from bloomerp.integrations.execution import integration_actions
+        from bloomerp.integrations.execution import (
+            integration_actions,
+            refresh_record_hooks,
+        )
 
         definition = super().unregister(key)
         for registry, action in integration_actions(definition):
             registry.unregister(action.id)
+        refresh_record_hooks()
         return definition
 
     def clear(self) -> None:

@@ -6,30 +6,39 @@ See the [built-in reference](builtins.md) for the definition fields and availabl
 
 ## Pull a Shopify catalog, push a product and apply product webhooks
 
-Call this function at app startup. The example app supplies the form and handlers.
-The catalog handler takes a SynchronizationContext and returns its progress.
-The push handler takes a RecordSynchronizationContext with the selected product
+The example app supplies the forms and handlers.
+Pull now and the hourly pull share pull_product_catalog and its ConnectionSyncContext.
+Only the button opens CatalogPullForm. The hourly operation also runs on connection.
+Each operation ID owns its checkpoint, so a filtered manual pull and the hourly
+import can resume independently.
+The push handler takes a RecordSyncContext with the selected product
 in record and its ShopifyStore in instance. The optional can_push_product hook
 receives the ObjectActionContext for the product row.
 The verifier authenticates the raw request and returns a WebhookDelivery with
 the shop domain as each event's resource_key. The product-update handler takes
-a WebhookSynchronizationContext, reads the changed fields from context.event.data,
+a WebhookContext, reads the changed fields from context.event.data,
 and can fetch missing fields using context.credential.
+OnRecordChange captures declared fields at save or delete and delivers after commit.
+Its snapshot carries the Shopify GID after deletion. Use context.event_id for
+idempotency on retries. Bulk writes that bypass save bypass save-based triggers.
+Writes by a handler suppress reactions back to its originating connection.
+Personal connections follow the initiating actor. Background writes without an
+actor use only shared connections, under the installer's permissions.
 
 ```python
 from django.apps import apps
 
 from bloomerp.integrations.definition import (
     INTEGRATION_REGISTRY, BloomerpIntegrationDefinition, RedirectAuthorization,
-    RecordSynchronization, Synchronization, WebhookSynchronization,
+    ManualSync, AutomaticSync, OnWebhook, OnRecordChange,
 )
 
 
 def register_shopify() -> None:
     '''Register store authorization, catalog pulls, product pushes and update deliveries.'''
-    from apps.shopify.forms import StoreConnectionForm
+    from apps.shopify.forms import CatalogPullForm, StoreConnectionForm
     from apps.shopify.handlers import (
-        apply_product_update, can_push_product, complete_consent, pull_product_catalog,
+        apply_product_update, can_push_product, complete_consent, delete_product_in_shopify, pull_product_catalog,
         push_product, start_consent, verify_and_parse_shopify,
     )
 
@@ -40,17 +49,23 @@ def register_shopify() -> None:
         identity_field="shopify_gid",
         setup_form=StoreConnectionForm,
         authorization=RedirectAuthorization(start=start_consent, complete=complete_consent),
-        synchronizations=(
-            Synchronization(
-                id="pull_products",
-                name="Pull product catalog",
-                type="both",
+        operations=(
+            ManualSync(
+                id="pull_products_now",
+                name="Pull products now",
+                handler=pull_product_catalog,
+                manual_form=CatalogPullForm,
+                required_scopes=frozenset({"read_products"}),
+            ),
+            AutomaticSync(
+                id="pull_products_hourly",
+                name="Pull products hourly",
+                schedule="0 * * * *",
+                on_connect=True,
                 handler=pull_product_catalog,
                 required_scopes=frozenset({"read_products"}),
-                default_interval="0 * * * *",
-                sync_on_connect=True,
             ),
-            RecordSynchronization(
+            ManualSync(
                 id="push_product",
                 name="Push to Shopify",
                 model=apps.get_model("shopify", "ShopifyProduct"),
@@ -59,15 +74,23 @@ def register_shopify() -> None:
                 is_visible=can_push_product,
                 required_scopes=frozenset({"write_products"}),
             ),
-            WebhookSynchronization(
+            OnWebhook(
                 id="webhook_product_update",
                 name="Apply Shopify product update",
-                type="webhook",
                 topics=("products/update",),
                 resource_key_field="myshopify_domain",
                 verify_and_parse=verify_and_parse_shopify,
                 handler=apply_product_update,
                 required_scopes=frozenset({"read_products"}),
+            ),
+            OnRecordChange(
+                id="delete_product_in_shopify",
+                model=apps.get_model("shopify", "ShopifyProduct"),
+                connection_field="store",
+                events=("delete",),
+                snapshot_fields=("shopify_gid",),
+                required_scopes=frozenset({"write_products"}),
+                handler=delete_product_in_shopify,
             ),
         ),
     ))

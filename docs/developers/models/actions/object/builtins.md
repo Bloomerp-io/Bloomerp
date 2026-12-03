@@ -319,7 +319,7 @@ Synchronize phone numbers from this connection's carrier.
 | `method` | `POST` |
 | `icon` | `fa-solid fa-rotate` |
 
-## Copy booking link
+## share_booking_link
 
 **ID** `share_booking_link`
 
@@ -330,6 +330,16 @@ Copy the public booking URL for this record to the clipboard.
 | Field | Value |
 | --- | --- |
 | `icon` | `fa-solid fa-link` |
+
+## open_booking_link
+
+**ID** `open_booking_link`
+
+**Models** `bloomerp.bookinglink`
+
+| Field | Value |
+| --- | --- |
+| `icon` | `fa-solid fa-arrow-up-right-from-square` |
 
 ## Approve booking
 

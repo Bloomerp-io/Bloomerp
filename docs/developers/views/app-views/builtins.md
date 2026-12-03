@@ -124,6 +124,26 @@ Route the raw request to the selected provider's authenticated protocol handler.
 | --- | --- | --- | --- | --- |
 | `app` | `/communication/voip/<uuid:connection_id>/voice/` | `voip_voice` | — | — |
 
+## integration_callback
+
+`bloomerp.views.integrations.callback.integration_callback`
+
+Consume the consent attempt and connect resources returned by its provider.
+
+| Route type | URL pattern | Reverse name | Model | Module |
+| --- | --- | --- | --- | --- |
+| `app` | `/integrations/<str:integration_id>/callback/` | `integration_callback` | — | — |
+
+## integration_webhook
+
+`bloomerp.views.integrations.webhook.integration_webhook`
+
+Verify the raw delivery before routing its events to unambiguous active connections.
+
+| Route type | URL pattern | Reverse name | Model | Module |
+| --- | --- | --- | --- | --- |
+| `app` | `/integrations/<str:integration_id>/webhooks/<str:operation_id>/` | `integration_webhook` | — | — |
+
 ## CreateTileView
 
 `bloomerp.views.workspaces.create_tile.CreateTileView`

@@ -4,6 +4,11 @@
 
 - [ActivityLog](#activitylog)
 - [ApplicationField](#applicationfield)
+- [BloomerpIntegrationConnection](#bloomerpintegrationconnection) · Internal
+- [BloomerpIntegrationCredential](#bloomerpintegrationcredential) · Internal
+- [BloomerpIntegrationGrant](#bloomerpintegrationgrant) · Internal
+- [BloomerpIntegrationRecordChange](#bloomerpintegrationrecordchange) · Internal
+- [BloomerpIntegrationWebhookSubscription](#bloomerpintegrationwebhooksubscription) · Internal
 - [Bookmark](#bookmark)
 - [DocumentTemplateStyling](#documenttemplatestyling)
 - [EmailAuthorizationRequest](#emailauthorizationrequest) · Internal
@@ -84,6 +89,146 @@ and other useful information.
 | `db_field_type` | `CharField` | `db_field_type` | Yes | — |
 | `db_column` | `CharField` | `db_column` | Yes | — |
 | `advanced_rendering` | `CodeField` | `advanced_rendering` | Yes | Optional HTML/Django template. Use {{ value }} for the field value. For example: <span class="text-red-600">{{ value }}</span>. Leave empty to use the normal field rendering. |
+
+## BloomerpIntegrationConnection
+
+`bloomerp.models.integrations.connection.BloomerpIntegrationConnection`
+
+**Internal model**
+
+Link a target to its shared grant or to one grant per personal owner.
+
+**Database table** `bloomerp_integration_connection`
+
+| Field | Type | Column | Nullable | Description |
+| --- | --- | --- | --- | --- |
+| `id` | `UUIDField` | `id` | No | — |
+| `datetime_created` | `DateTimeField` | `datetime_created` | No | — |
+| `datetime_updated` | `DateTimeField` | `datetime_updated` | No | — |
+| `created_by` | `UserField` to `bloomerp.User` | `created_by_id` | Yes | — |
+| `updated_by` | `UserField` to `bloomerp.User` | `updated_by_id` | Yes | — |
+| `integration_id` | `CharField` | `integration_id` | No | Integration copied from the grant to enforce target uniqueness across grants. |
+| `owner` | `ForeignKey` to `bloomerp.User` | `owner_id` | Yes | Personal owner copied from the grant. Empty for a shared connection. |
+| `grant` | `ForeignKey` to `bloomerp.BloomerpIntegrationGrant` | `grant_id` | No | Provider grant used when synchronizing this resource. |
+| `content_type` | `ForeignKey` to `contenttypes.ContentType` | `content_type_id` | No | Django model of the local record created or selected during connection. |
+| `object_id` | `CharField` | `object_id` | No | Primary key of the connected local record, stored as text. |
+| `external_resource_id` | `CharField` | `external_resource_id` | No | Verified provider resource ID matched when reconnecting this record. |
+| `checkpoints` | `JSONField` | `checkpoints` | No | Last successful resume position by synchronization ID. |
+| `webhook_receipts` | `JSONField` | `webhook_receipts` | No | Most recent 512 processed event keys per webhook operation. |
+| `content_object` | `GenericForeignKey` | — | — | — |
+| `files` | `GenericRelation` to `bloomerp.FileReference` | — | — | — |
+| `comments` | `GenericRelation` to `bloomerp.Comment` | — | — | — |
+| `object_labels` | `BloomerpLabelsField` | — | — | — |
+
+## BloomerpIntegrationCredential
+
+`bloomerp.models.integrations.credential.BloomerpIntegrationCredential`
+
+**Internal model**
+
+Persist one named credential and expose decrypted values only on explicit read.
+
+**Database table** `bloomerp_integration_credential`
+
+| Field | Type | Column | Nullable | Description |
+| --- | --- | --- | --- | --- |
+| `id` | `UUIDField` | `id` | No | — |
+| `datetime_created` | `DateTimeField` | `datetime_created` | No | — |
+| `datetime_updated` | `DateTimeField` | `datetime_updated` | No | — |
+| `created_by` | `UserField` to `bloomerp.User` | `created_by_id` | Yes | — |
+| `updated_by` | `UserField` to `bloomerp.User` | `updated_by_id` | Yes | — |
+| `grant` | `ForeignKey` to `bloomerp.BloomerpIntegrationGrant` | `grant_id` | No | Grant that owns this credential and its permissions. |
+| `name` | `CharField` | `name` | No | Name requested by a synchronization's credential_name. |
+| `ciphertext` | `BinaryField` | `ciphertext` | No | Encrypted provider secret mapping written by set_credential(). |
+| `scopes` | `JSONField` | `scopes` | No | Permission names actually granted by the provider for this credential. |
+| `expires_at` | `DateTimeField` | `expires_at` | Yes | Access credential expiry when reported by the provider. |
+| `refresh_expires_at` | `DateTimeField` | `refresh_expires_at` | Yes | Refresh credential expiry when reported by the provider. |
+| `files` | `GenericRelation` to `bloomerp.FileReference` | — | — | — |
+| `comments` | `GenericRelation` to `bloomerp.Comment` | — | — | — |
+| `object_labels` | `BloomerpLabelsField` | — | — | — |
+
+## BloomerpIntegrationGrant
+
+`bloomerp.models.integrations.grant.BloomerpIntegrationGrant`
+
+**Internal model**
+
+Hold a shared provider authorization or one user's personal authorization.
+
+**Database table** `bloomerp_integration_grant`
+
+| Field | Type | Column | Nullable | Description |
+| --- | --- | --- | --- | --- |
+| `id` | `UUIDField` | `id` | No | — |
+| `datetime_created` | `DateTimeField` | `datetime_created` | No | — |
+| `datetime_updated` | `DateTimeField` | `datetime_updated` | No | — |
+| `created_by` | `UserField` to `bloomerp.User` | `created_by_id` | Yes | — |
+| `updated_by` | `UserField` to `bloomerp.User` | `updated_by_id` | Yes | — |
+| `integration_id` | `CharField` | `integration_id` | No | Stable ID of the registered integration definition. |
+| `external_grant_id` | `CharField` | `external_grant_id` | No | Provider identity for the authorization shared by these resources. |
+| `owner` | `ForeignKey` to `bloomerp.User` | `owner_id` | Yes | Owner of a personal authorization. Shared grants have no user owner; created_by records the installer. |
+| `status` | `CharField` | `status` | No | Whether the provider authorization can currently be used. |
+| `metadata` | `JSONField` | `metadata` | No | Non-secret provider context needed for renewal or revocation, such as a shop domain. |
+| `files` | `GenericRelation` to `bloomerp.FileReference` | — | — | — |
+| `comments` | `GenericRelation` to `bloomerp.Comment` | — | — | — |
+| `object_labels` | `BloomerpLabelsField` | — | — | — |
+
+## BloomerpIntegrationRecordChange
+
+`bloomerp.models.integrations.record_change.BloomerpIntegrationRecordChange`
+
+**Internal model**
+
+Keep the original actor, destination and captured values until delivery succeeds.
+
+**Database table** `bloomerp_integration_record_change`
+
+| Field | Type | Column | Nullable | Description |
+| --- | --- | --- | --- | --- |
+| `id` | `UUIDField` | `id` | No | — |
+| `datetime_created` | `DateTimeField` | `datetime_created` | No | — |
+| `datetime_updated` | `DateTimeField` | `datetime_updated` | No | — |
+| `created_by` | `UserField` to `bloomerp.User` | `created_by_id` | Yes | — |
+| `updated_by` | `UserField` to `bloomerp.User` | `updated_by_id` | Yes | — |
+| `connection` | `ForeignKey` to `bloomerp.BloomerpIntegrationConnection` | `connection_id` | No | — |
+| `grant` | `ForeignKey` to `bloomerp.BloomerpIntegrationGrant` | `grant_id` | No | — |
+| `actor` | `ForeignKey` to `bloomerp.User` | `actor_id` | No | — |
+| `operation_id` | `CharField` | `operation_id` | No | — |
+| `event` | `CharField` | `event` | No | — |
+| `record_id` | `CharField` | `record_id` | No | — |
+| `snapshot` | `JSONField` | `snapshot` | No | — |
+| `origins` | `JSONField` | `origins` | No | — |
+| `available_at` | `DateTimeField` | `available_at` | No | — |
+| `attempts` | `PositiveIntegerField` | `attempts` | No | — |
+| `files` | `GenericRelation` to `bloomerp.FileReference` | — | — | — |
+| `comments` | `GenericRelation` to `bloomerp.Comment` | — | — | — |
+| `object_labels` | `BloomerpLabelsField` | — | — | — |
+
+## BloomerpIntegrationWebhookSubscription
+
+`bloomerp.models.integrations.webhook_subscription.BloomerpIntegrationWebhookSubscription`
+
+**Internal model**
+
+Track one remote registration, including overlapping channels during renewal.
+
+**Database table** `bloomerp_integration_webhook_subscription`
+
+| Field | Type | Column | Nullable | Description |
+| --- | --- | --- | --- | --- |
+| `id` | `UUIDField` | `id` | No | — |
+| `datetime_created` | `DateTimeField` | `datetime_created` | No | — |
+| `datetime_updated` | `DateTimeField` | `datetime_updated` | No | — |
+| `created_by` | `UserField` to `bloomerp.User` | `created_by_id` | Yes | — |
+| `updated_by` | `UserField` to `bloomerp.User` | `updated_by_id` | Yes | — |
+| `connection` | `ForeignKey` to `bloomerp.BloomerpIntegrationConnection` | `connection_id` | No | Connection that authorized this remote subscription. |
+| `external_subscription_id` | `CharField` | `external_subscription_id` | No | Provider subscription or channel ID carried by WebhookEvent.subscription_id. |
+| `watched_resource` | `TextField` | `watched_resource` | No | Provider resource identifier, path, or topic watched by this registration. |
+| `expires_at` | `DateTimeField` | `expires_at` | Yes | Expiry of this remote registration, when supplied. Separate from credential expiry. |
+| `verification_credential_name` | `CharField` | `verification_credential_name` | No | Optional name of the encrypted credential on this connection's grant that holds webhook verification material. |
+| `files` | `GenericRelation` to `bloomerp.FileReference` | — | — | — |
+| `comments` | `GenericRelation` to `bloomerp.Comment` | — | — | — |
+| `object_labels` | `BloomerpLabelsField` | — | — | — |
 
 ## Bookmark
 

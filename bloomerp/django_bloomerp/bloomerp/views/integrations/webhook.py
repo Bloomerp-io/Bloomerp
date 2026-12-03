@@ -7,9 +7,9 @@ from django.views.decorators.http import require_http_methods
 
 from bloomerp.integrations.definition import (
     INTEGRATION_REGISTRY,
+    OnWebhook,
     WebhookChallengeResponse,
     WebhookPayloadError,
-    WebhookSynchronization,
     WebhookVerificationError,
 )
 from bloomerp.models.integrations import (
@@ -33,7 +33,7 @@ def integration_webhook(
     if definition is None:
         raise Http404
     operation = definition.get_operation(operation_id)
-    if not isinstance(operation, WebhookSynchronization):
+    if not isinstance(operation, OnWebhook):
         raise Http404
     try:
         delivery = operation.verify_and_parse(request)

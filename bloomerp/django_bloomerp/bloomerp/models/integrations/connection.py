@@ -8,6 +8,7 @@ from functools import partial
 from hashlib import sha256
 from typing import ClassVar, Literal
 
+from django import forms
 from django.conf import settings
 from django.contrib.auth.base_user import AbstractBaseUser
 from django.contrib.contenttypes.fields import GenericForeignKey
@@ -19,15 +20,14 @@ from django.utils.translation import gettext_lazy as _
 from bloomerp.integrations.definition import (
     AuthorizationResult,
     BloomerpIntegrationDefinition,
+    ConnectionSyncContext,
     ExternalResource,
-    RecordSynchronization,
-    RecordSynchronizationContext,
+    OnWebhook,
+    RecordSyncContext,
     Synchronization,
-    SynchronizationContext,
-    SynchronizationResult,
+    SyncResult,
+    WebhookContext,
     WebhookEvent,
-    WebhookSynchronization,
-    WebhookSynchronizationContext,
 )
 from bloomerp.permissions.manager import UserPolicyManager
 
@@ -151,7 +151,10 @@ class BloomerpIntegrationConnection(IntegrationModel):
     ) -> BloomerpIntegrationConnection:
         """Connect a verified resource, reusing its local record and enforcing the actor's write access."""
         from bloomerp.celery.utils import is_celery_available
-        from bloomerp.integrations.execution import run_connection_sync
+        from bloomerp.integrations.execution import (
+            automatic_operation,
+            run_connection_sync,
+        )
 
         resource = next(
             (
@@ -198,8 +201,9 @@ class BloomerpIntegrationConnection(IntegrationModel):
             )
             connection.webhook_subscriptions.all().delete()
             previous.revoke_if_unused()
-        for operation in definition.synchronizations:
-            if isinstance(operation, Synchronization) and operation.sync_on_connect:
+        for declaration in definition.operations:
+            operation = automatic_operation(declaration)
+            if operation and operation.on_connect:
                 dispatch = (
                     run_connection_sync.delay
                     if is_celery_available()
@@ -310,39 +314,68 @@ class BloomerpIntegrationConnection(IntegrationModel):
         *,
         actor: AbstractBaseUser,
         record: models.Model | None = None,
+        form: forms.BaseForm | None = None,
         trigger: Literal["manual", "scheduled", "on_connect"] = "manual",
-    ) -> SynchronizationResult | None:
-        """Run a collection or record operation with a fresh credential and commit its checkpoint."""
+    ) -> SyncResult | None:
+        """Run a synchronization and commit a collection handler's returned checkpoint.
+
+        For a manual run that declares manual_form, supply an instance bound to the
+        input. The handler receives its cleaned fields in context.form_data.
+        """
+        from bloomerp.integrations.execution import (
+            automatic_operation,
+            manual_operation,
+            operation_origin,
+        )
+
         self._check_actor(actor)
-        operation = self.grant.definition.get_operation(operation_id)
-        if isinstance(operation, RecordSynchronization):
-            if trigger != "manual" or not isinstance(record, operation.model):
-                raise PermissionDenied("The record is unavailable for synchronization.")
-        elif (
-            not isinstance(operation, Synchronization)
-            or record is not None
-            or (
-                (trigger == "manual" and operation.type == "automatic")
-                or (trigger != "manual" and operation.type == "manual")
-            )
+        declaration = self.grant.definition.get_operation(operation_id)
+        manual = manual_operation(declaration) if trigger == "manual" else None
+        operation = manual if trigger == "manual" else automatic_operation(declaration)
+        if trigger in ("scheduled", "on_connect") and isinstance(
+            declaration, Synchronization
         ):
+            # Legacy model callers could start automatic runs without a Beat schedule.
+            operation = declaration if declaration.type != "manual" else None
+        if operation is None or trigger not in ("manual", "scheduled", "on_connect"):
             raise ValidationError("This synchronization does not accept that trigger.")
+        if not isinstance(operation, Synchronization) and (
+            (trigger == "scheduled" and not operation.schedule)
+            or (trigger == "on_connect" and not operation.on_connect)
+        ):
+            raise ValidationError("This automatic trigger is disabled.")
+        if manual and manual.model is not None:
+            if not isinstance(record, manual.model):
+                raise PermissionDenied("The record is unavailable for synchronization.")
+        elif record is not None:
+            raise ValidationError("This operation runs on a connection.")
+        expected_form = manual.manual_form if manual else None
+        if expected_form is not None:
+            if not isinstance(form, expected_form) or not form.is_valid():
+                raise ValidationError(
+                    "This synchronization requires a valid manual form."
+                )
+        elif form is not None:
+            raise ValidationError(
+                "This synchronization does not accept a form for this trigger."
+            )
         credential = self.grant.credential_for(
             operation.credential_name, operation.required_scopes
         )
-        with transaction.atomic():
+        with operation_origin(self, actor), transaction.atomic():
             current = (
                 type(self)
                 .objects.select_for_update()
                 .get(pk=self.pk, grant_id=self.grant_id)
             )
-            context = dict(
-                instance=current.content_object,
-                actor=actor,
-                resource_id=current.external_resource_id,
-                credential=credential,
-            )
-            if isinstance(operation, RecordSynchronization):
+            context = {
+                "instance": current.content_object,
+                "actor": actor,
+                "resource_id": current.external_resource_id,
+                "credential": credential,
+                "form_data": form.cleaned_data if form is not None else {},
+            }
+            if record is not None:
                 record = operation.model._default_manager.select_for_update().get(
                     pk=record.pk
                 )
@@ -355,11 +388,11 @@ class BloomerpIntegrationConnection(IntegrationModel):
                         "The record is unavailable for synchronization."
                     )
                 operation.handler(
-                    RecordSynchronizationContext(record=record, **context)
+                    RecordSyncContext(record=record, **context)
                 )
                 return None
             result = operation.handler(
-                SynchronizationContext(
+                ConnectionSyncContext(
                     trigger=trigger,
                     checkpoint=current.checkpoints.get(operation_id),
                     **context,
@@ -379,11 +412,10 @@ class BloomerpIntegrationConnection(IntegrationModel):
         index: int = 0,
     ) -> None:
         """Apply one verified event and remember its key only after the handler succeeds."""
+        from bloomerp.integrations.execution import operation_origin
+
         operation = self.grant.definition.get_operation(operation_id)
-        if (
-            not isinstance(operation, WebhookSynchronization)
-            or event.topic not in operation.topics
-        ):
+        if not isinstance(operation, OnWebhook) or event.topic not in operation.topics:
             raise ValidationError("This webhook does not accept the event topic.")
         actor = self.owner or self.grant.created_by
         self._check_actor(actor)
@@ -400,7 +432,7 @@ class BloomerpIntegrationConnection(IntegrationModel):
             key = sha256(
                 json.dumps([event.subscription_id, source]).encode()
             ).hexdigest()
-        with transaction.atomic():
+        with operation_origin(self, actor), transaction.atomic():
             current = (
                 type(self)
                 .objects.select_for_update()
@@ -410,7 +442,7 @@ class BloomerpIntegrationConnection(IntegrationModel):
             if key and key in recent:
                 return
             operation.handler(
-                WebhookSynchronizationContext(
+                WebhookContext(
                     instance=current.content_object,
                     actor=actor,
                     resource_id=current.external_resource_id,

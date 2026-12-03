@@ -23,7 +23,9 @@ const result = await build({
         load(id: string): string | null {
             if (id === 'virtual:media.ts') return `
                 /** Expose an incoming callback without hard-coding a carrier in the shell. */
-                export async function registerCalling(options: object, context: object): Promise<object> {
+                export async function registerCalling(options: { id: string }, context: object): Promise<object> {
+                    if (window.lineRegistration) window.calls.push(['register', options.id]);
+                    if (options.id === 'unavailable') await window.lineRegistration;
                     window.callContext = context;
                     return { /** Observe registration cleanup. */ destroy(): void { window.calls.push(['registration-destroy']); } };
                 }
@@ -71,6 +73,7 @@ interface FixtureWindow extends DOMWindow {
     calls: unknown[][];
     failConnect: boolean;
     failPlayback: boolean;
+    lineRegistration?: Promise<void>;
     microphonePermission?: Promise<void>;
     cameraPermission?: Promise<void>;
     sharing: boolean;
@@ -124,7 +127,7 @@ function fixture(video: boolean = true, sharing: boolean = false): Fixture {
     w.fetch = async function fetch(input: URL | string, init: RequestInit): Promise<Response> {
         const url = new URL(String(input), 'https://app.example').pathname;
         requests.push({ url, body: String(init.body) });
-        const data = url === '/waiting' ? { guests: [{ id: 'guest', name: '<Visitor>', url: '/admit/guest' }] } : url === '/registrations' ? { registrations: [{ id: 'line', driver: 'alternate-driver', token_url: '/token' }] } : url === '/join' ? { ...session, driver: 'alternate-driver', can_video: String(video), can_screen_share: String(video), share_url: sharing ? '/meeting/token/' : '', admissions_url: sharing ? '/waiting' : '', url: 'wss://media.example', token: 'private-token' } : session;
+        const data = url === '/waiting' ? { guests: [{ id: 'guest', name: '<Visitor>', url: '/admit/guest' }] } : url === '/registrations' ? { registrations: [...(w.lineRegistration ? [{ id: 'unavailable', driver: 'alternate-driver', token_url: '/other-token' }] : []), { id: 'line', driver: 'alternate-driver', token_url: '/token' }] } : url === '/join' ? { ...session, driver: 'alternate-driver', can_video: String(video), can_screen_share: String(video), share_url: sharing ? '/meeting/token/' : '', admissions_url: sharing ? '/waiting' : '', url: 'wss://media.example', token: 'private-token' } : session;
         return { ok: true, json: async function json(): Promise<object> { return data; } } as Response;
     } as typeof fetch;
     w.eval(scriptCode);
@@ -369,6 +372,30 @@ test('provider registrations offer incoming audio through the common controls', 
         await click(f, 'leave');
         assert.equal(incoming.disconnected, 1);
         assert.equal(f.requests.filter(function joins(request: { url: string }): boolean { return request.url === '/join'; }).length, 0);
+    } finally { f.component.destroy(); f.dom.window.close(); }
+});
+
+/** Keep a working line available while another line stalls, fails, and retries. */
+test('one unavailable account does not block or restart a healthy line', async function (): Promise<void> {
+    const f = fixture();
+    let fail: (error: Error) => void;
+    /** Hold the first account until the second has received an invitation. */
+    function holdLine(_resolve: () => void, reject: (error: Error) => void): void { fail = reject; }
+    f.w.lineRegistration = new Promise<void>(holdLine);
+    f.w.document.body.dataset.callSignalingState = 'connected';
+    try {
+        await click(f, 'enable');
+        assert.equal(f.shell.dataset.callAvailability, 'available');
+        const incoming = offerIncoming(f);
+        await click(f, 'answer');
+        assert.equal(incoming.accepted, 1);
+        fail!(new Error('Carrier unavailable'));
+        await click(f, 'leave');
+        assert.equal(f.shell.dataset.callAvailability, 'available');
+        f.w.lineRegistration = Promise.resolve();
+        await click(f, 'retry');
+        assert.deepEqual(f.w.calls.filter((call: unknown[]): boolean => call[0] === 'register').map((call: unknown[]): unknown => call[1]), ['unavailable', 'line', 'unavailable']);
+        assert.equal(f.w.calls.some((call: unknown[]): boolean => call[0] === 'registration-destroy'), false);
     } finally { f.component.destroy(); f.dom.window.close(); }
 });
 
