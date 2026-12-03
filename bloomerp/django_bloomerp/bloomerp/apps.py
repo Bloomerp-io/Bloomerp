@@ -45,6 +45,7 @@ class BloomerpApp(AppConfig):
         from bloomerp.signals import voip_assignment_signals  # noqa: F401
         from bloomerp.signals import user_inbox_signals  # noqa: F401
         from bloomerp.signals.automation_signals import setup_automation_signals
+        from bloomerp.integrations.execution import reconcile_integration_schedules
         from bloomerp.signals.inbox_source_signals import ensure_inbox_source_schedules
         from bloomerp.communication.inbox_sources import InboxSourceRegistry
         from bloomerp.modules.definition import MODULE_REGISTRY
@@ -73,6 +74,12 @@ class BloomerpApp(AppConfig):
             ensure_inbox_source_schedules,
             sender=self,
             dispatch_uid="bloomerp.ensure_inbox_source_schedules",
+        )
+
+        post_migrate.connect(
+            reconcile_integration_schedules,
+            sender=self,
+            dispatch_uid="bloomerp.reconcile_integration_schedules",
         )
 
         InboxSourceRegistry.load_defaults()

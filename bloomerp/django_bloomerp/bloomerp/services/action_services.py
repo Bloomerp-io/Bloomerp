@@ -23,7 +23,7 @@ from bloomerp.actions.definition import (
     ObjectActionContext, ObjectActionDefinition, ObjectActionGroup,
 )
 from bloomerp.actions.registry import (
-    DATAVIEW_ACTION_GROUPS, DATAVIEW_ACTION_REGISTRY, DEFAULT_DATAVIEW_ACTION_LAYOUT,
+    DATAVIEW_ACTION_GROUPS, DATAVIEW_ACTION_REGISTRY, get_default_dataview_action_layout,
     OBJECT_ACTION_REGISTRY, get_default_object_action_layout,
 )
 from bloomerp.models.definition import get_model_config
@@ -111,9 +111,12 @@ def get_dataview_actions(
     """Resolve the toolbar by model scope and the signed layout's allowlist."""
     config = get_model_config(model)
     settings = config.model_view_settings if config else None
-    ids = settings.dataview_actions if settings and settings.dataview_actions is not None else DEFAULT_DATAVIEW_ACTION_LAYOUT
+    if settings and settings.dataview_actions is not None:
+        layout = [DATAVIEW_ACTION_GROUPS.get(key, key) for key in settings.dataview_actions]
+    else:
+        layout = get_default_dataview_action_layout(model)
     layout = _restrict_layout(
-        [DATAVIEW_ACTION_GROUPS.get(key, key) for key in ids],
+        layout,
         set(allowed_ids) if allowed_ids is not None else None,
         model=model,
         registry=DATAVIEW_ACTION_REGISTRY,

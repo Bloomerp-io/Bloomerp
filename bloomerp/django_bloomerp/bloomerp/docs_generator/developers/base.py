@@ -32,6 +32,7 @@ from bloomerp.docs_generator.developers.views_docs import (
 from bloomerp.docs_generator.partials import replace_generated_sections
 from bloomerp.field_types.registry import FIELD_TYPE_REGISTRY
 from bloomerp.form_behaviors.registry import ACTION_REGISTRY
+from bloomerp.integrations.definition import INTEGRATION_REGISTRY
 from bloomerp.lookups.registry import LOOKUP_REGISTRY
 from bloomerp.modules.definition import MODULE_REGISTRY
 from bloomerp.router import RouteType
@@ -286,6 +287,7 @@ docs = BloomerpDocsFolder(
                 registry_folder("types", "Types", FIELD_TYPE_REGISTRY),
             ),
         ),
+        registry_folder("integrations", "Integrations", INTEGRATION_REGISTRY),
         BloomerpDocsFolder("mcp", "MCP"),
         BloomerpDocsFolder(
             "models",

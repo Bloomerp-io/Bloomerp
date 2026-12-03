@@ -20,3 +20,4 @@ from .automation import *
 from .filters.filter import SavedFilter
 from .auth.oauth import OAuthAuthorizationCode, OAuthAccessToken
 from .tutorial import *
+from .integrations import *

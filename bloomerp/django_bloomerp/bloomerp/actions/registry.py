@@ -1,5 +1,6 @@
 """Register the default actions under the IDs available to a view's action list."""
 
+from django.db.models import Model
 from django.utils.translation import gettext_noop
 
 from bloomerp.actions.builtins.dataview.add import ADD_ACTION
@@ -52,6 +53,28 @@ DEFAULT_DATAVIEW_ACTION_LAYOUT = (
     FILTER_ACTION.id, ADD_ACTION.id, "bulk-actions", "import-export", DISPLAY_OPTIONS_ACTION.id,
     SELECT_PREFERENCE_ACTION.id,
 )
+
+
+def get_default_dataview_action_layout(model: type[Model]) -> list[str | DataviewActionGroup]:
+    """Substitute connection actions for creation and import on integration target models."""
+    from bloomerp.integrations.definition import INTEGRATION_REGISTRY
+
+    connect_ids = [
+        f"integration.{definition.id}.connect"
+        for definition in INTEGRATION_REGISTRY.values() if definition.model is model
+    ]
+    layout = []
+    for key in DEFAULT_DATAVIEW_ACTION_LAYOUT:
+        if connect_ids and key == ADD_ACTION.id:
+            layout.extend(connect_ids)
+        elif connect_ids and key == "import-export":
+            group = DATAVIEW_ACTION_GROUPS[key]
+            layout.append(group.model_copy(update={"actions": [
+                child for child in group.actions if child != IMPORT_ACTION.id
+            ]}))
+        else:
+            layout.append(DATAVIEW_ACTION_GROUPS.get(key, key))
+    return layout
 
 
 def get_default_object_action_layout() -> list[ObjectActionId | ObjectActionGroup]:

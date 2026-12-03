@@ -17,6 +17,7 @@
 - [Cotton](cotton/index.md)
 - [Dataviews](dataviews/index.md)
 - [Fields](fields/index.md)
+- [Integrations](integrations/index.md)
 - [MCP](mcp/index.md)
 - [Models](models/index.md)
 - [Testing](testing/index.md)
