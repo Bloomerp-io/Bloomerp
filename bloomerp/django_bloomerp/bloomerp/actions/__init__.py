@@ -34,5 +34,6 @@ __all__ = [
     "object_detail_action_factory",
     "confirm_action_factory",
     "redirect_action_factory",
+    "open_tab_factory",
     "file_picker_action_factory",
 ]

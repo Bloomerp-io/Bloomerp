@@ -55,6 +55,7 @@ from bloomerp.tokens import (
 from .base import CalendarModel
 from .booking_link import (
     COPY_BOOKING_LINK_ACTION,
+    OPEN_BOOKING_LINK_ACTION,
     BookingLink,
     booking_link_settings_rows,
 )
@@ -237,7 +238,7 @@ def calendar_booking_links_token(context: DataviewActionContext) -> RequestToken
     )
     booking_dataview = DataviewToken(
         dataview=layout,
-        object_actions=[COPY_BOOKING_LINK_ACTION],
+        object_actions=[COPY_BOOKING_LINK_ACTION, OPEN_BOOKING_LINK_ACTION],
         dataview_actions=["add"] if can_create else [],
         create_url=create_url if can_create else None,
         hide_filters=True,
@@ -253,7 +254,7 @@ def calendar_booking_links_token(context: DataviewActionContext) -> RequestToken
                 ),
             ],
         ),
-        object_actions=None if can_view_model else [COPY_BOOKING_LINK_ACTION],
+        object_actions=None if can_view_model else [COPY_BOOKING_LINK_ACTION, OPEN_BOOKING_LINK_ACTION],
     )
     return RequestToken(
         policies=policies,

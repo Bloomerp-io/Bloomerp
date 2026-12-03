@@ -20,6 +20,7 @@
 - [Integrations](integrations/index.md)
 - [MCP](mcp/index.md)
 - [Models](models/index.md)
+- [Reader](reader/index.md)
 - [Testing](testing/index.md)
 - [Views](views/index.md)
 - [Workspaces](workspaces/index.md)

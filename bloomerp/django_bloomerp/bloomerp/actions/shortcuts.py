@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import date, time
 from decimal import Decimal
@@ -14,7 +15,7 @@ from django.core.exceptions import ValidationError
 from django.core.files import File
 from django.db import transaction
 from django.db.models import Model
-from django.forms.forms import Form
+from django.forms.forms import BaseForm
 from django.http import FileResponse, HttpResponse, HttpResponseRedirect, QueryDict
 from django.urls import reverse
 from django.utils.translation import gettext, gettext_noop
@@ -184,12 +185,12 @@ def send_email_action_factory[Context: (ObjectActionContext, DataviewActionConte
     )
 
 
-def form_action_factory(
+def form_action_factory[FormType: BaseForm](
     id: str,
     *,
     action_type: Literal["dataview", "object"] = "object",
-    form_factory: Callable[[FormActionContext], Form | type[Form]],
-    handler: Callable[[Form, FormActionContext], None],
+    form_factory: Callable[[FormActionContext], FormType | type[FormType]],
+    handler: Callable[[FormType, FormActionContext], HttpResponse | None],
     is_visible: Callable[[FormActionContext], bool] | None = None,
     label: str | None = None,
     icon: str | None = None,
@@ -200,8 +201,12 @@ def form_action_factory(
     size: OverlaySize = "md",
     text: str | None = None,
     success_message: str | None = None,
+    atomic: bool = True,
 ) -> ObjectActionDefinition | DataviewActionDefinition:
-    """Open a contextual form and optionally show a message after successful submission."""
+    """Bind the contextual form and return the handler's response or close the overlay.
+
+    Set atomic=False when the handler manages its own transaction boundaries.
+    """
     definition_class = DataviewActionDefinition if action_type == "dataview" else ObjectActionDefinition
     overlay_id = f"bloomerp-general-use-{target}"
 
@@ -236,16 +241,18 @@ def form_action_factory(
                 form._errors = None
                 form.__dict__.pop("changed_data", None)
 
-        if is_submission:
-            if form.is_valid():
-                try:
-                    with transaction.atomic():
-                        handler(form, context)
-                        if form.errors:
-                            transaction.set_rollback(True)
-                except ValidationError as error:
-                    form.add_error(None, error)
+        if is_submission and form.is_valid():
+            try:
+                with transaction.atomic() if atomic else nullcontext():
+                    response = handler(form, context)
+                    if atomic and form.errors:
+                        transaction.set_rollback(True)
+            except ValidationError as error:
+                form.add_error(None, error)
+            else:
                 if not form.errors:
+                    if isinstance(response, HttpResponse):
+                        return response
                     return _overlay_success(context, target, gettext(success_message) if success_message else None)
 
         form_args = _action_form_attrs(context)
@@ -826,4 +833,51 @@ def file_picker_action_factory[Context: (ObjectActionContext, DataviewActionCont
         get_button_attrs=button_attrs, execute=execute, success_message=success_message,
         **({"is_visible": is_visible} if is_visible is not None else {}),
         **({"models": models} if models is not None else {}),
+    )
+
+
+def open_tab_factory[Context: (ObjectActionContext, DataviewActionContext)](
+    id: str,
+    *,
+    url_resolver: Callable[[Context], str],
+    action_type: Literal["dataview", "object"] = "object",
+    is_visible: Callable[[Context], bool] | None = None,
+    label: str | None = None,
+    icon: str | None = None,
+    shortcut: str | None = None,
+    models: ModelSelector = "__all__",
+    description: str = "",
+) -> ObjectActionDefinition | DataviewActionDefinition:
+    """Open the URL resolved from the visible action's context in a new browser tab.
+
+    <!--START_BLOOMERP_EXAMPLE title="Open a workspace in a new tab" kind="usage"-->
+    ```python
+    from bloomerp.actions import OBJECT_ACTION_REGISTRY, open_tab_factory
+    from bloomerp.actions.definition import ObjectActionContext
+    from bloomerp.models.workspaces import Workspace
+
+
+    def workspace_url(context: ObjectActionContext) -> str:
+        '''Return the detail URL of the selected workspace.'''
+        return context.object.get_absolute_url()
+
+
+    open_workspace = open_tab_factory(
+        id="open-workspace-tab", models=Workspace, label="Open workspace",
+        url_resolver=workspace_url,
+    )
+    OBJECT_ACTION_REGISTRY.register(open_workspace.id, open_workspace)
+    ```
+    <!--END_BLOOMERP_EXAMPLE-->
+    """
+    definition_class = DataviewActionDefinition if action_type == "dataview" else ObjectActionDefinition
+
+    def button_attrs(context: Context) -> dict[str, str]:
+        """Render a native link and let the browser open its destination."""
+        return {"href": url_resolver(context), "target": "_blank", "rel": "noopener", "hx-boost": "false"}
+
+    return definition_class(
+        id=id, label=label, icon=icon, shortcut=shortcut, models=models, description=description,
+        methods=("GET",), get_button_attrs=button_attrs,
+        **({"is_visible": is_visible} if is_visible is not None else {}),
     )

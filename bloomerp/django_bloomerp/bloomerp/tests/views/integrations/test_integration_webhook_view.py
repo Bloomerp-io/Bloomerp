@@ -12,9 +12,9 @@ from bloomerp.integrations.definition import (
     DirectAuthorization,
     ExternalResource,
     IntegrationCredential,
+    OnWebhook,
     WebhookDelivery,
     WebhookEvent,
-    WebhookSynchronization,
     WebhookVerificationError,
 )
 from bloomerp.models import Todo
@@ -47,8 +47,8 @@ class TestIntegrationWebhookView(BloomerpViewTestCase):
             model=Todo,
             identity_field="title",
             authorization=DirectAuthorization(connect=Mock()),
-            synchronizations=(
-                WebhookSynchronization(
+            operations=(
+                OnWebhook(
                     id="updates",
                     name="Updates",
                     topics=("update",),

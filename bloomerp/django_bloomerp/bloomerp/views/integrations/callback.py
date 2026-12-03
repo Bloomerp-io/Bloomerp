@@ -20,16 +20,16 @@ from django.http import (
     HttpResponseBadRequest,
     HttpResponseRedirect,
 )
-from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
-from django.utils.html import format_html
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 from django_htmx.http import HttpResponseClientRedirect
 from pydantic import TypeAdapter
 
+from bloomerp.actions.definition import ObjectActionContext
+from bloomerp.actions.shortcuts import FormActionContext
 from bloomerp.integrations.definition import (
     INTEGRATION_REGISTRY,
     AuthorizationResult,
@@ -44,6 +44,7 @@ from bloomerp.models.integrations.credential import _credential_cipher
 from bloomerp.permissions.manager import UserPolicyManager
 from bloomerp.router import router
 from bloomerp.utils.async_utils import deserialize_value, serialize_value
+from bloomerp.utils.requests import render_blank_form
 
 
 def _attempt_key(token: str) -> str:
@@ -120,20 +121,20 @@ def _consume_attempt(
     return payload["data"]
 
 
-def _form_response(
-    request: HttpRequest, form: forms.BaseForm, path: str, label: str
-) -> HttpResponse:
-    """Render a standard Django form that posts back to the original action."""
-    return HttpResponse(
-        format_html(
-            '<form method="post" action="{}"><input type="hidden" name="csrfmiddlewaretoken" value="{}">'
-            '{}<button type="submit" class="btn btn-primary">{}</button></form>',
-            path,
-            get_token(request),
-            form.as_div(),
-            label,
-        )
-    )
+class _ResourceSelectionForm(forms.Form):
+    """Submit a resource ID against the verified resources in the one-use ticket."""
+
+    selection_ticket = forms.CharField(widget=forms.HiddenInput)
+    resource_id = forms.CharField(label="Account to connect", strip=False)
+
+
+def connect_form(
+    context: FormActionContext, *, definition: BloomerpIntegrationDefinition
+) -> type[forms.BaseForm]:
+    """Choose the provider setup form or the pending account selection step."""
+    if "selection_ticket" in context.request.POST:
+        return _ResourceSelectionForm
+    return definition.setup_form or forms.Form
 
 
 def _navigate(request: HttpRequest, url: str) -> HttpResponse:
@@ -168,13 +169,12 @@ def _finish(
         ticket = _begin_attempt(
             request, definition.id, "select", {"authorization": data}
         )
-        form = forms.Form(initial={"selection_ticket": ticket})
+        form = _ResourceSelectionForm(initial={"selection_ticket": ticket})
         form.fields["resource_id"] = forms.ChoiceField(
             label="Account to connect",
             choices=[(item.external_id, item.label) for item in result.resources],
         )
-        form.fields["selection_ticket"] = forms.CharField(widget=forms.HiddenInput)
-        return _form_response(request, form, path, "Connect")
+        return render_blank_form(request, form=form, url=path, submit_label="Connect")
     connection = BloomerpIntegrationConnection.connect(
         definition, result, selected, actor=request.user, target=target
     )
@@ -186,67 +186,58 @@ def _finish(
 
 
 def connect_action(
-    request: HttpRequest,
+    form: forms.BaseForm,
+    context: FormActionContext,
+    *,
     definition: BloomerpIntegrationDefinition,
-    target: Model | None,
 ) -> HttpResponse:
-    """Present setup, verify direct credentials or start provider consent from an action."""
+    """Complete a validated selection or start authorization using the submitted setup form."""
+    request = context.request
+    target = context.object if isinstance(context, ObjectActionContext) else None
     path = request.get_full_path()
-    if request.method == "POST" and "selection_ticket" in request.POST:
+    values = form.cleaned_data
+    if isinstance(form, _ResourceSelectionForm):
         if target is not None:
             raise PermissionDenied
         pending = _consume_attempt(
-            request, definition.id, "select", request.POST["selection_ticket"]
+            request, definition.id, "select", values["selection_ticket"]
         )
         result = TypeAdapter(AuthorizationResult).validate_python(
             pending["authorization"]
         )
-        return _finish(
-            request, definition, result, None, path, request.POST.get("resource_id", "")
+        return _finish(request, definition, result, None, path, values["resource_id"])
+    if isinstance(definition.authorization, DirectAuthorization):
+        result = definition.authorization.connect(
+            ConnectionContext(request=request, setup_data=values, instance=target)
         )
-    form_class = definition.setup_form or forms.Form
-    form = form_class(
-        request.POST if request.method == "POST" else None, files=request.FILES or None
+        return _finish(request, definition, result, target, path)
+    uri = request.build_absolute_uri(
+        reverse("integration_callback", args=[definition.id])
     )
-    if request.method != "POST" or not form.is_valid():
-        return _form_response(request, form, path, f"Connect {definition.name}")
-    values = form.cleaned_data
-    try:
-        if isinstance(definition.authorization, DirectAuthorization):
-            result = definition.authorization.connect(
-                ConnectionContext(request=request, setup_data=values, instance=target)
-            )
-            return _finish(request, definition, result, target, path)
-        uri = request.build_absolute_uri(
-            reverse("integration_callback", args=[definition.id])
+    verifier = secrets.token_urlsafe(64)
+    state = _begin_attempt(
+        request,
+        definition.id,
+        "consent",
+        {
+            "verifier": verifier,
+            "uri": uri,
+            "setup": serialize_value(values),
+            "target": str(target.pk) if target is not None else None,
+            "path": path,
+        },
+    )
+    url = definition.authorization.start(
+        CallbackContext(
+            request=request,
+            setup_data=values,
+            instance=target,
+            state=state,
+            redirect_uri=uri,
+            code_verifier=verifier,
         )
-        verifier = secrets.token_urlsafe(64)
-        state = _begin_attempt(
-            request,
-            definition.id,
-            "consent",
-            {
-                "verifier": verifier,
-                "uri": uri,
-                "setup": serialize_value(values),
-                "target": str(target.pk) if target is not None else None,
-                "path": path,
-            },
-        )
-        url = definition.authorization.start(
-            CallbackContext(
-                request=request,
-                setup_data=values,
-                instance=target,
-                state=state,
-                redirect_uri=uri,
-                code_verifier=verifier,
-            )
-        )
-        return _navigate(request, url)
-    except ValidationError as error:
-        form.add_error(None, "; ".join(error.messages))
-        return _form_response(request, form, path, f"Connect {definition.name}")
+    )
+    return _navigate(request, url)
 
 
 @router.register(

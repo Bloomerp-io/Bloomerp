@@ -10,7 +10,7 @@
 </head>
 <body class="flex min-h-dvh flex-col bg-base px-4 py-6 text-gray-900 sm:py-12 dark:bg-zinc-950 dark:text-zinc-100">
 {% timezone booking_link.timezone %}
-<main class="m-auto grid w-full max-w-6xl shrink-0 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs lg:grid-cols-[minmax(0,1fr)_minmax(0,2.2fr)] dark:border-zinc-700 dark:bg-zinc-900">
+<main data-booking-page class="m-auto grid w-full max-w-6xl shrink-0 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs lg:grid-cols-[minmax(0,1fr)_minmax(0,2.2fr)] dark:border-zinc-700 dark:bg-zinc-900">
     <header class="min-w-0 border-b border-gray-200 bg-base p-5 sm:p-8 lg:border-e lg:border-b-0 dark:border-zinc-700 dark:bg-zinc-800">
         <h1 class="text-2xl font-bold wrap-anywhere">{{ booking_link.title }}</h1>
         <p class="mt-3 text-sm text-gray-600 dark:text-zinc-300">{% blocktranslate count duration=booking_link.meeting_duration_minutes %}{{ duration }} minute{% plural %}{{ duration }} minutes{% endblocktranslate %}</p>

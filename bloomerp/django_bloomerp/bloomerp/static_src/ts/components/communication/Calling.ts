@@ -20,6 +20,7 @@ export default class Calling extends BaseComponent {
     private busy = false;
     private pendingCall: IncomingCall | null = null;
     private registrations = new Set<CallingRegistration>();
+    private readyAccounts = new Map<string, CallingRegistration>();
     private context: CallingContext = {
         post: this.post.bind(this), incoming: this.incoming.bind(this),
         registrationError: this.registrationError.bind(this),
@@ -111,8 +112,7 @@ export default class Calling extends BaseComponent {
         this.registrationRetry = null;
         void this.transport?.disconnect();
         void this.pendingCall?.transport.disconnect();
-        for (const registration of this.registrations) registration.destroy();
-        this.registrations.clear();
+        this.releaseRegistrations();
         this.transport = null;
         super.destroy();
     }
@@ -247,8 +247,8 @@ export default class Calling extends BaseComponent {
         let availability = 'offline';
         if (this.incomingEnabled) {
             if (!this.coordinator?.owner) { label = _('Available in another tab'); availability = 'elsewhere'; }
-            else if (this.registrationFailed) label = _('Offline — reconnecting');
-            else if (!this.registrationReady || !signaling) { label = _('Connecting…'); availability = 'connecting'; }
+            else if (this.registrationFailed && !this.readyAccounts.size) label = _('Offline — reconnecting');
+            else if ((!this.registrationReady && !this.readyAccounts.size) || !signaling) { label = _('Connecting…'); availability = 'connecting'; }
             else { label = this.ringtoneBlocked ? _('Available — enable ringtone sound') : _('Available'); availability = 'available'; }
         }
         this.element.dataset.callAvailability = availability;
@@ -628,19 +628,29 @@ export default class Calling extends BaseComponent {
         this.registrationReady = false;
         const epoch = ++this.registrationEpoch;
         this.registrationJob = epoch;
-        this.releaseRegistrations();
         this.renderAvailability();
         try {
             const response = await fetch(this.element.dataset.registrationsUrl!, { signal: this.lifecycle.signal, cache: 'no-store' });
             if (!response.ok) throw new Error(_('Incoming calling is unavailable.'));
             const data = await response.json() as { registrations: RegistrationOptions[] };
-            const context: CallingContext = { ...this.context, registrationCreated: this.trackIncomingRegistration.bind(this, epoch) };
-            for (const options of data.registrations) {
-                if (!this.currentRegistration(epoch)) return;
-                const registration = await registerCalling(options, context);
-                this.trackIncomingRegistration(epoch, registration);
+            if (!this.currentRegistration(epoch)) return;
+            if (this.transport || this.session || this.busy) return;
+            const authorized = new Set(data.registrations.map((options: RegistrationOptions): string => options.id));
+            for (const id of this.readyAccounts.keys()) {
+                if (!authorized.has(id)) this.readyAccounts.delete(id);
             }
-            if (this.currentRegistration(epoch)) {
+            const healthy = new Set(this.readyAccounts.values());
+            for (const registration of this.registrations) {
+                if (healthy.has(registration)) continue;
+                registration.destroy();
+                this.registrations.delete(registration);
+            }
+            const results = await Promise.allSettled(data.registrations.map(this.registerAccount.bind(this, epoch)));
+            if (results.some((result: PromiseSettledResult<void>): boolean => result.status === 'rejected')) {
+                if (this.currentRegistration(epoch)) this.registrationError();
+                return;
+            }
+            if (this.currentRegistration(epoch) && !this.registrationFailed) {
                 this.registrationReady = true;
                 this.retryDelay = 2000;
                 if (this.registrationRetry !== null) window.clearTimeout(this.registrationRetry);
@@ -648,11 +658,36 @@ export default class Calling extends BaseComponent {
                 this.error('');
             }
         } catch {
-            if (this.currentRegistration(epoch)) this.registrationError();
+            if (this.currentRegistration(epoch)) {
+                if (!this.transport && !this.session && !this.busy) this.releaseRegistrations();
+                this.registrationError();
+            }
         } finally {
             if (this.registrationJob === epoch) this.registrationJob = null;
             this.renderAvailability();
             if (this.incomingEnabled && this.coordinator?.owner && !this.registrationReady) this.scheduleRegistrationRetry();
+        }
+    }
+
+    /** Make each authorized line available as soon as its own registration succeeds. */
+    private async registerAccount(epoch: number, options: RegistrationOptions): Promise<void> {
+        if (this.readyAccounts.has(options.id)) return;
+        let registration: CallingRegistration | undefined;
+        const context: CallingContext = {
+            ...this.context,
+            registrationCreated: this.trackIncomingRegistration.bind(this, epoch),
+            /** Retry this account if its current device loses service. */
+            registrationError: (): void => {
+                if (!this.currentRegistration(epoch) && (!registration || this.readyAccounts.get(options.id) !== registration)) return;
+                this.readyAccounts.delete(options.id);
+                this.registrationError();
+            },
+        };
+        registration = await registerCalling(options, context);
+        this.trackIncomingRegistration(epoch, registration);
+        if (this.currentRegistration(epoch)) {
+            this.readyAccounts.set(options.id, registration);
+            this.renderAvailability();
         }
     }
 
@@ -669,6 +704,7 @@ export default class Calling extends BaseComponent {
 
     /** Release idle SDK registrations without affecting an ongoing call. */
     private releaseRegistrations(): void {
+        this.readyAccounts.clear();
         for (const registration of this.registrations) registration.destroy();
         this.registrations.clear();
     }
@@ -694,7 +730,9 @@ export default class Calling extends BaseComponent {
         if (this.lifecycle.signal.aborted) return;
         this.registrationFailed = true;
         this.registrationReady = false;
-        this.error(_('Incoming calling is unavailable. Check your connection and access.'));
+        if (!this.session && !this.transport) this.error(this.readyAccounts.size
+            ? _('A phone line is unavailable. Check its connection and access.')
+            : _('Incoming calling is unavailable. Check your connection and access.'));
         this.control('dismiss', !this.transport && !this.session);
         this.renderAvailability();
         this.scheduleRegistrationRetry();

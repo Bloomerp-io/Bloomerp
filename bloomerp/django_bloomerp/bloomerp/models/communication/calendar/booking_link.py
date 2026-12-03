@@ -16,7 +16,7 @@ from django.utils.translation import gettext_lazy as _
 from django.utils.translation import gettext_noop
 from pydantic import ValidationError as ScheduleValidationError
 
-from bloomerp.actions import OBJECT_ACTION_REGISTRY, ObjectActionDefinition
+from bloomerp.actions import OBJECT_ACTION_REGISTRY, ObjectActionDefinition, open_tab_factory
 from bloomerp.actions.definition import ObjectActionContext
 from bloomerp.communication.calendar.booking_availability import BookingLinkAvailability
 from bloomerp.dataviews.table.config import TableDataView
@@ -52,6 +52,7 @@ if TYPE_CHECKING:
     from .booking_link_submission import BookingLinkSubmission
 
 COPY_BOOKING_LINK_ACTION = "share_booking_link"
+OPEN_BOOKING_LINK_ACTION = "open_booking_link"
 BOOKING_RESERVED_FIELD_NAMES = frozenset({"name", "email", "slot", "day"})
 
 
@@ -181,12 +182,16 @@ def can_copy_booking_link(context: ObjectActionContext) -> bool:
     )
 
 
+def public_booking_url(context: ObjectActionContext) -> str:
+    """Resolve the visitor-facing page for the selected booking link."""
+    return cast(BookingLink, context.object).get_public_url()
+
+
 def booking_link_copy_button_attrs(context: ObjectActionContext) -> dict[str, str]:
     """Expose the authorized booking URL to the existing clipboard helper."""
-    link = cast(BookingLink, context.object)
     return {
         "x-data": "",
-        "data-booking-url": context.request.build_absolute_uri(link.get_public_url()),
+        "data-booking-url": context.request.build_absolute_uri(public_booking_url(context)),
         "@click": "copyToClipboard($el.dataset.bookingUrl)",
     }
 
@@ -537,10 +542,20 @@ OBJECT_ACTION_REGISTRY.register(
     ObjectActionDefinition(
         models=BookingLink,
         id=COPY_BOOKING_LINK_ACTION,
-        label=gettext_noop("Copy booking link"),
         description="Copy the public booking URL for this record to the clipboard.",
         icon="fa-solid fa-link",
         is_visible=can_copy_booking_link,
         get_button_attrs=booking_link_copy_button_attrs,
+    ),
+)
+
+OBJECT_ACTION_REGISTRY.register(
+    OPEN_BOOKING_LINK_ACTION,
+    open_tab_factory(
+        id=OPEN_BOOKING_LINK_ACTION,
+        models=BookingLink,
+        icon="fa-solid fa-arrow-up-right-from-square",
+        url_resolver=public_booking_url,
+        is_visible=can_copy_booking_link,
     ),
 )
