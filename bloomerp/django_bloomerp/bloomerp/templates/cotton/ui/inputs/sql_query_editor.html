@@ -1,5 +1,6 @@
 <div
     bloomerp-component="sql-query-editor"
+    {% if optional_query %}data-sql-optional{% endif %}
     data-sql-schema-url="{% url 'api_sql_accessible_tables' %}"
     data-sql-execute-url="{% url 'components_execute_sql_query' %}"
     class="block w-full min-w-0 max-w-full h-[700px] rounded-none bg-white overflow-hidden"

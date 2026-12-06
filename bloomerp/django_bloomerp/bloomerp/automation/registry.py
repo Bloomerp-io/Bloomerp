@@ -14,6 +14,7 @@ from bloomerp.automation.actions.delete_object import DeleteObjectExecutor
 from bloomerp.automation.actions.enrich import EnrichExecutor
 from bloomerp.automation.actions.extract_field import ExtractFieldExecutor
 from bloomerp.automation.actions.generate_pdf import GeneratePdfExecutor
+from bloomerp.automation.actions.generate_structured_output import GenerateStructuredOutputExecutor
 from bloomerp.automation.actions.generate_text import GenerateTextExecutor
 from bloomerp.automation.actions.get_object import GetObjectExecutor
 from bloomerp.automation.actions.human_in_the_loop import HumanInTheLoopExecutor
@@ -253,6 +254,28 @@ WORKFLOW_NODES = [
         "Generate text with a configured AI model.",
         GenerateTextExecutor,
         "fa-solid fa-wand-magic-sparkles",
+    ),
+    WorkflowNodeDefinition(
+        "GENERATE_STRUCTURED_OUTPUT",
+        "ACTION",
+        "Generate Structured Output",
+        "Generate a validated object with a configured AI model.",
+        GenerateStructuredOutputExecutor,
+        "fa-solid fa-wand-magic-sparkles",
+        documentation="""
+        <!--START_BLOOMERP_EXAMPLE title="Extract an order quantity" kind="usage"-->
+        Select a text-capable AI model that supports structured responses. Enter
+        a prompt and optionally supply system context for this action. Use the
+        output schema editor to add named fields. Help text describes a field to
+        the model, and a field marked blank may be omitted or returned as null.
+
+        For example, add an `IntegerField` named `quantity` and set the prompt
+        to `Extract the order quantity from {{ input.message }}`. Given
+        `{"message": "Please send four chairs"}`, the action can return
+        `{"quantity": 4}`. A downstream node can read `{{ input.quantity }}`.
+        Use `{{ input }}` when the entire incoming value is the prompt text.
+        <!--END_BLOOMERP_EXAMPLE-->
+        """,
     ),
     WorkflowNodeDefinition("SQL_QUERY", "ACTION", "SQL Query", "Execute a raw SQL query against the database", SqlQueryActionExecutor, "fa-solid fa-database"),
     WorkflowNodeDefinition("COMPUTE", "ACTION", "Compute", "Compute a value using a custom Python function", ComputeExecutor, "fa-solid fa-calculator"),

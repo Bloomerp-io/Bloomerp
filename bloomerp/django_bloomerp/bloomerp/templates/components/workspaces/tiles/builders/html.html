@@ -1,0 +1,11 @@
+{% load crispy_forms_tags %}
+
+<div class="p-4"
+     hx-post="{% url 'preview_workspace_tile' %}?include_builder_section=false"
+     hx-vals='{"operation": "set_form", "csrfmiddlewaretoken": "{{ csrf_token }}"}'
+     hx-include="find [name='html']"
+     hx-trigger="change delay:350ms"
+     hx-target="#tile-preview-section"
+     hx-swap="outerHTML">
+    {{ form.html|as_crispy_field }}
+</div>

@@ -1209,6 +1209,18 @@
       @apply size-4;
     }
 
+    #tile-builder-section label:has(> input[type='checkbox']) {
+      @apply flex items-center gap-2 py-1 cursor-pointer;
+    }
+
+    #tile-builder-section input[type='checkbox'] {
+      @apply size-4 shrink-0 rounded border-gray-400 text-primary accent-primary cursor-pointer;
+    }
+
+    #tile-builder-section input[type='checkbox']:focus-visible {
+      @apply outline-2 outline-offset-2 outline-primary;
+    }
+
     .one-to-many-field-widget [data-one-to-many-cell] [bloomerp-component="bloomerp-text-editor"] {
       @apply min-h-0;
 

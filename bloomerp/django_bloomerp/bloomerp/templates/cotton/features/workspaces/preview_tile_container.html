@@ -1,35 +1,59 @@
-{% load i18n %}
+<style>
+    /* The page and the dialog each supply their own available height. */
+    #main-content:has(> div > #wizard-root .tile-builder-panes),
+    [data-modal-body]:has(.tile-builder-panes),
+    div:has(> #wizard-root .tile-builder-panes),
+    #wizard-root:has(.tile-builder-panes),
+    #wizard-root > form:has(.tile-builder-panes),
+    #wizard-root div:has(> .tile-builder-panes) {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+    }
+
+    :is(#main-content, [data-modal-body]) > div:has(> #wizard-root .tile-builder-panes),
+    #wizard-root:has(.tile-builder-panes),
+    #wizard-root > form:has(.tile-builder-panes),
+    #wizard-root div:has(> .tile-builder-panes) {
+        flex: 1 1 auto;
+    }
+
+    #main-content > div:has(> #wizard-root .tile-builder-panes),
+    [data-modal-body]:has(.tile-builder-panes) {
+        padding-bottom: 0;
+    }
+
+    [data-modal-body].max-h-96:has(.tile-builder-panes) {
+        height: 24rem;
+    }
+
+    /* Give the existing-tile dialog a definite height within its own modal size limit. */
+    #field-display-option-modal-container:has(.tile-builder-panes) {
+        height: 100%;
+    }
+
+    [data-modal-body] .tile-builder-panes {
+        margin-inline: 0;
+    }
+
+    .tile-builder-panes {
+        flex: 1 1 0;
+        min-height: 0;
+        overflow: auto;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+    }
+</style>
 <div
-    
-    class="overflow-visible rounded-xl border border-gray-200 bg-white"
+    class="tile-builder-panes mt-2 border-t border-gray-200 -m-4"
     hx-get="{% url 'preview_workspace_tile' %}"
     hx-target="#tile-preview-section"
     hx-trigger="load delay:500ms"
-    >
-    <div class="grid grid-cols-1 lg:grid-cols-2">
-        <div class="relative z-10 min-w-0 overflow-visible border-r border-gray-200">
-            <div class="border-b border-gray-200 p-4">
-                    {% blocktrans trimmed %}
-                        <p class="font-bold text-primary-900">{{ name }}</p>
-                    {% endblocktrans %}
-            </div>
-
-            <div id="tile-builder-section">
-                {{ slot }}
-            </div>
-        </div>
-
-        <div class="relative z-0 min-w-0 bg-white">
-            <div class="border-b border-gray-200 p-4">
-                {% blocktrans trimmed %}
-                    <p class="font-bold text-primary-900">
-                        Preview
-                    </p>
-                {% endblocktrans %}
-            </div>
-            <div class="min-w-0 space-y-6 px-6 py-5" id="tile-preview-section">
-                
-            </div>
-        </div>
+>
+    <div id="tile-builder-section" class="relative z-10 min-w-0 border-r border-gray-200">
+        {{ slot }}
+    </div>
+    <div class="relative z-0 min-w-0 bg-white">
+        <div class="min-w-0 space-y-6 px-6 py-5" id="tile-preview-section"></div>
     </div>
 </div>

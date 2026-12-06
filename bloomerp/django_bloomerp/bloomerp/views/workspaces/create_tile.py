@@ -1,14 +1,17 @@
 import json
+from dataclasses import replace
 
-from django.http import HttpRequest
+from django.http import HttpRequest, HttpResponse
 from django.views.generic import TemplateView
 from django.utils.translation import gettext_lazy as _
+from django_htmx.http import trigger_client_event
 
 from bloomerp.forms.workspaces import DEFAULT_TILE_ICON, TileMetadataForm
 from bloomerp.services.sql_services import SqlExecutor
 from bloomerp.views.base import BaseBloomerpView
 from bloomerp.views.mixins.conditional_staff_required_mixin import ConditionalStaffRequiredMixin
 from bloomerp.views.mixins.wizard_mixin import BaseStateOrchestrator, WizardMixin, WizardStep
+from bloomerp.workspaces.html_tile.model import HtmlTileConfig
 from bloomerp.workspaces.registry import TILE_TYPE_REGISTRY
 from bloomerp.models.workspaces.tile import Tile
 from bloomerp.router import router
@@ -64,10 +67,12 @@ def pcs_0(request: HttpRequest, view, orchestrator: BaseStateOrchestrator):
     orchestrator.set_session_data("tile_type", tile_type)
     
 
-def ctx_analytics_query(request, view, orchestrator: BaseStateOrchestrator):
+def ctx_analytics_query(request: HttpRequest, view: TemplateView, orchestrator: BaseStateOrchestrator) -> dict[str, str | bool]:
+    """Restore the SQL draft and configure the editor for an optional query."""
     query = orchestrator.get_session_data("query") or ""
     return {
         "query": query,
+        "optional_query": orchestrator.get_session_data("tile_type") == "HTML_TILE",
     }
 
 
@@ -97,6 +102,30 @@ def pcs_analytics_query(request: HttpRequest, view, orchestrator: BaseStateOrche
     orchestrator.set_session_data("output_table", output_table)
     orchestrator.set_session_data("query", query)
     orchestrator.set_session_data("config", config.model_dump())
+
+
+def pcs_html_query(request: HttpRequest, view: TemplateView, orchestrator: BaseStateOrchestrator) -> WizardError | None:
+    """Validate optional SQL and retain the HTML source when revisiting the query step."""
+    query = request.POST.get("query", "").strip()
+    orchestrator.set_session_data("query", query)
+    if query:
+        try:
+            SqlExecutor(request.user).execute_query(query, page_size=1)
+        except Exception as error:
+            return WizardError(message=str(error), title=_("Query error"), step=1)
+
+    config = HtmlTileConfig.model_validate(orchestrator.get_session_data("config") or {})
+    config.query = query or None
+    orchestrator.set_session_data("config", config.model_dump())
+    return None
+
+
+def pcs_html_builder(request: HttpRequest, view: TemplateView, orchestrator: BaseStateOrchestrator) -> None:
+    """Capture the current editor value even when Save precedes a debounced preview."""
+    if "html" in request.POST:
+        config = HtmlTileConfig.model_validate(orchestrator.get_session_data("config") or {})
+        config.html = request.POST["html"]
+        orchestrator.set_session_data("config", config.model_dump())
 
 
 def ctx_analytics_builder(request, view, orchestrator: BaseStateOrchestrator):
@@ -178,6 +207,7 @@ class CreateTileView(WizardMixin, BaseBloomerpView, TemplateView):
     session_key = CREATE_TILE_SESSION_KEY
     
     def get_step(self, step: int) -> WizardStep | None:
+        """Select the SQL and builder steps for the chosen tile type."""
         tile_type_key = self.orchestrator.get_session_data("tile_type")
         tile_type = TILE_TYPE_REGISTRY.get(tile_type_key)
 
@@ -194,25 +224,29 @@ class CreateTileView(WizardMixin, BaseBloomerpView, TemplateView):
             return None
 
         if step == 1:
-            if tile_type_key == "ANALYTICS_TILE":
+            if tile_type_key in {"ANALYTICS_TILE", "HTML_TILE"}:
+                html_tile = tile_type_key == "HTML_TILE"
                 return WizardStep(
                     name=_("Select query"),
                     template_name="views/workspaces/create_tile_wizard/create_tile_select_query.html",
-                    description=_("Select or enter a query for your analytics tile"),
+                    description=_("Leave the query blank for static HTML.") if html_tile else _("Select or enter a query for your analytics tile"),
                     context_func=ctx_analytics_query,
-                    process_func=pcs_analytics_query,
+                    process_func=pcs_html_query if html_tile else pcs_analytics_query,
                     include_padding=False
                 )
 
             return BUILDER_STEP
 
         if step == 2:
+            if tile_type_key == "HTML_TILE":
+                return replace(BUILDER_STEP, process_func=pcs_html_builder)
             if tile_type_key == "ANALYTICS_TILE":
                 return BUILDER_STEP
         
         return None
 
-    def done(self):
+    def done(self) -> HttpResponse | None:
+        """Save the tile and notify the workspace that opened the builder."""
         payload = self.orchestrator.get_all_session_data()
         
         # Create the tile
@@ -234,4 +268,8 @@ class CreateTileView(WizardMixin, BaseBloomerpView, TemplateView):
         
         self.orchestrator.clear_state()
         
+        if self.request.headers.get("X-Workspace-Tile-Builder") == "1":
+            return trigger_client_event(
+                HttpResponse(status=204), "bloomerp:workspace-tile-created", {"tileId": str(tile.pk)}
+            )
         return None

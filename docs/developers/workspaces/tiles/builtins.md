@@ -105,6 +105,8 @@ class DispatchWorkspaceModule(BloomerpModule):
 
 Visualizes data from a custom query and presents it in a structured format such as a chart, KPI, table, or pie chart.
 
+Run a read-only SQL query in the query editor, then choose a table, pivot table, KPI, 2D chart, or pie chart. Map the query's column names or aliases to the fields required by that visualization. Register columns in `filters` to let viewers filter the result. To restrict source rows before aggregation, place the condition in the query's `WHERE` clause.
+
 | Field | Value |
 | --- | --- |
 | `icon` | `fa-chart-line` |
@@ -132,6 +134,8 @@ Session-backed configuration for an analytics tile being built.
 
 A free-form workspace where users can add and arrange different types of content such as text, media, and embedded components.
 
+Set `height` in pixels (256–1600, default 384). Leave `content` empty to start with a blank drawing, or supply saved canvas state to restore a drawing. The workspace canvas saves edits against the tile's ID.
+
 | Field | Value |
 | --- | --- |
 | `icon` | `fa-palette` |
@@ -153,6 +157,8 @@ A free-form workspace where users can add and arrange different types of content
 **ID** `LINKS_TILE`
 
 Provides quick access to a collection of internal or external links, allowing users to navigate efficiently to frequently used resources.
+
+List items in display order under `links`. Give each link a `name` and a `url`, using an instance-relative path for a Bloomerp page or an absolute URL for an external site. To group links, set `is_folder` to true and place the nested items in `children`.
 
 | Field | Value |
 | --- | --- |
@@ -177,6 +183,8 @@ Configuration for a tile displaying navigation links and nested folders.
 
 Displays simple markdown content such as notes, instructions, or reference text.
 
+Use the rich-text editor for workspace notes, instructions, or links. When configuring a tile directly, store the editor's HTML in the `markdown` field, for example `<p>Review open orders.</p>`. The renderer sanitizes the markup and applies workspace styles to supported elements.
+
 | Field | Value |
 | --- | --- |
 | `icon` | `fa-align-left` |
@@ -198,6 +206,8 @@ Displays simple markdown content such as notes, instructions, or reference text.
 
 Displays and manages records from a selected model in a structured view with filtering, sorting, and interaction capabilities.
 
+Select the model through `content_type_id`. Set `list_view_preference_id` to use a saved view, or omit it to use the viewer's selected preference for that model. Use `actions` to choose toolbar actions and `initial_query_params` for starting filters. Request parameters take precedence over those defaults.
+
 | Field | Value |
 | --- | --- |
 | `icon` | `fa-table` |
@@ -216,11 +226,39 @@ Displays and manages records from a selected model in a structured view with fil
 | `actions` | `list[str] \| None` | `None` | — |
 | `initial_query_params` | `dict[str, object]` | `{}` | Query parameters applied when the data view tile is rendered. |
 
+## HTML
+
+**ID** `HTML_TILE`
+
+Render an HTML template with optional SQL query results.
+
+Leave the SQL editor blank for static HTML, or enter a read-only query that runs with the viewer's permissions. In the HTML editor, `rows` contains one dictionary per result row, keyed by column name or alias. For a query returning `name`, use `{% for row in rows %}<p>{{ row.name }}</p>{% empty %}<p>No results.</p>{% endfor %}`. A blank query supplies an empty list. The configured Django template engine renders the HTML on the server, including standard tags, registered tag libraries, and template includes. The browser displays the result in a sandboxed frame.
+
+| Field | Value |
+| --- | --- |
+| `icon` | `fa-code` |
+
+### HtmlTileConfig
+
+Display an HTML template with optional SQL result rows.
+
+| Setting | Type | Default | Description |
+| --- | --- | --- | --- |
+| `id` | `str \| None` | `None` | — |
+| `name` | `str \| None` | `None` | — |
+| `description` | `str \| None` | `None` | — |
+| `icon` | `str \| None` | `None` | — |
+| `filter_shared_keys` | `dict[str, str \| None]` | `{}` | Workspace filter aliases by field name. Omitted fields share by name; null keeps a field tile-specific. |
+| `html` | `str` | `''` | HTML template with rows available by column name. |
+| `query` | `str \| None` | `None` | Optional read-only SQL query supplying rows. |
+
 ## Form
 
 **ID** `FORM_TILE`
 
 Displays a form, containing inputs, etc.
+
+The configuration identifies an existing Bloomerp form through its string `form_id`. The current builder displays a form picker, but saving the selection and rendering the form are unimplemented.
 
 | Field | Value |
 | --- | --- |

@@ -1,9 +1,11 @@
+import json
 from typing import Any
 
 from django import forms
 from django.contrib.contenttypes.models import ContentType
 from django.utils.translation import gettext_lazy as _
 
+from bloomerp.filters.parser import deserialize_filters, serialize_filter_query_params
 from bloomerp.services.action_services import get_dataview_actions
 from bloomerp.models.users.user_list_view_preference import UserListViewPreference
 from bloomerp.models.users.user import AbstractBloomerpUser
@@ -43,13 +45,26 @@ class DataViewTileForm(forms.Form):
         widget=forms.CheckboxSelectMultiple,
     )
     initial_query_params = forms.JSONField(
-        label=_("Initial query parameters"),
-        help_text=_(
-            "Optional query parameters applied when rendering the data view, "
-            'for example {"status": "active"}.'
-        ),
         required=False,
+        widget=forms.HiddenInput(),
     )
+    filters = forms.JSONField(
+        label=_("Filters"),
+        help_text=_("Show records that match these conditions when the tile opens."),
+        required=False,
+        widget=forms.HiddenInput(),
+    )
+
+    def clean(self) -> dict[str, Any]:
+        """Merge the embedded filter editor's groups into the tile's query parameters."""
+        cleaned = super().clean()
+        if "filters" in self.data and "filters" in cleaned and "initial_query_params" in cleaned:
+            params = dict(cleaned["initial_query_params"])
+            params.pop("filter", None)
+            groups = deserialize_filters(json.dumps(cleaned["filters"] or []))
+            params.update(serialize_filter_query_params(groups))
+            cleaned["initial_query_params"] = params
+        return cleaned
 
     def clean_initial_query_params(self) -> dict:
         """Require query parameters to be represented by a JSON object."""
@@ -108,6 +123,22 @@ class DataViewTileForm(forms.Form):
             if self.initial.get("actions") is None:
                 self.initial["actions"] = [action.id for action in actions]
 
-            self.fields["initial_query_params"].widget = FilterWidget(
-                model=model
+            params = self.initial.get("initial_query_params") or {}
+            stored = params.get("filter", [])
+            values = stored if isinstance(stored, list) else [stored]
+            self.initial["filters"] = [
+                group.model_dump(mode="json")
+                for value in values
+                for group in deserialize_filters(value)
+            ]
+            self.fields["filters"].widget = FilterWidget(
+                content_type=content_type,
+                attrs={
+                    "data-allow-empty": "true",
+                    "data-horizontal-padding": "false",
+                    "data-remove-empty-groups": "true",
+                    "data-show-clear": "true",
+                    "data-track-form-value": "true",
+                },
+                include_controls=False,
             )

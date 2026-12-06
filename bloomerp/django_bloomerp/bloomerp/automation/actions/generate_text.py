@@ -57,8 +57,10 @@ class GenerateTextForm(BaseWorkflowNodeForm):
         self.fields["agent_id"].queryset = AIAgent.configured_text_agents()
 
 
-class GenerateTextExecutor(BaseExecutor):
-    """Generate text from a prompt that can reference the incoming workflow data."""
+class AgentPromptExecutor(BaseExecutor):
+    """Prepare a configured agent and resolve a workflow prompt for invocation."""
+
+    action_label = "Generate Text"
 
     config_form = GenerateTextForm
     input_requirement = WorkflowInputRequirement(
@@ -66,24 +68,21 @@ class GenerateTextExecutor(BaseExecutor):
         label="Prompt data",
         description="Use incoming fields in the prompt.",
     )
-    output_schema = WorkflowIOSchema(
-        value_type=WorkflowValueType.STRING,
-        label="Generated text",
-    )
 
-    def execute(self, trigger_data: Any) -> str:
-        """Generate text with the configured model and invocation-local instructions."""
+    def prepare_prompt(self, trigger_data: Any) -> tuple[AIAgent, str]:
+        """Resolve the prompt and load the selected agent with local instructions."""
         prompt = resolve_value(self.config.get("prompt"), trigger_data)
         if not isinstance(prompt, str) or not prompt.strip():
             raise NodeExecutionError(
-                _("Configure a Generate Text prompt that resolves to nonempty text.")
+                _("Configure a %(action)s prompt that resolves to nonempty text.")
+                % {"action": self.action_label}
             )
 
         try:
             agent_id = UUID(str(self.config.get("agent_id", "")))
         except ValueError as error:
             raise NodeExecutionError(
-                _("Select an AI model for Generate Text.")
+                _("Select an AI model for %(action)s.") % {"action": self.action_label}
             ) from error
 
         agent = AIAgent.objects.filter(pk=agent_id).first()
@@ -91,7 +90,8 @@ class GenerateTextExecutor(BaseExecutor):
             raise NodeExecutionError(_("The selected AI model is unavailable."))
         if not supports_text_output(agent.modalities):
             raise NodeExecutionError(
-                _("Generate Text requires an AI model that supports text output.")
+                _("%(action)s requires an AI model that supports text output.")
+                % {"action": self.action_label}
             )
 
         system_context = self.config.get("system_context")
@@ -104,4 +104,18 @@ class GenerateTextExecutor(BaseExecutor):
             agent.default_instructions = "\n\n".join(
                 filter(None, (agent.default_instructions, system_context))
             )
+        return agent, prompt
+
+
+class GenerateTextExecutor(AgentPromptExecutor):
+    """Generate text from a prompt that can reference the incoming workflow data."""
+
+    output_schema = WorkflowIOSchema(
+        value_type=WorkflowValueType.STRING,
+        label="Generated text",
+    )
+
+    def execute(self, trigger_data: Any) -> str:
+        """Generate text using the configured agent and resolved workflow prompt."""
+        agent, prompt = self.prepare_prompt(trigger_data)
         return agent.invoke(prompt)

@@ -3,9 +3,9 @@ tutorial:
   source_key: build-your-first-workspace
   name: Build your first workspace
   description: >-
-    <p>Make a starting page for your daily work. Add a dataview for to-dos
-    in progress and a shortcut to the full Todos page. You can use the
-    same approach with other models and pages you have access to.</p>
+    <p>What were you working on yesterday? Give those Todo's the whole top row
+    of a workspace called Daily work. Keep a shortcut underneath for the
+    days you need the full list.</p>
   available_to_all: true
   required_access:
     bloomerp.todo:
@@ -247,5 +247,532 @@ tutorial:
             highlights:
               - {id: active-filter, label: Applied filter, selector: '[bloomerp-component="workspace-container"] [data-rendered-filter-label]', allow_interaction: true}
             tooltip_highlight_id: active-filter
+            before: []
+            after: []
+
+    - number: 3
+      published_at: "2026-12-03T00:00:00+01:00"
+      trigger_route: my_workspaces
+      auto_start: false
+      steps:
+        - sequence: 1
+          key: open-create
+          name: Create a personal workspace
+          destination_route: my_workspaces
+          advance_mode: navigation
+          hide_next_button: true
+          advance_url_pattern: '/misc/workspaces/create/'
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>It’s Monday morning. Let’s make a page that remembers where you left off. Start with Create.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Create a personal workspace, selector: '#main-content [data-data-view-button="create-workspace"] [hx-get]', allow_interaction: true}
+            tooltip_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 2
+          key: name-workspace
+          name: Name your workspace
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Give the page a familiar name, Daily work. That’s what you’ll look for tomorrow morning.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Name your workspace, selector: '[data-workspace-create-form] input[name="name"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            before: []
+            after:
+              - {kind: fill, highlight_id: control, value: 'Daily work'}
+
+        - sequence: 3
+          key: select-module
+          name: Keep the workspace general
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Keep General workspace selected so this page can bring together work from different modules.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Keep the workspace general, selector: '[data-workspace-create-form] [data-workspace-module-select]', allow_interaction: false}
+            tooltip_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 4
+          key: create-workspace
+          name: Open Daily work
+          advance_mode: navigation
+          hide_next_button: true
+          advance_url_pattern: '/workspaces/*/'
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Select Create. That empty row is yours to arrange.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Open Daily work, selector: '[data-workspace-create-form] button[type="submit"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 5
+          key: edit-workspace
+          name: Edit the workspace
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Open Edit. We’ll give your active work the whole top row and tuck a shortcut underneath.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Edit the workspace, selector: '[bloomerp-component="workspace-container"] [data-layout-edit-toggle]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 6
+          key: open-tile-builder
+          name: Create the first tile
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Choose Create tile. The first tile will answer a simple question. What’s already underway?</p>
+          interaction:
+            highlights:
+              - {id: control, label: Create the first tile, selector: '[bloomerp-component="workspace-container"] [data-create-tile-btn]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 7
+          key: choose-dataview
+          name: Choose Data View
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Pick Data View and continue. A live list follows the records as their status changes.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Choose Data View, selector: '#wizard-root [data-value="DATAVIEW_TILE"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after:
+              - {kind: click, selector: '#wizard-root button[name="_wizard_action"][value="next"]'}
+
+        - sequence: 8
+          key: find-model
+          name: Find the Todo model
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>In Model, search for the to-do list.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Find the Todo model, selector: '#tile-builder-section [data-field-name="content_type_id"] input[type="text"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            before: []
+            after:
+              - {kind: fill, highlight_id: control, value: 'Todo'}
+
+        - sequence: 9
+          key: select-model
+          name: Preview your to-dos
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Pick the Todo model and watch the preview fill in with your current list layout.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Preview your to-dos, selector: '.foreign-field-results [data-label="Bloomerp | Todo"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 10
+          key: name-dataview
+          name: Name the to-do tile
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Call the tile Todo's. In a moment we’ll narrow it to the work you’ve started.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Name the to-do tile, selector: '#tile-builder-section input[name="name"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            before: []
+            after:
+              - {kind: fill, highlight_id: control, value: "Todo's"}
+              - {kind: click, selector: '#tile-builder-section textarea[name="description"]'}
+
+        - sequence: 11
+          key: save-dataview
+          name: Finish the Data View tile
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Select Continue to save the tile. Available Items opens with your new tile ready to place.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Finish the Data View tile, selector: '#wizard-root button[name="_wizard_action"][value="next"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 12
+          key: place-dataview
+          name: Place the to-do list
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Click Todo's in Available Items to put the list on your page.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Place the to-do list, selector: '#layout-drawer-items [data-layout-sidebar-item][data-newly-created-tile]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 13
+          key: close-place-dataview-drawer
+          name: Close Available Items
+          is_optional: true
+          advance_mode: click
+          include_backdrop: false
+          text: >-
+            <p>Click outside the drawer, then select the tile’s title to reveal its width control.</p>
+          interaction:
+            highlights:
+              - {id: drawer, label: Outside Available Items, selector: '#layout-drawer-items', allow_interaction: true}
+            advance_highlight_id: drawer
+            before: []
+            after: []
+
+        - sequence: 14
+          key: widen-task-list
+          name: Give the list the full row
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Set the tile width to four columns. Now even a long task title has room, and the next tile will sit below it.</p>
+          interaction:
+            highlights:
+              - {id: width, label: Tile width, selector: '[data-layout-root] [bloomerp-component="workspace-tile"] [data-layout-colspan-input]', allow_interaction: true}
+            tooltip_highlight_id: width
+            before:
+              - {kind: click, selector: '[data-layout-root] [bloomerp-component="workspace-tile"] [data-detail-label]'}
+            after:
+              - {kind: fill, highlight_id: width, value: '4'}
+              - {kind: click, selector: '[data-layout-root] [bloomerp-component="workspace-tile"] [data-detail-label]'}
+
+        - sequence: 15
+          key: create-shortcut
+          name: Start a shortcut tile
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Now add a way back to the full list. Start with Create tile.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Start a shortcut tile, selector: '[bloomerp-component="workspace-container"] [data-create-tile-btn]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 16
+          key: choose-links
+          name: Choose Links
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Pick Links and continue. This tile will hold the shortcut below your list.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Choose Links, selector: '#wizard-root [data-value="LINKS_TILE"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after:
+              - {kind: click, selector: '#wizard-root button[name="_wizard_action"][value="next"]'}
+
+        - sequence: 17
+          key: name-shortcuts
+          name: Name the Links tile
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Name the tile Daily shortcuts. You can come back and add more links later.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Name the Links tile, selector: '#tile-builder-section input[name="name"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            before: []
+            after:
+              - {kind: fill, highlight_id: control, value: 'Daily shortcuts'}
+              - {kind: click, selector: '#tile-builder-section textarea[name="description"]'}
+
+        - sequence: 18
+          key: link-url
+          name: Point the shortcut to Todos
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Point the link at the full list of Todo's. The route picker also lets you search for a page by name.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Point the shortcut to Todos, selector: '#tile-builder-section [data-add-link-form] [data-route-picker]', allow_interaction: true}
+            tooltip_highlight_id: control
+            before: []
+            after:
+              - {kind: fill, highlight_id: control, value: '/todos-and-initiatives/todos/'}
+
+        - sequence: 19
+          key: link-name
+          name: Label the shortcut
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Give the shortcut a name that says where it goes. Let’s call it Open Todo's.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Label the shortcut, selector: '#tile-builder-section [data-add-link-form] [data-link-name]', allow_interaction: true}
+            tooltip_highlight_id: control
+            before: []
+            after:
+              - {kind: fill, highlight_id: control, value: "Open Todo's"}
+
+        - sequence: 20
+          key: add-link
+          name: Preview the shortcut
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Select Add link. Open Todo's now appears in the preview.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Preview the shortcut, selector: '#tile-builder-section [data-add-link-form] button[hx-post]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 21
+          key: save-shortcuts
+          name: Finish the Links tile
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Select Continue to save Daily shortcuts and open Available Items again.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Finish the Links tile, selector: '#wizard-root button[name="_wizard_action"][value="next"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 22
+          key: place-shortcuts
+          name: Place the shortcut below the list
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Choose Daily shortcuts. With the top row full, the shortcut lands underneath.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Place the shortcut below the list, selector: '#layout-drawer-items [data-layout-sidebar-item][data-newly-created-tile]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 23
+          key: close-place-shortcuts-drawer
+          name: Close Available Items
+          is_optional: true
+          advance_mode: click
+          include_backdrop: false
+          text: >-
+            <p>Click outside the drawer to see how the two tiles fit together.</p>
+          interaction:
+            highlights:
+              - {id: drawer, label: Outside Available Items, selector: '#layout-drawer-items', allow_interaction: true}
+            advance_highlight_id: drawer
+            before: []
+            after: []
+
+        - sequence: 24
+          key: finish-editing
+          name: Return to the workspace
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Open Workspace in the breadcrumb to see your saved layout. The list has room to breathe, with the shortcut just below.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Return to the workspace, selector: '#htmx-addendum nav a[aria-current="page"][hx-get^="/workspaces/"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 25
+          key: open-filters
+          name: Open the workspace filter
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Let’s bring the unfinished work to the top of your day. Open Filter.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Open the workspace filter, selector: '[bloomerp-component="workspace-container"] [data-filter-host-editor] button[aria-haspopup]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 26
+          key: filter-field
+          name: Filter by Status
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Choose Status. That’s how we’ll tell which tasks are already moving.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Filter by Status, selector: '[bloomerp-component="workspace-container"] [data-filter-host-editor] select[aria-label="Field"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            before: []
+            after:
+              - {kind: select, highlight_id: control, value: 'Status'}
+
+        - sequence: 27
+          key: filter-comparison
+          name: Match an exact status
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Choose Equals to match one status exactly.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Match an exact status, selector: '[bloomerp-component="workspace-container"] [data-filter-host-editor] [data-lookup-select]', allow_interaction: true}
+            tooltip_highlight_id: control
+            before: []
+            after:
+              - {kind: select, highlight_id: control, value: 'equals'}
+
+        - sequence: 28
+          key: filter-value
+          name: Choose In Progress
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Pick In Progress. Now the list can show what’s on your plate today.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Choose In Progress, selector: '[bloomerp-component="workspace-container"] [data-filter-host-editor] .filter-value-editor select', allow_interaction: true}
+            tooltip_highlight_id: control
+            before: []
+            after:
+              - {kind: select, highlight_id: control, value: 'in_progress'}
+
+        - sequence: 29
+          key: apply-filter
+          name: Apply the status filter
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Select Apply to see the matches. An empty list means none of your visible tasks are in progress yet.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Apply the status filter, selector: '[bloomerp-component="workspace-container"] [data-filter-host-editor] [data-filter-controls] button.btn-primary', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after:
+              - {kind: click, selector: '[bloomerp-component="workspace-container"] [data-filter-host-editor] button[aria-haspopup][aria-expanded="true"]'}
+
+        - sequence: 30
+          key: open-filter-menu
+          name: Open the applied filter
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Want this same view tomorrow? Open the filter badge above the tiles.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Open the applied filter, selector: '[bloomerp-component="workspace-container"] [data-rendered-filter-label]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 31
+          key: keep-filter
+          name: Make this the default view
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Choose Set default to have Daily work remember this filter.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Make this the default view, selector: '[role="menu"][aria-label="Filter actions"] [role="menuitem"]:last-child', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 32
+          key: review-workspace
+          name: Review Daily work
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Tomorrow, open Daily work and pick up a task right here. Need the bigger picture? Open Todo's takes you to the full list.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Review Daily work, selector: '[bloomerp-component="workspace-container"] [data-layout-root]', allow_interaction: false}
+            tooltip_highlight_id: control
             before: []
             after: []

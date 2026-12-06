@@ -4,6 +4,9 @@ r"""Film a tutorial against a running demo instance. Run from the Django project
         bloomerp/tutorials/use-quick-search.yaml quick-search.mp4 \
         --base-url http://localhost:8000 --login --value find-pages='>Todos'
 
+Run with --interactive for guided setup and field values, or set --fps 30 for a
+30-frame-per-second recording (default 60).
+
 Use the project's Playwright environment with Chromium installed. Use --storage-state
 instead of interactive sign-in for repeatable headless runs. Actions run on the site.
 """
@@ -15,14 +18,17 @@ import io
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import textwrap
+from getpass import getpass
 from operator import attrgetter
 from pathlib import Path
 from typing import TYPE_CHECKING
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import quote, urljoin, urlsplit
 
 import requests
 import yaml
@@ -38,14 +44,62 @@ if TYPE_CHECKING:
 SIZE = (1280, 720)
 SCREEN = (1152, 582)
 TITLE_BAR_HEIGHT = 30
-FPS = 60
+DEFAULT_TYPING_SOUND = Path(__file__).with_name("typing.mp3")
+DEFAULT_CLICK_SOUND = Path(__file__).with_name("click.mp3")
+DEFAULT_FPS = 60
+DEFAULT_LOGO = (
+    Path(__file__).resolve().parents[2]
+    / "static/bloomerp/img/bloomerp-background-trans.png"
+)
+
+
+def select_voice(model: str, voice: str | None, interactive: bool) -> tuple[str, bool]:
+    """Resolve a narration voice and style-instruction support against the selected OpenRouter model before filming."""
+    response = requests.get(
+        f"https://openrouter.ai/api/v1/audio/speech/models/{quote(model, safe='/')}",
+        timeout=(5, 15),
+    )
+    response.raise_for_status()
+    speech = next(
+        item
+        for item in response.json()["output_modalities"]
+        if item["type"] == "speech"
+    )
+    supports_style = "instructions" in speech["supported_parameters"]
+    voices = speech["supported_parameters"].get("voice", {}).get("values", [])
+    if interactive and voice is None:
+        print(f"\nVoices for {model}")
+        for index, name in enumerate(voices, start=1):
+            print(f"{index}. {name}")
+        while True:
+            choice = input(
+                "Choose a voice by number or name: " if voices else "Voice name: "
+            ).strip()
+            if voices and choice.isdecimal() and 1 <= int(choice) <= len(voices):
+                return voices[int(choice) - 1], supports_style
+            if choice and (not voices or choice in voices):
+                return choice, supports_style
+            print("Choose a listed voice." if voices else "Enter a voice name.")
+    if voice is None and "alloy" in voices:
+        return "alloy", supports_style
+    if voice and (not voices or voice in voices):
+        return voice, supports_style
+    choices = ", ".join(voices) or "a voice supported by the model"
+    raise ValueError(f"Select --voice for {model} from {choices}")
 
 
 class Narration:
     """Build a frame-aligned mono speech track from the filmed captions."""
 
     def __init__(
-        self, path: Path, ffmpeg: str, api_key: str, model: str, voice: str
+        self,
+        path: Path,
+        ffmpeg: str,
+        api_key: str,
+        model: str,
+        voice: str,
+        fps: int = DEFAULT_FPS,
+        supports_style: bool = False,
     ) -> None:
         """Keep speech configuration and the temporary audio destination for this render."""
         self.path = path
@@ -53,43 +107,97 @@ class Narration:
         self.api_key = api_key
         self.model = model
         self.voice = voice
+        self.fps = fps
+        self.supports_style = supports_style
+
+        self.response_format = "wav" if model.startswith("google/gemini-") else "mp3"
+
+    def _post_speech(self, caption: str, audio_format: str) -> requests.Response:
+        """Retry a timed-out speech request once without replaying the tutorial action."""
+        payload = {
+            "model": self.model,
+            "voice": self.voice,
+            "input": caption,
+            "response_format": audio_format,
+        }
+
+        if self.supports_style:
+            payload["instructions"] = (
+                "Speak in a warm, conversational tone, as if guiding a colleague. "
+                "Keep the same natural accent, pronunciation and vocal character throughout the tutorial."
+            )
+
+        def post(read_timeout: int) -> requests.Response:
+            """Send this clip with a fixed connect timeout and the given read timeout."""
+            return requests.post(
+                "https://openrouter.ai/api/v1/audio/speech",
+                headers={"Authorization": f"Bearer {self.api_key}"},
+                json=payload,
+                timeout=(10, read_timeout),
+            )
+
+        try:
+            return post(90)
+        except requests.Timeout:
+            print(
+                "OpenRouter speech timed out. Retrying this clip with a 180-second read timeout.",
+                flush=True,
+            )
+        try:
+            return post(180)
+        except requests.Timeout as exc:
+            raise RuntimeError(
+                f"OpenRouter speech timed out on both attempts for {self.model!r} ({self.voice!r})."
+            ) from exc
+
+    def request_speech(self, caption: str) -> bytes:
+        """Request speech, switching to WAV when the provider explicitly requires it."""
+        for audio_format in dict.fromkeys((self.response_format, "wav")):
+            response = self._post_speech(caption, audio_format)
+            if response.ok:
+                self.response_format = audio_format
+                return response.content
+            try:
+                response.raise_for_status()
+            except requests.HTTPError as exc:
+                try:
+                    payload = response.json()
+                except ValueError:
+                    payload = {}
+                error = payload.get("error") if isinstance(payload, dict) else None
+                message = error.get("message") if isinstance(error, dict) else None
+                detail = str(message or response.reason).replace(
+                    self.api_key, "[redacted]"
+                )
+                if (
+                    response.status_code == 400
+                    and audio_format == "mp3"
+                    and "response_format" in detail
+                    and "wav" in detail.lower()
+                ):
+                    continue
+                raise RuntimeError(
+                    f"OpenRouter speech request for {self.model!r} ({self.voice!r}) "
+                    f"failed with HTTP {response.status_code}: {detail[:500]}"
+                ) from exc
+        raise RuntimeError("No compatible speech response format")
 
     def record(self, caption: str, frame: int) -> float:
         """Synthesize one caption at its video offset and return its duration in seconds."""
-        response = requests.post(
-            "https://openrouter.ai/api/v1/audio/speech",
-            headers={"Authorization": f"Bearer {self.api_key}"},
-            json={
-                "model": self.model,
-                "voice": self.voice,
-                "input": caption,
-                "response_format": "mp3",
-            },
-            timeout=(10, 90),
-        )
-        try:
-            response.raise_for_status()
-        except requests.HTTPError as exc:
-            try:
-                payload = response.json()
-            except ValueError:
-                payload = {}
-            error = payload.get("error") if isinstance(payload, dict) else None
-            message = error.get("message") if isinstance(error, dict) else None
-            detail = str(message or response.reason).replace(self.api_key, "[redacted]")
-            raise RuntimeError(
-                f"OpenRouter speech request for {self.model!r} ({self.voice!r}) "
-                f"failed with HTTP {response.status_code}: {detail[:500]}"
-            ) from exc
+        spoken_text = re.sub(r"\bTodo['’]s\b", "to-dos", caption)
+        spoken_text = re.sub(r"\bTodo\b", "to-do", spoken_text)
+        audio = self.request_speech(spoken_text)
         samples = subprocess.run(
             [
                 self.ffmpeg,
                 "-v",
                 "error",
                 "-f",
-                "mp3",
+                self.response_format,
                 "-i",
                 "pipe:0",
+                "-af",
+                "atempo=1.1",
                 "-ac",
                 "1",
                 "-ar",
@@ -98,28 +206,33 @@ class Narration:
                 "s16le",
                 "pipe:1",
             ],
-            input=response.content,
+            input=audio,
             stdout=subprocess.PIPE,
             check=True,
         ).stdout
         if not samples:
             raise ValueError("OpenRouter returned an empty speech clip")
         with self.path.open("r+b" if self.path.exists() else "w+b") as track:
-            track.seek(round(frame * 48000 / FPS) * 2)
+            track.seek(round(frame * 48000 / self.fps) * 2)
             track.write(samples)
         return len(samples) / 96000
 
 
 class Camera:
-    """Compose the live browser, caption and animated crop onto each video frame."""
+    """Compose the live browser, caption and cursor onto each video frame."""
 
     def __init__(
-        self, encoder: subprocess.Popen[bytes], viewport: tuple[int, int], zoom: bool
+        self,
+        encoder: subprocess.Popen[bytes],
+        viewport: tuple[int, int],
+        fps: int = DEFAULT_FPS,
+        header: bool = True,
     ) -> None:
         """Prepare the reusable gradient, rounded window mask and caption font."""
+        self.fps = fps
         self.encoder = encoder
         self.viewport = viewport
-        self.zoom = zoom
+        self.header = header
         self.frames = 0
         self.drawer_opener: tuple[str, str, Locator] | None = None
         self.rows_before_create: list[str] | None = None
@@ -131,18 +244,22 @@ class Camera:
                 gradient.putpixel(
                     (x, y),
                     (
-                        int(114 + 124 * light),
-                        int(51 + 139 * light),
-                        int(171 + 43 * light),
+                        int(153 + 74 * light),
+                        int(179 + 59 * light),
+                        int(246 + 9 * light),
                     ),
                 )
         self.background = gradient.resize(SIZE, Image.Resampling.BICUBIC)
+        with Image.open(DEFAULT_LOGO) as source:
+            mark = source.convert("RGBA")
+        mark.thumbnail((132, 46), Image.Resampling.LANCZOS)
+        self.background.paste(mark, (34, 41 - mark.height // 2), mark)
         shadow = Image.new("L", SIZE)
         ImageDraw.Draw(shadow).rounded_rectangle(
             (63, 86, 1217, 699), radius=13, fill=110
         )
         self.background.paste(
-            "#251628", (0, 0, *SIZE), shadow.filter(ImageFilter.GaussianBlur(10))
+            "#172653", (0, 0, *SIZE), shadow.filter(ImageFilter.GaussianBlur(10))
         )
         chrome = ImageDraw.Draw(self.background)
         chrome.rounded_rectangle(
@@ -172,24 +289,16 @@ class Camera:
             width=8,
         )
         self.cursor = sprite.resize((24, 32), Image.Resampling.LANCZOS)
-        self.crop = (0.0, 0.0, float(viewport[0]), float(viewport[1]))
 
-    def title_card(
-        self, title: str, logo: Path, title_font: Path | None, seconds: float
-    ) -> None:
+    def title_card(self, title: str, seconds: float) -> None:
         """Show the supplied logo and tutorial title centered together on white in DM Sans."""
         card = Image.new("RGB", SIZE, "white")
-        with Image.open(logo) as source:
+        with Image.open(DEFAULT_LOGO) as source:
             mark = source.convert("RGBA")
         mark.thumbnail((430, 170), Image.Resampling.LANCZOS)
-        try:
-            font = ImageFont.truetype(
-                str(title_font or "DMSans_18pt-SemiBold.ttf"), size=46
-            )
-        except OSError as exc:
-            raise ValueError(
-                "Supply the DM Sans font file with --title-font for the branded cards"
-            ) from exc
+        font = ImageFont.truetype(
+            str(Path(__file__).with_name("DMSans_18pt-SemiBold.ttf")), size=46
+        )
         draw = ImageDraw.Draw(card)
         lines = textwrap.fill(title, 40)
         _, top, _, bottom = draw.multiline_textbbox((0, 0), lines, font=font)
@@ -205,7 +314,7 @@ class Camera:
         )
         assert self.encoder.stdin is not None
         pixels = card.tobytes()
-        count = round(seconds * FPS)
+        count = round(seconds * self.fps)
         for _ in range(count):
             self.encoder.stdin.write(pixels)
         self.frames += count
@@ -239,7 +348,13 @@ class Camera:
         for start in range(0, len(lines), 8):
             block = "\n".join(lines[start : start + 8])
             y = (SCREEN[1] - len(block.splitlines()) * 42) // 2 + 82 + TITLE_BAR_HEIGHT
+            count = max(1, round(len(block) * self.fps / 30))
             for index in range(1, len(block) + 1):
+                repeats = index * count // len(block) - (index - 1) * count // len(
+                    block
+                )
+                if not repeats:
+                    continue
                 frame = base.copy()
                 ImageDraw.Draw(frame).multiline_text(
                     (142, y),
@@ -249,13 +364,13 @@ class Camera:
                     spacing=10,
                 )
                 pixels = frame.tobytes()
+                for _ in range(repeats):
+                    self.encoder.stdin.write(pixels)
+            self.cues.append(("typing", self.frames, count))
+            self.frames += count
+            for _ in range(self.fps):
                 self.encoder.stdin.write(pixels)
-                self.encoder.stdin.write(pixels)
-            self.cues.append(("typing", self.frames, 2 * len(block)))
-            self.frames += 2 * len(block)
-            for _ in range(FPS):
-                self.encoder.stdin.write(pixels)
-            self.frames += FPS
+            self.frames += self.fps
 
     def film(
         self,
@@ -266,14 +381,9 @@ class Camera:
         *,
         click: bool = False,
     ) -> None:
-        """Capture live UI updates while easing the camera toward the selected control."""
+        """Capture live UI updates with the entire viewport visible as the cursor moves."""
         box = target.bounding_box() if target is not None else None
         width, height = self.viewport
-        scale = 1.35 if self.zoom and box else 1.0
-        w, h = width / scale, height / scale
-        x = min(max(0, box["x"] + box["width"] / 2 - w / 2), width - w) if box else 0
-        y = min(max(0, box["y"] + box["height"] / 2 - h / 2), height - h) if box else 0
-        end = (x, y, x + w, y + h)
         backdrop = self.background.copy()
         draw = ImageDraw.Draw(backdrop)
         tab_title = textwrap.shorten(
@@ -284,13 +394,13 @@ class Camera:
         draw.text((191, 97), tab_title, font=self.tab_font, anchor="lm", fill="#f3f3f4")
         draw.line((tab_right + 13, 97, tab_right + 23, 97), fill="#c6c6ca", width=1)
         draw.line((tab_right + 18, 92, tab_right + 18, 102), fill="#c6c6ca", width=1)
-        if caption:
-            lines = textwrap.fill(caption, width=88)
+        if self.header and caption:
+            lines = textwrap.fill(caption, width=76)
             bounds = draw.multiline_textbbox((0, 0), lines, font=self.font, spacing=2)
-            cx, cy = SIZE[0] / 2, 41
+            cx, cy = (SIZE[0] + 150) / 2, 41
             rx, ry = (bounds[2] - bounds[0]) / 2 + 20, (bounds[3] - bounds[1]) / 2 + 9
             draw.rounded_rectangle(
-                (cx - rx, cy - ry, cx + rx, cy + ry), radius=ry, fill="#fff5fb"
+                (cx - rx, cy - ry, cx + rx, cy + ry), radius=ry, fill="#f4f7ff"
             )
             draw.multiline_text(
                 (cx, cy),
@@ -307,37 +417,33 @@ class Camera:
             if box
             else self.pointer
         )
-        for frame in range(max(1, round(seconds * FPS))):
-            t = min(1.0, frame / (FPS * 0.55))
+        for frame in range(max(1, round(seconds * self.fps))):
+            t = min(1.0, frame / (self.fps * 0.55))
             eased = t * t * (3 - 2 * t)
             mouse_x, mouse_y = (
                 a + (b - a) * eased for a, b in zip(self.pointer, destination)
             )
-            moving = self.pointer != destination and frame <= math.ceil(FPS * 0.55)
+            moving = self.pointer != destination and frame <= math.ceil(self.fps * 0.55)
             if frame == 0 or moving:
                 page.mouse.move(mouse_x, mouse_y)
             shot = Image.open(
                 io.BytesIO(page.screenshot(type="jpeg", quality=90, caret="initial"))
             ).convert("RGB")
-            crop = tuple(a + (b - a) * eased for a, b in zip(self.crop, end))
-            screen = shot.transform(
-                SCREEN, Image.Transform.EXTENT, crop, Image.Resampling.BICUBIC
-            )
-            px = (mouse_x - crop[0]) * SCREEN[0] / (crop[2] - crop[0])
-            py = (mouse_y - crop[1]) * SCREEN[1] / (crop[3] - crop[1])
-            if click and box and seconds - frame / FPS <= 0.32:
-                radius = 8 + 30 * (0.32 - seconds + frame / FPS)
+            screen = shot.resize(SCREEN, Image.Resampling.LANCZOS)
+            px = mouse_x * SCREEN[0] / width
+            py = mouse_y * SCREEN[1] / height
+            if click and box and seconds - frame / self.fps <= 0.32:
+                radius = 8 + 30 * (0.32 - seconds + frame / self.fps)
                 ImageDraw.Draw(screen).ellipse(
                     (px - radius, py - radius, px + radius, py + radius),
-                    outline="#945bea",
+                    outline="#4355ed",
                     width=3,
                 )
             screen.paste(self.cursor, (round(px), round(py)), self.cursor)
             backdrop.paste(screen, (64, 82 + TITLE_BAR_HEIGHT), self.mask)
             self.encoder.stdin.write(backdrop.tobytes())
-        self.frames += max(1, round(seconds * FPS))
+        self.frames += max(1, round(seconds * self.fps))
         self.pointer = destination
-        self.crop = end
 
     def type_value(self, page: Page, caption: str, target: Locator, value: str) -> None:
         """Film each keystroke in text fields and show the final selection in native pickers."""
@@ -367,12 +473,74 @@ class Camera:
         self.film(page, caption, target, 0.45)
 
 
+def prompt_tutorial_inputs(
+    steps: list[StepDefinition], values: dict[str, str]
+) -> set[str]:
+    """Collect declared field values in the terminal before launching the browser."""
+    prompted = set()
+    for step in sorted(steps, key=attrgetter("sequence")):
+        interaction = step.interaction
+        fields = interaction.get("highlights", [])
+        focus = (
+            interaction.get("advance_highlight_id")
+            or interaction.get("tooltip_highlight_id")
+            or next((field["id"] for field in fields), None)
+        )
+        actions = interaction.get("before", []) + interaction.get("after", [])
+        scripted = set()
+        for action in actions:
+            if action["kind"] == "fill":
+                label = next(
+                    (
+                        field["label"]
+                        for field in fields
+                        if field["id"] == action.get("highlight_id")
+                        or field["selector"] == action.get("selector")
+                    ),
+                    step.name,
+                )
+                answer = input(f"{step.name} — {label} [{action['value']}]: ")
+                if answer:
+                    action["value"] = answer
+                scripted.add(action.get("highlight_id") or action["selector"])
+        if step.advance_mode not in {"manual", "input"}:
+            continue
+        for field in fields:
+            selector = field["selector"]
+            primary = field["id"] == focus
+            key = step.key if primary else f"{step.key}.{field['id']}"
+            if key in values or selector in scripted or field["id"] in scripted:
+                if primary:
+                    prompted.add(step.key)
+                continue
+            if not (primary and step.advance_mode == "input") and not re.search(
+                r"(?:^|[ >])(?:input|textarea)(?:\[|$)|\[contenteditable", selector
+            ):
+                continue
+            if primary:
+                prompted.add(step.key)
+            required = primary and step.advance_mode == "input"
+            hint = "required" if required else "Enter to keep current value"
+            print(" ".join(BeautifulSoup(step.text, "html.parser").stripped_strings))
+            while True:
+                answer = input(
+                    f"{step.name} — {field.get('label') or field['id']} ({hint}): "
+                )
+                if answer:
+                    values[key] = answer
+                if answer or not required:
+                    break
+    return prompted
+
+
 def film_step(
     page: Page,
     camera: Camera,
     step: StepDefinition,
     value: str | None,
     narration: Narration | None = None,
+    interactive: bool = False,
+    field_values: dict[str, str] | None = None,
 ) -> Page:
     """Film a step and return the active page, following native new-tab links."""
     interaction = step.interaction
@@ -417,7 +585,9 @@ def film_step(
                 control.scroll_into_view_if_needed()
                 camera.film(page, caption, control, 0.8, click=True)
                 control.click()
-                camera.cues.append(("click", camera.frames, FPS // 3))
+                camera.cues.append(
+                    ("click", camera.frames, max(1, round(camera.fps / 3)))
+                )
             elif kind == "fill":
                 camera.type_value(page, caption, control, action["value"])
             elif kind == "select":
@@ -439,7 +609,44 @@ def film_step(
             except PlaywrightTimeoutError:
                 return page
         target.scroll_into_view_if_needed()
-    speech_seconds = narration.record(caption, camera.frames) if narration else 0.0
+    if (
+        interactive
+        and value is None
+        and target is not None
+        and step.advance_mode in {"manual", "input"}
+    ):
+        editable = target.evaluate(
+            """el => el.isContentEditable || (
+                (el.matches('textarea') || (el instanceof HTMLInputElement &&
+                 ['text', 'email', 'number', 'url', 'tel', 'search', 'date',
+                  'datetime-local', 'month', 'time', 'week', 'color'].includes(el.type)))
+                && !el.matches(':disabled, [readonly]'))"""
+        )
+        if editable or step.advance_mode == "input":
+            required = step.advance_mode == "input" or target.evaluate(
+                "el => !!el.validity?.valueMissing"
+            )
+            label = (
+                next(
+                    (
+                        item.get("label")
+                        for item in interaction.get("highlights", [])
+                        if item["selector"] == focus
+                    ),
+                    None,
+                )
+                or step.name
+            )
+            print(f"\n{step.name} ({step.key})\n{text}")
+            hint = "required" if required else "Enter to keep current value"
+            while True:
+                answer = input(f"{label} ({hint}): ")
+                if answer or not required:
+                    value = answer or None
+                    break
+    speech_seconds = (
+        narration.record(text or step.name, camera.frames) if narration else 0.0
+    )
     camera.film(
         page,
         caption,
@@ -453,7 +660,14 @@ def film_step(
                 f"Supply --value '{step.key}=example' for the input demonstration"
             )
         camera.type_value(page, caption, target, value)
-    elif step.advance_mode in {"click", "dblclick", "navigation"}:
+    if field_values:
+        for field_id, selector in highlights.items():
+            key = f"{step.key}.{field_id}"
+            if key in field_values:
+                camera.type_value(
+                    page, caption, page.locator(selector).first, field_values[key]
+                )
+    if value is None and step.advance_mode in {"click", "dblclick", "navigation"}:
         if target is None:
             raise ValueError("This interaction needs an explicit target")
         # A page refresh during the shot can discard a drawer's transient HTML.
@@ -483,9 +697,15 @@ def film_step(
                 row.get_attribute("data-object-id") or ""
                 for row in page.locator("[data-dataview-record][data-object-id]").all()
             ]
-        camera.cues.append(("click", camera.frames, FPS // 3))
+        camera.cues.append(("click", camera.frames, max(1, round(camera.fps / 3))))
         if step.advance_mode == "dblclick":
-            camera.cues.append(("click", camera.frames + FPS // 8, FPS // 3))
+            camera.cues.append(
+                (
+                    "click",
+                    camera.frames + round(camera.fps / 8),
+                    max(1, round(camera.fps / 3)),
+                )
+            )
             target.dblclick()
         elif target.get_attribute("target") == "_blank":
             with page.expect_popup() as popup:
@@ -514,7 +734,7 @@ def add_action_sounds(
     """Place trimmed action clips at their recorded frame offsets and copy the video stream."""
     rate = 48000
     sample_bytes = 2
-    track = bytearray(round(camera.frames * rate / FPS) * sample_bytes)
+    track = bytearray(round(camera.frames * rate / camera.fps) * sample_bytes)
     clips: dict[str, bytes] = {}
     for kind, start, frames in camera.cues:
         if kind not in sounds:
@@ -544,8 +764,10 @@ def add_action_sounds(
                 raise ValueError(f"No audible samples in {sounds[kind]}")
             clips[kind] = decoded
         clip = clips[kind]
-        offset = round(start * rate / FPS) * sample_bytes
-        length = min(len(track) - offset, round(frames * rate / FPS) * sample_bytes)
+        offset = round(start * rate / camera.fps) * sample_bytes
+        length = min(
+            len(track) - offset, round(frames * rate / camera.fps) * sample_bytes
+        )
         if length <= 0:
             continue
         if kind == "click":
@@ -566,7 +788,7 @@ def add_action_sounds(
         )
         streams.append("[2:a]")
     if music:
-        duration = camera.frames / FPS
+        duration = camera.frames / camera.fps
         audio_args.extend(["-stream_loop", "-1", "-i", str(music)])
         filters.append(
             f"[{len(streams) + 1}:a]loudnorm=I=-29:TP=-6:LRA=8,atrim=duration={duration},"
@@ -624,17 +846,18 @@ def generate_tutorial_video(
     login: bool = False,
     values: dict[str, str] | None = None,
     revision: int | None = None,
-    typing_sound: Path | None = None,
-    click_sound: Path | None = None,
     background_music: Path | None = None,
-    logo: Path | None = None,
-    title_font: Path | None = None,
+    title: bool = True,
+    header: bool = True,
     zoom: bool = True,
+    zoom_factor: float = 1.0,
     page_scale: float = 1.0,
     introduction: bool = True,
     generate_voice: bool = False,
     voice_model: str = "",
-    voice: str = "alloy",
+    voice: str | None = None,
+    fps: int = DEFAULT_FPS,
+    interactive: bool = False,
 ) -> Path:
     """Render a YAML revision against a demo site and atomically publish its MP4 with optional action sounds."""
     from bloomerp.models.tutorial.tutorial import TUTORIAL_YAML_VERSION
@@ -642,10 +865,17 @@ def generate_tutorial_video(
     from .sync_tutorials import TutorialDocument, TutorialYamlLoader
 
     api_key = os.environ.get("OPENROUTER_API_KEY", "").strip() if generate_voice else ""
-    if generate_voice and not (api_key and voice_model.strip() and voice.strip()):
-        raise ValueError(
-            "--generate-voice requires OPENROUTER_API_KEY, --voice-model, and a voice name"
-        )
+    supports_style = False
+    if generate_voice:
+        if not (api_key and voice_model.strip()):
+            raise ValueError(
+                "--generate-voice requires OPENROUTER_API_KEY and --voice-model"
+            )
+        voice, supports_style = select_voice(voice_model, voice, interactive)
+    if type(fps) is not int or fps < 1:
+        raise ValueError("fps must be a positive integer")
+    if zoom:
+        page_scale *= zoom_factor
     if not 0.25 <= page_scale <= 5.0:
         raise ValueError("page_scale must be between 0.25 and 5.0")
     # Lay out more CSS pixels at smaller scales, as desktop browser zoom does.
@@ -665,6 +895,23 @@ def generate_tutorial_video(
     tour = max(revisions, key=attrgetter("number"))
     if not tour.steps:
         raise ValueError("This revision has no steps")
+    values = dict(values or {})
+    prompted = prompt_tutorial_inputs(tour.steps, values) if interactive else set()
+    unknown = values.keys() - {
+        identifier
+        for step in tour.steps
+        for identifier in [
+            step.key,
+            *(
+                f"{step.key}.{field['id']}"
+                for field in step.interaction.get("highlights", [])
+            ),
+        ]
+    }
+    if unknown:
+        print(
+            f"Ignoring values outside this tutorial revision: {', '.join(sorted(unknown))}"
+        )
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         try:
@@ -677,8 +924,8 @@ def generate_tutorial_video(
     sounds = {
         kind: path
         for kind, path in (
-            ("typing", typing_sound),
-            ("click", click_sound),
+            ("typing", DEFAULT_TYPING_SOUND),
+            ("click", DEFAULT_CLICK_SOUND),
             ("music", background_music),
         )
         if path is not None
@@ -692,13 +939,22 @@ def generate_tutorial_video(
         sync_playwright() as pw,
     ):
         narration = (
-            Narration(Path(work) / "voice.pcm", ffmpeg, api_key, voice_model, voice)
-            if generate_voice
+            Narration(
+                Path(work) / "voice.pcm",
+                ffmpeg,
+                api_key,
+                voice_model,
+                voice,
+                fps,
+                supports_style,
+            )
+            if generate_voice and voice
             else None
         )
         browser = pw.chromium.launch(headless=not login)
         context = browser.new_context(
             viewport={"width": viewport[0], "height": viewport[1]},
+            device_scale_factor=page_scale,
             storage_state=storage_state,
         )
 
@@ -715,7 +971,25 @@ def generate_tutorial_video(
         page.set_default_timeout(10000)
         if login:
             page.goto(base_url)
-            input("Sign in to the demo in Chromium, then press Enter here: ")
+            form = page.locator(
+                'form:has(input[name="username"]):has(input[name="password"])'
+            )
+            if interactive and urlsplit(page.url)[:2] == site[:2] and form.count() == 1:
+                username = input(
+                    f"Username or email for {site.netloc} (Enter for browser sign-in): "
+                ).strip()
+                if username:
+                    form.locator('[name="username"]').fill(username)
+                    form.locator('[name="password"]').fill(getpass("Password: "))
+                    form.locator('[type="submit"]').click()
+                    if form.is_visible():
+                        raise ValueError(
+                            "Demo sign-in failed. Check the username and password."
+                        )
+                else:
+                    input("Sign in in Chromium, then press Enter here: ")
+            else:
+                input("Finish demo sign-in in Chromium, then press Enter here: ")
         video = Path(work) / "tutorial.mp4"
         command = [
             ffmpeg,
@@ -728,7 +1002,7 @@ def generate_tutorial_video(
             "-s",
             "1280x720",
             "-r",
-            str(FPS),
+            str(fps),
             "-i",
             "-",
             "-an",
@@ -745,10 +1019,10 @@ def generate_tutorial_video(
             str(video),
         ]
         with subprocess.Popen(command, stdin=subprocess.PIPE) as encoder:
-            camera = Camera(encoder, viewport, zoom)
+            camera = Camera(encoder, viewport, fps, header)
             try:
-                if logo:
-                    camera.title_card(document.tutorial.name, logo, title_font, 2.2)
+                if title:
+                    camera.title_card(document.tutorial.name, 2.2)
                 for index, step in enumerate(
                     sorted(tour.steps, key=attrgetter("sequence"))
                 ):
@@ -772,22 +1046,26 @@ def generate_tutorial_video(
                                 raise ValueError(
                                     "Demo redirected to another page. Check sign-in and access."
                                 )
-                    if index == 0 and not logo:
-                        camera.film(page, document.tutorial.name, None, 1.5)
                     if index == 0 and introduction:
                         camera.introduction(
                             page, document.tutorial.description, narration
                         )
                     try:
                         page = film_step(
-                            page, camera, step, (values or {}).get(step.key), narration
+                            page,
+                            camera,
+                            step,
+                            values.get(step.key),
+                            narration,
+                            interactive and step.key not in prompted,
+                            values,
                         )
                     except Exception as exc:
                         raise RuntimeError(
                             f"Step {step.sequence} ({step.key}): {exc}"
                         ) from exc
-                if logo:
-                    camera.title_card(document.tutorial.name, logo, title_font, 1.8)
+                if title:
+                    camera.title_card(document.tutorial.name, 1.8)
             finally:
                 assert encoder.stdin is not None
                 encoder.stdin.close()
@@ -799,14 +1077,90 @@ def generate_tutorial_video(
     return output
 
 
+def prompt_sound(label: str, default: Path | None) -> Path | None:
+    """Choose a bundled sound, a local audio file, or silence from the console."""
+    while True:
+        choice = input(
+            f"{label} [{default.name if default else 'none'}] (Enter, browse, none, or path): "
+        ).strip()
+        if not choice:
+            return default
+        if choice.lower() == "none":
+            return None
+        if choice.lower() == "browse":
+            if sys.platform == "darwin":
+                picked = subprocess.run(
+                    [
+                        "osascript",
+                        "-e",
+                        'POSIX path of (choose file with prompt "Choose an audio file")',
+                    ],
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                )
+                choice = picked.stdout.strip()
+                if picked.returncode and "-128" not in picked.stderr:
+                    print("File picker unavailable. Enter the file path.")
+            else:
+                try:
+                    import tkinter
+                    from tkinter import filedialog
+
+                    root = tkinter.Tk()
+                    try:
+                        root.withdraw()
+                        choice = filedialog.askopenfilename(title=label, parent=root)
+                    finally:
+                        root.destroy()
+                except (ImportError, RuntimeError, OSError):
+                    print("File picker unavailable. Enter the file path.")
+                    continue
+                except tkinter.TclError:
+                    print("File picker unavailable. Enter the file path.")
+                    continue
+            if not choice:
+                continue
+        path = Path(choice).expanduser()
+        if path.is_file():
+            return path
+        print("File not found.")
+
+
+def prompt_toggle(label: str, default: bool) -> bool:
+    """Read a yes/no recording option, accepting Enter for the displayed default."""
+    while True:
+        answer = input(f"{label} [{'Y/n' if default else 'y/N'}]: ").strip().lower()
+        if not answer:
+            return default
+        if answer in {"yes", "y", "no", "n"}:
+            return answer.startswith("y")
+        print("Enter yes or no.")
+
+
+def prompt_scale(
+    label: str, default: float, minimum: float, maximum: float = math.inf
+) -> float:
+    """Prompt for a finite recording scale within the renderer's supported range."""
+    while True:
+        answer = input(f"{label} [{default:g}]: ").strip()
+        try:
+            value = float(answer) if answer else default
+            if math.isfinite(value) and minimum <= value <= maximum:
+                return value
+        except ValueError:
+            pass
+        print("Enter a number in the indicated range.")
+
+
 def main() -> None:
     """Read command-line recording settings and run against the selected Django project."""
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("source", type=Path)
-    parser.add_argument("output", type=Path)
-    parser.add_argument("--base-url", required=True, help="Running demo site")
+    parser.add_argument("source", nargs="?", type=Path)
+    parser.add_argument("output", nargs="?", type=Path)
+    parser.add_argument("--base-url", help="Running demo site")
     parser.add_argument("--storage-state", type=Path, help="Playwright sign-in state")
     parser.add_argument(
         "--login", action="store_true", help="Sign in interactively before capture"
@@ -819,13 +1173,7 @@ def main() -> None:
         action="append",
         default=[],
         metavar="STEP=TEXT",
-        help="Example text for a targeted input",
-    )
-    parser.add_argument(
-        "--typing-sound", type=Path, help="Audio clip to play during text entry"
-    )
-    parser.add_argument(
-        "--click-sound", type=Path, help="Audio clip to play on button clicks"
+        help="Field value as STEP=TEXT or STEP.HIGHLIGHT=TEXT",
     )
     parser.add_argument(
         "--background-music",
@@ -833,45 +1181,122 @@ def main() -> None:
         help="Quiet music bed, looped to the video duration",
     )
     parser.add_argument(
-        "--logo", type=Path, help="Logo for white opening and closing title cards"
+        "--title",
+        action=argparse.BooleanOptionalAction,
+        help="Show branded opening and closing title cards (default on)",
     )
     parser.add_argument(
-        "--title-font", type=Path, help="DM Sans font file for the title cards"
+        "--header",
+        action=argparse.BooleanOptionalAction,
+        help="Show the step caption above the page (default on)",
     )
     parser.add_argument(
         "--zoom",
-        action=argparse.BooleanOptionalAction,
-        default=True,
-        help="Zoom the camera toward tutorial targets",
+        "--zoom-factor",
+        "--page-scale",
+        dest="page_scale",
+        type=float,
+        nargs="?",
+        const=1.0,
+        help="Browser page zoom, 0.25 to 5 (1 = normal size, the default)",
     )
     parser.add_argument(
-        "--page-scale",
-        type=float,
-        default=1.0,
-        help="Page scale inside the window (0.9 for 90%%)",
+        "--no-zoom",
+        action="store_true",
+        help="Use normal size unless an explicit page scale is supplied",
     )
     parser.add_argument(
         "--introduction",
         action=argparse.BooleanOptionalAction,
-        default=True,
+        default=None,
         help="Introduce the tutorial using its description (spoken with narration, typed otherwise)",
     )
     parser.add_argument(
         "--generate-voice",
         action="store_true",
-        help="Narrate each filmed caption with OpenRouter (requires OPENROUTER_API_KEY)",
+        help="Narrate each filmed step with OpenRouter (requires OPENROUTER_API_KEY)",
     )
     parser.add_argument(
         "--voice-model",
-        help="OpenRouter speech model supporting MP3 output",
+        help="OpenRouter speech model supporting MP3 or WAV output",
         default="",
     )
     parser.add_argument(
         "--voice",
-        help="Voice supported by the selected model (default: alloy)",
-        default="alloy",
+        help="Voice supported by the selected model (choose in interactive mode)",
     )
+    parser.add_argument(
+        "--interactive",
+        action="store_true",
+        help="Prompt for recording settings and editable tutorial targets",
+    )
+    parser.add_argument("--fps", type=int, help="Frames per second (default 60)")
     args = parser.parse_args()
+    if args.interactive:
+        if args.source is None:
+            choices = sorted(
+                path
+                for path in (Path(__file__).resolve().parents[2] / "tutorials").glob(
+                    "*.yaml"
+                )
+                if path.name != "topics.yaml"
+            )
+            for index, choice in enumerate(choices, start=1):
+                print(f"{index}. {choice.stem}")
+            while args.source is None:
+                answer = input("Tutorial number or YAML path: ").strip()
+                if answer.isdecimal() and 1 <= int(answer) <= len(choices):
+                    args.source = choices[int(answer) - 1]
+                elif Path(answer).expanduser().is_file():
+                    args.source = Path(answer).expanduser()
+        if args.output is None:
+            default_output = f"{args.source.stem}.mp4"
+            args.output = Path(
+                input(f"Output [{default_output}]: ").strip() or default_output
+            ).expanduser()
+        if not args.base_url:
+            args.base_url = (
+                input("Demo URL [http://localhost:8000]: ").strip()
+                or "http://localhost:8000"
+            )
+        if not args.login and not args.storage_state:
+            state = input("Sign-in state file (Enter for demo sign-in): ").strip()
+            args.storage_state = Path(state).expanduser() if state else None
+            args.login = not state
+        if args.revision is None:
+            number = input("Tutorial revision [latest]: ").strip()
+            if number and not number.isdecimal():
+                parser.error("revision must be an integer")
+            args.revision = int(number) if number else None
+        if args.fps is None:
+            rate = input(f"Frames per second [{DEFAULT_FPS}]: ").strip()
+            if rate and not rate.isdecimal():
+                parser.error("fps must be a positive integer")
+            args.fps = int(rate) if rate else DEFAULT_FPS
+        if args.page_scale is None and not args.no_zoom:
+            args.page_scale = prompt_scale(
+                "Browser page zoom (0.25 to 5; 1 is 100%)", 1, 0.25, 5
+            )
+        if args.title is None:
+            args.title = prompt_toggle("Show branded title cards?", True)
+        if args.header is None:
+            args.header = prompt_toggle("Show the step caption above the page?", True)
+        if args.introduction is None:
+            args.introduction = prompt_toggle(
+                "Include the tutorial introduction?", True
+            )
+        if args.background_music is None:
+            args.background_music = prompt_sound("Background music", None)
+        if not args.generate_voice:
+            args.generate_voice = prompt_toggle("Generate voice narration?", False)
+        if args.generate_voice and not args.voice_model:
+            args.voice_model = input("OpenRouter speech model: ").strip()
+    if not (args.source and args.output and args.base_url):
+        parser.error(
+            "source, output and --base-url are required (or use --interactive)"
+        )
+    if args.fps is not None and args.fps < 1:
+        parser.error("fps must be a positive integer")
     if any("=" not in entry for entry in args.value):
         parser.error("--value requires STEP=TEXT")
     import django
@@ -886,17 +1311,16 @@ def main() -> None:
             storage_state=args.storage_state,
             login=args.login,
             revision=args.revision,
-            typing_sound=args.typing_sound,
-            click_sound=args.click_sound,
             background_music=args.background_music,
-            logo=args.logo,
-            title_font=args.title_font,
-            introduction=args.introduction,
+            title=args.title is not False,
+            header=args.header is not False,
+            introduction=args.introduction is not False,
             generate_voice=args.generate_voice,
             voice_model=args.voice_model,
             voice=args.voice,
-            zoom=args.zoom,
-            page_scale=args.page_scale,
+            fps=args.fps or DEFAULT_FPS,
+            interactive=args.interactive,
+            page_scale=1.0 if args.page_scale is None else args.page_scale,
             values=dict(entry.split("=", 1) for entry in args.value),
         )
     )

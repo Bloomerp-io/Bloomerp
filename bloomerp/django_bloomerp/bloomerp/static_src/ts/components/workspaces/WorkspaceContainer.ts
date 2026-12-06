@@ -4,7 +4,6 @@ import { componentIdentifier, getComponent, initComponents } from "../BaseCompon
 import BaseSectionedLayoutContainer, { type SectionedLayoutRowPayload } from "../layouts/BaseSectionedLayoutContainer";
 import WorkspaceTile from "./WorkspaceTile";
 import getGeneralModal from "@/utils/modals";
-import BaseWizard from "../BaseWizard";
 import { Drawer } from "../Drawer";
 import FilterContainer from "../filters/FilterContainer";
 import type { Filter, FilterScope } from "../filters/definition";
@@ -20,9 +19,11 @@ export default class WorkspaceContainer extends BaseSectionedLayoutContainer<Wor
     private tileReloadInFlight = false;
     private tileReloadPending = false;
 
+    /** Bind workspace controls and restore the active filters and tile layout. */
     public override initialize(): void {
         if (!this.element) return;
         super.initialize();
+        this.element.querySelector("[data-create-tile-btn]")?.addEventListener("click", this.openTileBuilder);
 
         this.workspaceApplyFiltersHandler = (event: Event) => this.applyWorkspaceFilters(event);
         this.element.addEventListener(FilterContainer.applyEvent, this.workspaceApplyFiltersHandler);
@@ -134,7 +135,9 @@ export default class WorkspaceContainer extends BaseSectionedLayoutContainer<Wor
         this.reindexItems();
     }
 
+    /** Release the controls and observers bound to this workspace. */
     public override destroy(): void {
+        this.element?.querySelector("[data-create-tile-btn]")?.removeEventListener("click", this.openTileBuilder);
         this.renderedFilters?.destroy();
         this.renderedFilters = undefined;
         if (this.workspaceApplyFiltersHandler) {
@@ -369,51 +372,43 @@ export default class WorkspaceContainer extends BaseSectionedLayoutContainer<Wor
         this.tileResizeObserver?.observe(tileElement);
     }
 
-    public toggleEditMode(): void {
-        super.toggleEditMode()
-
-        const btn = this.element.querySelector('[data-create-tile-btn]')
-        btn.classList.toggle('hidden')
-        
-        // TODO: use relative url
-        const url = '/create-tile/?reset_wizard=true'
-
-        btn.addEventListener('click', ()=> {
-            const modal = getGeneralModal()
-            modal.setSize('full')
-            modal.setTitle('Create tile')
-
-            const drawer = getComponent(document.getElementById('layout-drawer-items')) as Drawer
-
-            htmx.ajax(
-                'get',
-                url,
-                {
-                    target: modal.getBodyElement(),
-                    push: 'false',
-                    swap: 'innerHTML'
-                }
-                
-            ).then(()=>{
-                modal.open()                
-                const component = getComponent(modal.getBodyElement().querySelector('[bloomerp-component="base-wizard"]')) as BaseWizard
-                component.setOnDone((wizard)=>{
-                    // In the case of an analytics tile
-                    if (wizard.getCurrentStepIndex() === 0) {return}
-                    
-                    // Close modal
-                    modal.close()
-                    
-                    this.loadAvailableItems().then(()=>{drawer.open()})
-                })
-                
-                
-
-            })
-            
-
-        })
-
-        
+    /** Show the tile builder control while the workspace layout is editable. */
+    public override toggleEditMode(): void {
+        super.toggleEditMode();
+        this.element?.querySelector("[data-create-tile-btn]")?.classList.toggle("hidden", !this.editMode);
     }
+
+    /** Open the wizard and refresh this workspace’s drawer when its tile is saved. */
+    private readonly openTileBuilder = async (): Promise<void> => {
+        const modal = getGeneralModal();
+        const body = modal.getBodyElement();
+        const drawerElement = this.element?.querySelector<HTMLElement>("#layout-drawer-items");
+        if (!body || !drawerElement) return;
+
+        const wizard = document.createElement("div");
+        wizard.setAttribute("hx-headers", JSON.stringify({ "X-Workspace-Tile-Builder": "1" }));
+        body.replaceChildren(wizard);
+        /** Reveal the newly saved item even when the drawer contains tiles with the same name. */
+        const revealSavedTile = async (event: Event): Promise<void> => {
+            const { tileId } = (event as CustomEvent<{ tileId: string }>).detail;
+            modal.close();
+            await this.loadAvailableItems();
+            if (!drawerElement.isConnected) return;
+            (getComponent(drawerElement) as Drawer).open();
+            const tile = drawerElement.querySelector<HTMLElement>(
+                `[data-layout-sidebar-item][data-layout-item-id="${CSS.escape(tileId)}"]`,
+            );
+            if (tile) {
+                tile.dataset.newlyCreatedTile = "";
+                tile.focus({ preventScroll: true });
+                tile.scrollIntoView({ block: "nearest" });
+            }
+        };
+        wizard.addEventListener("bloomerp:workspace-tile-created", revealSavedTile, { once: true });
+
+        modal.setSize("full");
+        modal.setTitle(t("Create tile"));
+        await htmx.ajax("get", "/create-tile/?reset_wizard=true", { target: wizard, swap: "innerHTML" });
+        modal.open();
+    };
 }
