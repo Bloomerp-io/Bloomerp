@@ -290,6 +290,32 @@ Generate text with a configured AI model.
 | `type` | `ACTION` |
 | `icon` | `fa-solid fa-wand-magic-sparkles` |
 
+## Generate Structured Output
+
+**ID** `GENERATE_STRUCTURED_OUTPUT`
+
+Generate a validated object with a configured AI model.
+
+| Field | Value |
+| --- | --- |
+| `type` | `ACTION` |
+| `icon` | `fa-solid fa-wand-magic-sparkles` |
+
+### Extract an order quantity
+
+**Usage example**
+
+Select a text-capable AI model that supports structured responses. Enter
+a prompt and optionally supply system context for this action. Use the
+output schema editor to add named fields. Help text describes a field to
+the model, and a field marked blank may be omitted or returned as null.
+
+For example, add an `IntegerField` named `quantity` and set the prompt
+to `Extract the order quantity from {{ input.message }}`. Given
+`{"message": "Please send four chairs"}`, the action can return
+`{"quantity": 4}`. A downstream node can read `{{ input.quantity }}`.
+Use `{{ input }}` when the entire incoming value is the prompt text.
+
 ## SQL Query
 
 **ID** `SQL_QUERY`

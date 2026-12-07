@@ -44,6 +44,7 @@ class SetDataViewHandler(TileOperationHandler):
         config: DataViewTileConfig,
         data: DataViewTileForm,
     ) -> TileOperationHandlerRespone:
+        """Apply valid form values to the tile and report validation failures."""
         if not data.is_valid():
             return TileOperationHandlerRespone(
                 config,
@@ -61,10 +62,7 @@ class SetDataViewHandler(TileOperationHandler):
         config.actions = actions
         config.initial_query_params = initial_query_params
 
-        return TileOperationHandlerRespone(
-            config,
-            _("Data view updated"),
-        )
+        return TileOperationHandlerRespone(config)
 
 
 def dataview_tile_filter_fields_factory(config):

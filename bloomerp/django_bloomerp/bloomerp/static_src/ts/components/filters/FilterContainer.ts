@@ -104,22 +104,23 @@ export default class FilterContainer extends BaseComponent {
                 if (isNew && !this.groups.length) this.addGroup();
             }, message => { this.error.textContent = message; });
         }
-        const controls = element('div', 'flex flex-wrap items-center gap-2 border-t border-gray-200 p-3');
+        const controls = element('div', 'flex flex-wrap items-center gap-2 border-t border-gray-200 p-2');
         controls.dataset.filterControls = '';
         const primaryControls = element('div', 'ml-auto flex items-center gap-2');
         primaryControls.append(
-            button(t('Apply'), () => this.apply(), 'btn btn-primary btn-sm'),
+            button(t('Apply'), () => this.apply(), 'btn btn-ghost btn-sm'),
         );
         if (this.presets) primaryControls.append(this.presets.dropdown);
+        const groupButtonClasses = 'btn btn-ghost btn-sm';
         controls.append(
-            ...(!this.singleGroup ? [button(t('Add group'), () => this.addGroup())] : []),
-            button(t('Clear'), () => { this.setFilters([]); }),
+            ...(!this.singleGroup ? [button(t('Add group'), () => this.addGroup(), groupButtonClasses)] : []),
+            button(t('Clear'), () => { this.setFilters([]); }, groupButtonClasses),
             primaryControls
         );
         const groupControls = element('div', 'flex flex-wrap gap-2 pb-3');
         groupControls.classList.toggle('px-3', this.horizontalPadding);
-        if (!this.singleGroup) groupControls.append(button(t('Add group'), () => this.addGroup()));
-        if (this.element.dataset.showClear === 'true') groupControls.append(button(t('Clear'), () => this.clearFilters()));
+        if (!this.singleGroup) groupControls.append(button(t('Add group'), () => this.addGroup(), groupButtonClasses));
+        if (this.element.dataset.showClear === 'true') groupControls.append(button(t('Clear'), () => this.clearFilters(), groupButtonClasses));
         this.element.replaceChildren(...(this.presets ? [this.presets.element] : []), this.body, this.error,
             ...(this.includeControls ? [controls] : !this.singleGroup ? [groupControls] : []), this.output);
         this.element.addEventListener('input', this.onEdit);

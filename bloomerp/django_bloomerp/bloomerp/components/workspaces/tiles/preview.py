@@ -2,6 +2,7 @@ import json
 from typing import Any
 
 from django.http import HttpRequest
+from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 
 from bloomerp.forms.workspaces import DEFAULT_TILE_ICON, TileMetadataForm
@@ -149,7 +150,8 @@ class PreviewWorkspaceTile(TemplateView):
         
         return render_cls.render(config, self.request)
 
-    def get_context_data(self, **kwargs):
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        """Build the tile preview and its editor context, escaping any rendering errors."""
         ctx = super().get_context_data(**kwargs)
         config = kwargs.get("new_config") or self.get_config()
         message = kwargs.get("message") or None
@@ -160,7 +162,7 @@ class PreviewWorkspaceTile(TemplateView):
             ctx["tile_preview_html"] = self.render_tile_preview(config)
         except Exception as e:
             rendering_error = str(e)
-            ctx["tile_preview_html"] = f"<div class='text-muted'>Rendering error: {rendering_error}</div>"
+            ctx["tile_preview_html"] = format_html("<div class='text-muted'>Rendering error: {}</div>", rendering_error)
             ctx["rendering_error"] = rendering_error
             render_message = _("Rendering error: %(error)s") % {"error": rendering_error}
             message = f"{message} {render_message}".strip() if message else render_message
@@ -198,13 +200,15 @@ class PreviewWorkspaceTile(TemplateView):
         
         return ctx
     
-    def get_tile_builder_template(self):
+    def get_tile_builder_template(self) -> str:
         """Returns the appropriate tile builder template based on the tile type."""
         match self.get_tile_type_key():
             case "ANALYTICS_TILE":
                 return "components/workspaces/tiles/builders/analytics.html"
             case "LINKS_TILE":
                 return "components/workspaces/tiles/builders/links.html"
+            case "HTML_TILE":
+                return "components/workspaces/tiles/builders/html.html"
             case "TEXT_TILE":
                 return "components/workspaces/tiles/builders/text.html"
             case "CANVAS_TILE":

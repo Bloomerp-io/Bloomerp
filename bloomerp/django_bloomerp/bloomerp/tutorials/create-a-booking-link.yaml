@@ -426,12 +426,12 @@ tutorial:
           show_as_tooltip: true
           include_backdrop: false
           text: >-
-            <p>With conference calling enabled in Bloomerp, <strong>Create a Bloomerp meeting</strong>
+            <p>With conference calling enabled in BloomERP, <strong>Create a BloomERP meeting</strong>
             adds a join link to each confirmed appointment. Leave it unchecked to enter
             your own meeting link or a physical location.</p>
           interaction:
             highlights:
-              - {id: meeting, label: Create a Bloomerp meeting, selector: '[data-modal-instance-of="create-object-modal"] [data-booking-meeting]', allow_interaction: false}
+              - {id: meeting, label: Create a BloomERP meeting, selector: '[data-modal-instance-of="create-object-modal"] [data-booking-meeting]', allow_interaction: false}
             tooltip_highlight_id: meeting
             before: []
             after: []

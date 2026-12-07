@@ -140,7 +140,8 @@ export default class SqlQueryEditor extends BaseComponent {
         void this.loadLanguageTools();
         void this.loadSqlMode();
 
-        const defaultQuery = this.hiddenQueryInput?.value || this.queryInput.value || this.queryInput.textContent || 'SELECT 1;';
+        const fallbackQuery = this.element.hasAttribute('data-sql-optional') ? '' : 'SELECT 1;';
+        const defaultQuery = this.hiddenQueryInput?.value || this.queryInput.value || this.queryInput.textContent || fallbackQuery;
         this.editor.setValue(defaultQuery.trim(), -1);
         this.queryInput.value = this.editor.getValue();
 

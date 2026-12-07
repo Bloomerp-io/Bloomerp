@@ -8,7 +8,7 @@ import { button, element } from './dom';
 export class SavedFilters {
     readonly element = element('div', 'border-b border-gray-200');
     readonly dropdown = element('div', 'relative inline-block text-left');
-    private trigger = button(t('Select'), () => { void this.toggle(); }, 'btn btn-primary btn-sm');
+    private trigger = button(t('Select'), () => { void this.toggle(); }, 'btn btn-ghost btn-sm');
     private menu = element('div', 'bloomerp-dropdown-menu fixed z-[150] w-56 max-h-72 overflow-y-auto rounded-xl border border-gray-200 bg-white py-1 shadow-lg');
     private name = element('input', 'h-9 min-w-0 flex-1 border-0 bg-transparent px-3 py-0 text-sm focus:ring-2 focus:ring-inset focus:ring-primary');
     private saveButton: HTMLButtonElement;
