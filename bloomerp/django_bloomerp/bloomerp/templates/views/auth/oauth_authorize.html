@@ -35,6 +35,16 @@
                 <p class="mt-1 text-xs text-gray-500 break-all dark:text-zinc-400">{{ resource }}</p>
             </div>
 
+            <details class="mt-3 text-sm text-gray-600 dark:text-zinc-300">
+                <summary class="cursor-pointer font-medium text-primary">{% translate "Use another account" %}</summary>
+                <p class="mt-2">
+                    {% translate "Open a private window or use a separate browser profile. Start the connection there and sign in to Bloomerp with the other account. Your current Bloomerp session stays signed in." %}
+                </p>
+                <p class="mt-2">
+                    {% translate "If you open this consent page directly in the other window, the app may require you to restart the connection there. Before allowing access, check the account shown under Signed in as." %}
+                </p>
+            </details>
+
             <h2 class="mt-6 text-sm font-semibold">
                 {% translate "Requested access" %}
             </h2>

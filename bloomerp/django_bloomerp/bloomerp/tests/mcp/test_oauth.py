@@ -7,10 +7,11 @@ from datetime import timedelta
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase, override_settings
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from bloomerp.auth import get_login_identifier
 from bloomerp.config.definition import BloomerpAuthSettings, BloomerpConfig, OAuthSettings
 from bloomerp.models.auth.oauth import OAuthAccessToken, OAuthAuthorizationCode
 from bloomerp.oauth import hash_oauth_secret
@@ -91,6 +92,57 @@ class McpOAuthTests(TestCase):
             HTTP_ACCEPT="application/json, text/event-stream",
         )
         self.assertIn("resource_metadata=", challenge.json()["result"]["_meta"]["mcp/www_authenticate"][0])
+
+    def test_consent_can_use_an_independently_signed_in_browser(self) -> None:
+        """Authorize only the alternate signed-in identity without changing the first session."""
+        callback = "https://connector.example/oauth/callback"
+        client_id = self._register(callback)
+        url = self._authorization_url(client_id, callback)
+        self.client.force_login(self.user)
+        original_consent = self.client.get(url)
+        self.assertContains(original_consent, "Use another account")
+        self.assertEqual(original_consent.context["consent_user"].pk, self.user.pk)
+
+        other = get_user_model().objects.create_user(
+            username="mcp-oauth-other", email="mcp-oauth-other@example.test",
+            password="other-test-password", is_staff=True,
+        )
+        browser = Client(enforce_csrf_checks=True)
+        sign_in = browser.get(url)
+        self.assertEqual(sign_in.status_code, 302)
+        sign_in_url = sign_in["Location"]
+        self.assertEqual(parse_qs(urlsplit(sign_in_url).query)["next"], [url])
+        login_form = browser.get(sign_in_url)
+        identifier = other.email if get_login_identifier() == "email" else other.get_username()
+        signed_in = browser.post(sign_in_url, {
+            "username": identifier, "password": "other-test-password",
+            "csrfmiddlewaretoken": str(login_form.context["csrf_token"]),
+        })
+        self.assertRedirects(signed_in, url, fetch_redirect_response=False)
+        alternate_consent = browser.get(url)
+        self.assertEqual(alternate_consent.context["consent_user"].pk, other.pk)
+        self.assertFalse(OAuthAuthorizationCode.objects.filter(client_id=client_id).exists())
+
+        approved = browser.post(url, {
+            "decision": "approve",
+            "csrfmiddlewaretoken": str(alternate_consent.context["csrf_token"]),
+        })
+        self.assertEqual(approved.status_code, 302)
+        callback_url = urlsplit(approved["Location"])
+        self.assertEqual(callback_url._replace(query="").geturl(), callback)
+        args = parse_qs(callback_url.query)
+        self.assertEqual(args["state"], ["test-state"])
+        authorization = OAuthAuthorizationCode.objects.get(code_hash=hash_oauth_secret(args["code"][0]))
+        self.assertEqual(authorization.user_id, other.pk)
+        exchange = browser.post(reverse("oauth_token"), {
+            "grant_type": "authorization_code", "code": args["code"][0],
+            "client_id": client_id, "redirect_uri": callback, "resource": self.resource,
+            "code_verifier": self.verifier,
+        })
+        self.assertEqual(exchange.status_code, 200)
+        token = OAuthAccessToken.objects.get(token_hash=hash_oauth_secret(exchange.json()["access_token"]))
+        self.assertEqual(token.user_id, other.pk)
+        self.assertEqual(self.client.get(url).context["consent_user"].pk, self.user.pk)
 
     def test_consent_issues_a_token_for_the_approved_duration(self) -> None:
         """Save each consent choice and ignore attempts to change it during exchange."""
