@@ -45,7 +45,7 @@
                 </li>
                 <li class="flex gap-3">
                     <i class="fa-solid fa-clock mt-1 text-primary" aria-hidden="true"></i>
-                    <span>{% translate "Stay connected for two weeks before you need to authorize again." %}</span>
+                    <span>{% translate "You will need to authorize this app again when the connection expires." %}</span>
                 </li>
             </ul>
 
@@ -54,14 +54,26 @@
                 <p class="mt-1">{% translate "The app can only access records and perform actions your account is permitted to use." %}</p>
             </div>
 
-            <form method="post" class="mt-6 flex flex-col gap-3 sm:flex-row">
+            <form method="post" class="mt-6 space-y-4">
                 {% csrf_token %}
-                <button type="submit" name="decision" value="approve" class="btn btn-primary flex-1">
-                    {% translate "Allow access" %}
-                </button>
-                <button type="submit" name="decision" value="deny" class="btn btn-secondary flex-1">
-                    {% translate "Deny" %}
-                </button>
+                <div>
+                    <label for="access-duration-days" class="block text-sm font-semibold">
+                        {% translate "Connection duration" %}
+                    </label>
+                    <select id="access-duration-days" name="access_duration_days" class="select mt-2 w-full">
+                        {% for days, label in access_durations %}
+                            <option value="{{ days }}"{% if days == default_access_duration %} selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="flex flex-col gap-3 sm:flex-row">
+                    <button type="submit" name="decision" value="approve" class="btn btn-primary flex-1">
+                        {% translate "Allow access" %}
+                    </button>
+                    <button type="submit" name="decision" value="deny" class="btn btn-secondary flex-1">
+                        {% translate "Deny" %}
+                    </button>
+                </div>
             </form>
         </div>
     </section>

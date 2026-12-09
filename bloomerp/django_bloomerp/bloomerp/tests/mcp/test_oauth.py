@@ -3,14 +3,17 @@
 import base64
 import hashlib
 import json
+from datetime import timedelta
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from bloomerp.config.definition import BloomerpAuthSettings, BloomerpConfig, OAuthSettings
-from bloomerp.models.auth.oauth import OAuthAccessToken
+from bloomerp.models.auth.oauth import OAuthAccessToken, OAuthAuthorizationCode
+from bloomerp.oauth import hash_oauth_secret
 from bloomerp.tests.base import BloomerpAPIViewTestCase, ExpectedResult, RequestScenario
 
 
@@ -88,6 +91,61 @@ class McpOAuthTests(TestCase):
             HTTP_ACCEPT="application/json, text/event-stream",
         )
         self.assertIn("resource_metadata=", challenge.json()["result"]["_meta"]["mcp/www_authenticate"][0])
+
+    def test_consent_issues_a_token_for_the_approved_duration(self) -> None:
+        """Save each consent choice and ignore attempts to change it during exchange."""
+        callback = "https://connector.example/oauth/callback"
+        client_id = self._register(callback)
+        self.client.force_login(self.user)
+        url = self._authorization_url(client_id, callback)
+        page = self.client.get(url)
+        self.assertContains(page, 'name="access_duration_days"')
+        for days in (7, 14, 30, 90):
+            selected = " selected" if days == 14 else ""
+            self.assertContains(page, f'<option value="{days}"{selected}>')
+
+        for selected_days, expected_days in ((None, 14), (7, 7), (14, 14), (30, 30), (90, 90)):
+            with self.subTest(selected_days=selected_days):
+                consent = {"decision": "approve"}
+                if selected_days is not None:
+                    consent["access_duration_days"] = str(selected_days)
+                before_consent = timezone.now()
+                response = self.client.post(url, consent)
+                self.assertEqual(response.status_code, 302)
+                code = parse_qs(urlsplit(response["Location"]).query)["code"][0]
+                authorization = OAuthAuthorizationCode.objects.get(code_hash=hash_oauth_secret(code))
+                self.assertEqual(authorization.access_duration_days, expected_days)
+                self.assertGreaterEqual(authorization.expires_at, before_consent + timedelta(minutes=5))
+                self.assertLessEqual(authorization.expires_at, timezone.now() + timedelta(minutes=5))
+                before_exchange = timezone.now()
+                exchanged = self.client.post(reverse("oauth_token"), {
+                    "grant_type": "authorization_code", "code": code,
+                    "client_id": client_id, "redirect_uri": callback, "resource": self.resource,
+                    "code_verifier": self.verifier, "access_duration_days": "999",
+                })
+                self.assertEqual(exchanged.status_code, 200)
+                payload = exchanged.json()
+                duration = timedelta(days=expected_days)
+                self.assertEqual(payload["expires_in"], int(duration.total_seconds()))
+                token = OAuthAccessToken.objects.get(token_hash=hash_oauth_secret(payload["access_token"]))
+                self.assertGreaterEqual(token.expires_at, before_exchange + duration)
+                self.assertLessEqual(token.expires_at, timezone.now() + duration)
+
+    def test_consent_rejects_invalid_duration_without_authorization(self) -> None:
+        """Reject invalid or duplicate choices and keep denial independent of duration."""
+        callback = "https://connector.example/oauth/callback"
+        client_id = self._register(callback)
+        self.client.force_login(self.user)
+        url = self._authorization_url(client_id, callback)
+        for duration in ("", "0", "999", "abc", ["7", "90"]):
+            with self.subTest(duration=duration):
+                rejected = self.client.post(url, {"decision": "approve", "access_duration_days": duration})
+                self.assertEqual(rejected.status_code, 400)
+                self.assertEqual(rejected.json()["error"], "invalid_request")
+        denied = self.client.post(url, {"decision": "deny", "access_duration_days": "999"})
+        self.assertEqual(denied.status_code, 302)
+        self.assertEqual(parse_qs(urlsplit(denied["Location"]).query)["error"], ["access_denied"])
+        self.assertFalse(OAuthAuthorizationCode.objects.filter(client_id=client_id).exists())
 
     def test_code_exchange_is_single_use_and_token_is_mcp_scoped(self) -> None:
         """Complete the same OAuth and MCP flow with different client providers."""

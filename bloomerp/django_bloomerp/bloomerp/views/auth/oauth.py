@@ -19,7 +19,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt, csrf_protect
-from bloomerp.models.auth.oauth import OAuthAccessToken, OAuthAuthorizationCode
+from bloomerp.models.auth.oauth import OAuthAccessDuration, OAuthAccessToken, OAuthAuthorizationCode
 from bloomerp.oauth import (
     CLIENT_PREFIX, MCP_SCOPE, TOKEN_PREFIX, hash_oauth_secret, oauth_enabled,
     oauth_issuer, oauth_resource,
@@ -191,6 +191,8 @@ def authorize(request: HttpRequest) -> HttpResponse:
                 "consent_user": request.user,
                 "resource": values["resource"],
                 "callback_host": urlsplit(values["redirect_uri"]).netloc,
+                "access_durations": OAuthAccessDuration.choices,
+                "default_access_duration": OAuthAccessDuration.TWO_WEEKS,
             },
         )
         response["Cache-Control"] = "no-store"
@@ -202,12 +204,18 @@ def authorize(request: HttpRequest) -> HttpResponse:
         })
     if decision != "approve":
         return _json_error("invalid_request")
+    durations = request.POST.getlist("access_duration_days")
+    allowed_durations = {str(days): days for days in OAuthAccessDuration.values}
+    if durations and (len(durations) != 1 or durations[0] not in allowed_durations):
+        return _json_error("invalid_request")
+    duration = allowed_durations[durations[0]] if durations else OAuthAccessDuration.TWO_WEEKS
+
     code = secrets.token_urlsafe(32)
     OAuthAuthorizationCode.objects.create(
         code_hash=hash_oauth_secret(code), user=request.user,
         client_id=values["client_id"], redirect_uri=values["redirect_uri"],
         resource=values["resource"], scope=MCP_SCOPE,
-        code_challenge=values["code_challenge"],
+        code_challenge=values["code_challenge"], access_duration_days=duration,
         expires_at=timezone.now() + timedelta(minutes=5),
     )
     return _callback(values["redirect_uri"], {"code": code, "state": values["state"]})
@@ -252,7 +260,7 @@ def exchange_token(request: HttpRequest) -> HttpResponse:
         user = authorization.user
         authorization.delete()
         token = TOKEN_PREFIX + secrets.token_urlsafe(48)
-        expires_in = 14 * 24 * 60 * 60
+        expires_in = int(timedelta(days=authorization.access_duration_days).total_seconds())
         OAuthAccessToken.objects.create(
             token_hash=hash_oauth_secret(token), user=user, client_id=client_id,
             resource=resource, scope=MCP_SCOPE,
