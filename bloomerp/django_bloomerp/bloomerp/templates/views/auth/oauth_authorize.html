@@ -35,6 +35,16 @@
                 <p class="mt-1 text-xs text-gray-500 break-all dark:text-zinc-400">{{ resource }}</p>
             </div>
 
+            <details class="mt-3 text-sm text-gray-600 dark:text-zinc-300">
+                <summary class="cursor-pointer font-medium text-primary">{% translate "Use another account" %}</summary>
+                <p class="mt-2">
+                    {% translate "Open a private window or use a separate browser profile. Start the connection there and sign in to Bloomerp with the other account. Your current Bloomerp session stays signed in." %}
+                </p>
+                <p class="mt-2">
+                    {% translate "If you open this consent page directly in the other window, the app may require you to restart the connection there. Before allowing access, check the account shown under Signed in as." %}
+                </p>
+            </details>
+
             <h2 class="mt-6 text-sm font-semibold">
                 {% translate "Requested access" %}
             </h2>
@@ -45,7 +55,7 @@
                 </li>
                 <li class="flex gap-3">
                     <i class="fa-solid fa-clock mt-1 text-primary" aria-hidden="true"></i>
-                    <span>{% translate "Stay connected for two weeks before you need to authorize again." %}</span>
+                    <span>{% translate "You will need to authorize this app again when the connection expires." %}</span>
                 </li>
             </ul>
 
@@ -54,14 +64,26 @@
                 <p class="mt-1">{% translate "The app can only access records and perform actions your account is permitted to use." %}</p>
             </div>
 
-            <form method="post" class="mt-6 flex flex-col gap-3 sm:flex-row">
+            <form method="post" class="mt-6 space-y-4">
                 {% csrf_token %}
-                <button type="submit" name="decision" value="approve" class="btn btn-primary flex-1">
-                    {% translate "Allow access" %}
-                </button>
-                <button type="submit" name="decision" value="deny" class="btn btn-secondary flex-1">
-                    {% translate "Deny" %}
-                </button>
+                <div>
+                    <label for="access-duration-days" class="block text-sm font-semibold">
+                        {% translate "Connection duration" %}
+                    </label>
+                    <select id="access-duration-days" name="access_duration_days" class="select mt-2 w-full">
+                        {% for days, label in access_durations %}
+                            <option value="{{ days }}"{% if days == default_access_duration %} selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="flex flex-col gap-3 sm:flex-row">
+                    <button type="submit" name="decision" value="approve" class="btn btn-primary flex-1">
+                        {% translate "Allow access" %}
+                    </button>
+                    <button type="submit" name="decision" value="deny" class="btn btn-secondary flex-1">
+                        {% translate "Deny" %}
+                    </button>
+                </div>
             </form>
         </div>
     </section>
