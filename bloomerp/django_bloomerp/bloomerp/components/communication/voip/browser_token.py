@@ -1,6 +1,8 @@
 """Short-lived browser authorization scoped to accessible carrier lines."""
 
 from uuid import UUID
+
+from requests.exceptions import RequestException
 from django.contrib.auth.decorators import login_required
 from django.http import HttpRequest, JsonResponse
 from django.views.decorators.http import require_POST
@@ -35,9 +37,15 @@ def browser_token(request: HttpRequest, connection_id: UUID) -> JsonResponse:
     provider = VOIP_PROVIDER_REGISTRY.get(number.connection.provider)
     if not provider.browser_driver:
         return JsonResponse({"error": _("Browser calling is unavailable.")}, status=403)
-    token = adapter_for(number.connection).browser_token(
-        f"bloomerp_{number.connection.pk.hex}_{request.user.pk}"
-    )
+    try:
+        token = adapter_for(number.connection).browser_token(
+            f"bloomerp_{number.connection.pk.hex}_{request.user.pk}"
+        )
+    except (ValueError, RequestException):
+        return JsonResponse(
+            {"error": _("Browser calling is unavailable. Check the carrier connection settings.")},
+            status=503,
+        )
     return JsonResponse(
         {"token": token, "driver": provider.browser_driver},
         headers={"Cache-Control": "private, no-store"},
