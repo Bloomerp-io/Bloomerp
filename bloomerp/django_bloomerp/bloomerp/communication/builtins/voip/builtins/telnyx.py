@@ -3,6 +3,7 @@
 import base64
 import binascii
 import json
+import logging
 import time
 from datetime import timedelta
 from typing import Any
@@ -25,6 +26,9 @@ from ..definition import (
     VoIPNumberData,
     VoIPProviderDefinition,
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 class TelnyxConfiguration(VoIPConfiguration):
@@ -74,6 +78,13 @@ class TelnyxAdapter(BaseVoIPAdapter):
             timeout=15,
         )
         if not response.ok:
+            logger.warning(
+                "Telnyx rejected %s %s (HTTP %s) for connection %s",
+                method,
+                path.split("/", 1)[0],
+                response.status_code,
+                self.context.connection_id,
+            )
             raise ValueError(
                 _(
                     "Telnyx rejected the request. Check account access and connection settings."

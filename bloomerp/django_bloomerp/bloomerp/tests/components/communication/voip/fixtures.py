@@ -41,9 +41,10 @@ class ComponentFixtures(VoIPFixtures):
             ),
         )
         self.adapter.sync_calls.return_value = ()
-        self.enterContext(
+        self.token_adapter = self.enterContext(
             patch("bloomerp.components.communication.voip.browser_token.adapter_for")
-        ).return_value.browser_token.return_value = "short-lived-token"
+        ).return_value
+        self.token_adapter.browser_token.return_value = "short-lived-token"
 
     def revoke_line(self, scenario: RequestScenario) -> None:
         """Keep chat membership while revoking the right to use its telephone line."""
