@@ -205,6 +205,6 @@ Feel free to open issues for feature requests or discussions.
 ## License
 By contributing to this project, you agree that your contributions will be licensed under the AGPL v3 and may be used in commercially licensed versions of this software.
 
-This project is licensed under the [GNU Affero General Public License v3](LICENSE.txt).
+BloomERP is available under the [GNU Affero General Public License, version 3](LICENSE.txt).
 
-For commercial licensing options, please contact [bloomer.david@outlook.com](mailto:bloomer.david@outlook.com).
+Separate commercial licenses are available by written agreement. The public repository does not grant those separate terms. For commercial licensing inquiries, contact [bloomer.david@outlook.com](mailto:bloomer.david@outlook.com).
