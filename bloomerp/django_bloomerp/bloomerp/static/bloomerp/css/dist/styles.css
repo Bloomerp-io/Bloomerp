@@ -1275,6 +1275,9 @@
   .mr-auto {
     margin-right: auto;
   }
+  .-mb-1 {
+    margin-bottom: calc(var(--spacing) * -1);
+  }
   .mb-0 {
     margin-bottom: calc(var(--spacing) * 0);
   }
@@ -4383,9 +4386,24 @@
       background-color: var(--color-primary-50);
     }
   }
+  .focus-visible\:bg-red-50 {
+    &:focus-visible {
+      background-color: var(--color-red-50);
+    }
+  }
   .focus-visible\:text-primary-600 {
     &:focus-visible {
       color: var(--color-primary-600);
+    }
+  }
+  .focus-visible\:text-red-900 {
+    &:focus-visible {
+      color: var(--color-red-900);
+    }
+  }
+  .focus-visible\:underline {
+    &:focus-visible {
+      text-decoration-line: underline;
     }
   }
   .focus-visible\:outline {
@@ -6743,6 +6761,27 @@
       outline-offset: 2px;
     }
     border-color: var(--input-focus-border-color, var(--color-primary));
+  }
+  .analytics-filter-menu:has([data-choice-source]) {
+    width: min(24rem, calc(100vw - 1rem));
+  }
+  [data-choice-source] {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+  [data-choice-source] .foreign-field-control {
+    flex-wrap: nowrap;
+  }
+  [data-choice-source] .foreign-field-badge {
+    min-width: 0;
+    max-width: 100%;
+  }
+  [data-choice-source] .foreign-field-control input[type='text'] {
+    min-width: 1rem;
+    width: 1rem;
+  }
+  [data-choice-source] .foreign-field-control:has(.foreign-field-badge) input:not(:focus) {
+    flex: 0 0 0.75rem;
+    min-width: 0.75rem;
   }
   .input-sm:not([type='checkbox']):not([type='radio']) {
     padding-inline: calc(var(--spacing) * 2);

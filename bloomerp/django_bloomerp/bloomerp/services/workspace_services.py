@@ -224,7 +224,7 @@ def build_workspace_layout_item(
             workspace = FilterFieldResolver.for_user(
                 "workspace", workspace_id, request.user
             ).workspace
-            render_request.GET = workspace.apply_default_filters(render_request.GET)
+            render_request.GET = workspace.tile_render_filters(render_request.GET)
             render_request.GET["workspace_id"] = str(workspace_id)
 
         try:

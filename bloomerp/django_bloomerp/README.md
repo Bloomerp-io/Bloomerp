@@ -1,6 +1,6 @@
-# Bloomerp
+# BloomERP
 
-Bloomerp is a Django framework for business applications with model-driven
+BloomERP is a Django framework for business applications with model-driven
 pages, dataviews, workspaces, generated APIs, workflow automation, and MCP tools.
 
 Use Python 3.12 or 3.13 for generated projects. In an activated virtual environment:

@@ -49,15 +49,23 @@ export class RenderedFilters {
     }
 
     /** Render the active filters and resolve labels for relation values. */
+    /** Rebuild badges from active conditions and the saved starting filters. */
     public setFilters(filters: Filter[], identity?: AppliedFilterIdentity): void {
         const scope = this.root.dataset.scope;
         if (scope !== 'model' && scope !== 'workspace') return;
         const context = { scope, id: this.root.dataset.scopeId! } as const;
-        const defaultEntries = this.defaults.map(record => ({
-            key: crypto.randomUUID(), label: record.name, filters: structuredClone(record.filters),
-            scope: context, savedFilterId: record.id, defaultFilterId: record.id,
-        }));
         const regularFilters = this.withoutDefaultFilters(filters);
+        const defaultEntries = this.defaults.map(record => {
+            const field = scope === 'workspace' && record.filters.length === 1
+                ? this.sharedEqualityField(record.filters[0]) : undefined;
+            const index = field ? regularFilters.findIndex(group => this.sharedEqualityField(group) === field) : -1;
+            const active = index >= 0 ? regularFilters.splice(index, 1) : record.filters;
+            return {
+                key: crypto.randomUUID(), label: index >= 0 ? this.describe(active) : record.name,
+                filters: structuredClone(active), scope: context,
+                savedFilterId: index >= 0 ? undefined : record.id, defaultFilterId: record.id,
+            };
+        });
         const collections = identity?.filter_id ? [regularFilters] : regularFilters.map(group => [group]);
         const regularEntries = collections.filter(groups => groups.length).map(groups => ({
             key: crypto.randomUUID(), filters: structuredClone(groups), scope: context,
@@ -111,6 +119,13 @@ export class RenderedFilters {
             } catch { /* Keep the original value when its editor is unavailable. */ }
         }
         return `${condition.field_path.replace(/__/g, ' › ').replace(/_/g, ' ')} ${condition.lookup_id.replace(/_/g, ' ')} ${value ?? ''}`.trim();
+    }
+
+    /** Identify a workspace default whose single shared value can change for this visit. */
+    private sharedEqualityField(group: Filter): string | undefined {
+        const [condition] = group.conditions;
+        return group.conditions.length === 1 && condition.lookup_id === 'equals'
+            && condition.field_path.startsWith('shared:') ? condition.field_path : undefined;
     }
 
     private withoutDefaultFilters(filters: Filter[]): Filter[] {
