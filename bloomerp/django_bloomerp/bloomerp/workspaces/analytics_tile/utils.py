@@ -3,6 +3,7 @@ from enum import Enum
 from typing import Any, Callable, Optional, TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from bloomerp.filters.definition import FilterField
     from bloomerp.workspaces.analytics_tile.model import AnalyticsTileConfig
 
 
@@ -194,9 +195,10 @@ def get_formatter_choices(field_type: TileFieldType | str | None = None) -> list
     ]
 
 
-def analytics_tile_filter_field_factory(config:"AnalyticsTileConfig"):
+def analytics_tile_filter_field_factory(config: "AnalyticsTileConfig") -> list["FilterField"]:
+    """Expose SQL aliases with primitive editors or the choices of a bound model field."""
     from bloomerp.field_types.registry import FIELD_TYPE_REGISTRY
-    from bloomerp.filters.definition import FilterField
+    from bloomerp.filters.definition import SQLResultField
     from bloomerp.lookups.definition import FilterFieldContext
 
     types = {
@@ -210,8 +212,11 @@ def analytics_tile_filter_field_factory(config:"AnalyticsTileConfig"):
     for configured in config.filters:
         field_type_id = types[to_primitive_field_type(configured.type)]
         field_type = FIELD_TYPE_REGISTRY.from_id(field_type_id)
-        fields.append(FilterField(
+        source = configured.resolve_choice_source() if configured.choice_source else None
+        if configured.choice_source and source is None:
+            continue
+        fields.append(SQLResultField(
             field=configured.field, label=configured.field,
-            context=FilterFieldContext(field_type=field_type),
+            context=FilterFieldContext(field_type=source.get_field_type() if source else field_type, application_field=source),
         ))
     return fields

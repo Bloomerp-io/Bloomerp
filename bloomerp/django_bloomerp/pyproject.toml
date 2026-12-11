@@ -199,6 +199,7 @@ bloomerp = [
     "cli/template_project/.python-version",
     "templates/**/*",
     "docs_generator/tutorials/*.mp3",
+    "docs_generator/tutorials/video-background.png",
     "docs_generator/tutorials/DMSans_18pt-SemiBold.ttf",
     "docs_generator/tutorials/DMSans-OFL.txt",
     "tutorials/*.yaml",

@@ -12,6 +12,7 @@ from bloomerp.workspaces.analytics_tile.utils import Formatter
 from bloomerp.workspaces.base import BaseTileRenderer
 
 if TYPE_CHECKING:
+    from django.http import HttpRequest
     from bloomerp.workspaces.analytics_tile.model import AnalyticsTileConfig
     from bloomerp.workspaces.analytics_tile.model import FieldConfig
 
@@ -107,7 +108,8 @@ class AnalyticsPieChartRenderer(BaseTileRenderer):
     template_name = "cotton/features/workspaces/tiles/pie_chart.html"
 
     @classmethod
-    def render(cls, config: AnalyticsTileConfig, request):
+    def render(cls, config: AnalyticsTileConfig, request: HttpRequest) -> str:
+        """Render priority or other category totals from the filtered result set."""
         from bloomerp.workspaces.analytics_tile.model import get_filtered_query
 
         label_field = next(iter(config.fields.get("labels") or []), None)
@@ -121,7 +123,7 @@ class AnalyticsPieChartRenderer(BaseTileRenderer):
         grouped_data = SqlExecutor(request.user).execute_query(pie_query, paginate=False).to_dataframe()
 
         if grouped_data.empty:
-            return "<p>Please add pie chart fields.</p>"
+            return "<p>No matching records.</p>"
 
         labels = ["" if value is None else str(value) for value in grouped_data[PIE_LABEL_ALIAS].tolist()]
         values = grouped_data[PIE_VALUE_ALIAS].tolist()

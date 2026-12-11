@@ -6,6 +6,13 @@ meta:
 bloomerp_config:
   module: manufacturing.maintenance
   description: Request for maintenance
+  model_view_settings:
+    default_dataviews:
+      - name: Repair board
+        view_type: kanban
+        is_default: true
+        group_by_field: status
+        display_fields: [number, equipment, priority, description]
 string_representation: '{number}'
 fields:
   number:

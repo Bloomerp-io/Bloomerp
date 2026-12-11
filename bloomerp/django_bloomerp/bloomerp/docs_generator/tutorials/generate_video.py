@@ -5,7 +5,8 @@ r"""Film a tutorial against a running demo instance. Run from the Django project
         --base-url http://localhost:8000 --login --value find-pages='>Todos'
 
 Run with --interactive for guided setup and field values, or set --fps 30 for a
-30-frame-per-second recording (default 60).
+30-frame-per-second recording (default 60). Interactive recordings keep a capture
+directory beside the MP4. Use --resume DIRECTORY to edit and render it again.
 
 Use the project's Playwright environment with Chromium installed. Use --storage-state
 instead of interactive sign-in for repeatable headless runs. Actions run on the site.
@@ -14,16 +15,21 @@ instead of interactive sign-in for repeatable headless runs. Actions run on the 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import json
 import math
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
 import textwrap
+from collections.abc import Iterator
+from contextlib import ExitStack, contextmanager, nullcontext
+from dataclasses import asdict, dataclass, replace
 from getpass import getpass
 from operator import attrgetter
 from pathlib import Path
@@ -35,7 +41,7 @@ import yaml
 from bs4 import BeautifulSoup
 from django.urls import reverse
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
-from playwright.sync_api import Locator, Page, Route, sync_playwright
+from playwright.sync_api import Locator, Page, Route, WebSocketRoute, sync_playwright
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 if TYPE_CHECKING:
@@ -44,6 +50,7 @@ if TYPE_CHECKING:
 SIZE = (1280, 720)
 SCREEN = (1152, 582)
 TITLE_BAR_HEIGHT = 30
+DEFAULT_BACKGROUND = Path(__file__).with_name("video-background.png")
 DEFAULT_TYPING_SOUND = Path(__file__).with_name("typing.mp3")
 DEFAULT_CLICK_SOUND = Path(__file__).with_name("click.mp3")
 DEFAULT_FPS = 60
@@ -182,7 +189,7 @@ class Narration:
                 ) from exc
         raise RuntimeError("No compatible speech response format")
 
-    def record(self, caption: str, frame: int) -> float:
+    def record(self, caption: str, frame: int, max_frames: int | None = None) -> float:
         """Synthesize one caption at its video offset and return its duration in seconds."""
         spoken_text = re.sub(r"\bTodo['’]s\b", "to-dos", caption)
         spoken_text = re.sub(r"\bTodo\b", "to-do", spoken_text)
@@ -212,10 +219,49 @@ class Narration:
         ).stdout
         if not samples:
             raise ValueError("OpenRouter returned an empty speech clip")
+        if max_frames is not None:
+            limit = round(max_frames * 48000 / self.fps)
+            if len(samples) > limit * 2:
+                samples = subprocess.run(
+                    [
+                        self.ffmpeg,
+                        "-v",
+                        "error",
+                        "-f",
+                        "s16le",
+                        "-ar",
+                        "48000",
+                        "-ac",
+                        "1",
+                        "-i",
+                        "-",
+                        "-af",
+                        f"atempo={len(samples) / (limit * 2)}",
+                        "-f",
+                        "s16le",
+                        "-",
+                    ],
+                    input=samples,
+                    capture_output=True,
+                    check=True,
+                ).stdout[: limit * 2]
         with self.path.open("r+b" if self.path.exists() else "w+b") as track:
             track.seek(round(frame * 48000 / self.fps) * 2)
             track.write(samples)
         return len(samples) / 96000
+
+
+def capture_browser_frame(page: Page) -> bytes:
+    """Capture the viewport, retrying a stalled screenshot without replaying the action."""
+    try:
+        return page.screenshot(type="jpeg", quality=90, caret="initial", timeout=10000)
+    except PlaywrightTimeoutError:
+        print(
+            "Chromium stalled while capturing a frame. Retrying the same frame.",
+            flush=True,
+        )
+        page.bring_to_front()
+        return page.screenshot(type="jpeg", quality=90, caret="initial", timeout=30000)
 
 
 class Camera:
@@ -228,7 +274,7 @@ class Camera:
         fps: int = DEFAULT_FPS,
         header: bool = True,
     ) -> None:
-        """Prepare the reusable gradient, rounded window mask and caption font."""
+        """Prepare the landscape backdrop, rounded window mask and caption font."""
         self.fps = fps
         self.encoder = encoder
         self.viewport = viewport
@@ -236,24 +282,13 @@ class Camera:
         self.frames = 0
         self.drawer_opener: tuple[str, str, Locator] | None = None
         self.rows_before_create: list[str] | None = None
+        self.step_scripts: dict[str, tuple[str, str]] = {}
+        self.speech: list[tuple[str, int, int]] = []
         self.cues: list[tuple[str, int, int]] = []
-        gradient = Image.new("RGB", (160, 90))
-        for y in range(90):
-            for x in range(160):
-                light = math.exp(-(((x - 116) / 86) ** 2) - ((y + 6) / 65) ** 2)
-                gradient.putpixel(
-                    (x, y),
-                    (
-                        int(153 + 74 * light),
-                        int(179 + 59 * light),
-                        int(246 + 9 * light),
-                    ),
-                )
-        self.background = gradient.resize(SIZE, Image.Resampling.BICUBIC)
-        with Image.open(DEFAULT_LOGO) as source:
-            mark = source.convert("RGBA")
-        mark.thumbnail((132, 46), Image.Resampling.LANCZOS)
-        self.background.paste(mark, (34, 41 - mark.height // 2), mark)
+        with Image.open(DEFAULT_BACKGROUND) as landscape:
+            self.background = landscape.convert("RGB").resize(
+                SIZE, Image.Resampling.LANCZOS
+            )
         shadow = Image.new("L", SIZE)
         ImageDraw.Draw(shadow).rounded_rectangle(
             (63, 86, 1217, 699), radius=13, fill=110
@@ -328,11 +363,13 @@ class Camera:
         )
         if not text:
             return
+        start_frame = self.frames
         if narration:
             self.film(page, "", None, narration.record(text, self.frames) + 0.3)
+            self.speech.append((text, start_frame, self.frames - start_frame))
             return
 
-        with Image.open(io.BytesIO(page.screenshot())) as shot:
+        with Image.open(io.BytesIO(capture_browser_frame(page))) as shot:
             blurred = (
                 shot.convert("RGB").resize(SCREEN).filter(ImageFilter.GaussianBlur(12))
             )
@@ -371,6 +408,8 @@ class Camera:
             for _ in range(self.fps):
                 self.encoder.stdin.write(pixels)
             self.frames += self.fps
+
+        self.speech.append((text, start_frame, self.frames - start_frame))
 
     def film(
         self,
@@ -426,9 +465,7 @@ class Camera:
             moving = self.pointer != destination and frame <= math.ceil(self.fps * 0.55)
             if frame == 0 or moving:
                 page.mouse.move(mouse_x, mouse_y)
-            shot = Image.open(
-                io.BytesIO(page.screenshot(type="jpeg", quality=90, caret="initial"))
-            ).convert("RGB")
+            shot = Image.open(io.BytesIO(capture_browser_frame(page))).convert("RGB")
             screen = shot.resize(SCREEN, Image.Resampling.LANCZOS)
             px = mouse_x * SCREEN[0] / width
             py = mouse_y * SCREEN[1] / height
@@ -442,7 +479,7 @@ class Camera:
             screen.paste(self.cursor, (round(px), round(py)), self.cursor)
             backdrop.paste(screen, (64, 82 + TITLE_BAR_HEIGHT), self.mask)
             self.encoder.stdin.write(backdrop.tobytes())
-        self.frames += max(1, round(seconds * self.fps))
+            self.frames += 1
         self.pointer = destination
 
     def type_value(self, page: Page, caption: str, target: Locator, value: str) -> None:
@@ -463,7 +500,8 @@ class Camera:
         }:
             target.fill(value)
         else:
-            target.fill("")
+            target.press("ControlOrMeta+a")
+            target.press("Backspace")
             start = self.frames
             for character in value:
                 target.press_sequentially(character)
@@ -533,6 +571,41 @@ def prompt_tutorial_inputs(
     return prompted
 
 
+def step_body(title: str, markup: BeautifulSoup) -> str:
+    """Remove a redundant leading title sentence or standalone heading from spoken body text."""
+    body = " ".join(markup.stripped_strings)
+    title = " ".join(title.split()).rstrip(".!?:").strip()
+    if not title:
+        return body
+    words = r"\s+".join(re.escape(word) for word in title.split())
+    prefix = re.match(rf"{words}\s*(?:[.!?:]+(?=\s|$)|$)", body, flags=re.IGNORECASE)
+    if prefix:
+        return body[prefix.end() :].lstrip()
+    # A title in its own HTML block needs no trailing punctuation.
+    first = markup.find(string=lambda value: bool(value and value.strip()))
+    if first is not None:
+        block = first.find_parent(
+            ["p", "h1", "h2", "h3", "h4", "h5", "h6", "div", "li"]
+        )
+        if block is not None:
+            heading = " ".join(block.stripped_strings)
+            if " ".join(heading.split()).casefold() == title.casefold():
+                return body[len(heading) :].lstrip()
+    return body
+
+
+def spoken_step(title: str, body: str, original: str, read_titles: bool | None) -> str:
+    """Select the original script, body alone, or a single title followed by the body."""
+    if read_titles is None:
+        return original
+    if not read_titles or not title:
+        return body
+    if not body:
+        return title
+    separator = " " if title.endswith((".", "!", "?", ":")) else ". "
+    return title + separator + body
+
+
 def film_step(
     page: Page,
     camera: Camera,
@@ -541,6 +614,8 @@ def film_step(
     narration: Narration | None = None,
     interactive: bool = False,
     field_values: dict[str, str] | None = None,
+    read_step_titles: bool | None = None,
+    screen_setup: list[dict[str, str]] | None = None,
 ) -> Page:
     """Film a step and return the active page, following native new-tab links."""
     interaction = step.interaction
@@ -564,12 +639,12 @@ def film_step(
             f":not([data-object-id={json.dumps(pk)}])"
             for pk in camera.rows_before_create
         )
-        target = page.locator(
-            focus.replace(
-                "[data-dataview-record]", "[data-dataview-record]" + exclusions
-            )
+        focus = focus.replace(
+            "[data-dataview-record]", "[data-dataview-record]" + exclusions
         )
-    text = " ".join(BeautifulSoup(step.text, "html.parser").stripped_strings)
+        target = page.locator(focus)
+    markup = BeautifulSoup(step.text, "html.parser")
+    text = " ".join(markup.stripped_strings)
     sentence = text.partition(". ")[0].rstrip(".") + "." if text else ""
     caption = sentence if 0 < len(sentence) <= 135 else step.name
 
@@ -591,13 +666,8 @@ def film_step(
             elif kind == "fill":
                 camera.type_value(page, caption, control, action["value"])
             elif kind == "select":
-                if any(
-                    option.get_attribute("value") == action["value"]
-                    for option in control.locator("option").all()
-                ):
-                    control.select_option(value=action["value"])
-                else:
-                    control.select_option(label=action["value"])
+                # Playwright waits for a matching value or label as the editor loads.
+                control.select_option(action["value"])
             else:
                 raise ValueError(f"Unknown tutorial action {kind!r}")
 
@@ -644,15 +714,52 @@ def film_step(
                 if answer or not required:
                     value = answer or None
                     break
+    speech_start = camera.frames
+    body = step_body(step.name, markup)
+    camera.step_scripts[str(speech_start)] = (step.name, body)
+    script = spoken_step(step.name, body, text or step.name, read_step_titles)
+    screen_url = page.url
     speech_seconds = (
-        narration.record(text or step.name, camera.frames) if narration else 0.0
+        narration.record(script, speech_start) if narration and script else 0.0
     )
-    camera.film(
-        page,
-        caption,
-        target,
-        max(2.0, len(caption.split()) / 3.2, speech_seconds),
-        click=step.advance_mode in {"click", "dblclick", "navigation"},
+
+    def film_subject() -> None:
+        """Film this step's target for the duration of its prepared narration."""
+        camera.film(
+            page,
+            caption,
+            target,
+            max(2.0, len(caption.split()) / 3.2, speech_seconds),
+            click=step.advance_mode in {"click", "dblclick", "navigation"},
+        )
+
+    try:
+        film_subject()
+    except PlaywrightTimeoutError:
+        if (
+            screen_setup is None
+            or target is None
+            or camera.frames != speech_start
+            or target.is_visible()
+        ):
+            raise
+        # The target can vanish after synthesis, even between a visibility check and
+        # bounding_box(). Recover only before any frame or primary action is committed.
+        print(
+            f"The target for {step.name} disappeared. Restoring it before filming.",
+            flush=True,
+        )
+        page = restore_capture_screen(
+            page,
+            step,
+            screen_url,
+            screen_setup if not interaction.get("before") else [],
+            required_selector=focus,
+        )
+        target = page.locator(focus).first
+        film_subject()
+    camera.speech.append(
+        (text or step.name, speech_start, camera.frames - speech_start)
     )
     if value is not None or step.advance_mode == "input":
         if target is None or value is None:
@@ -724,12 +831,58 @@ def film_step(
     return page
 
 
+@dataclass
+class Recording:
+    """Frame offsets for the opening card, introduction, tutorial steps and closing card."""
+
+    fps: int
+    frames: int
+    intro_start: int
+    steps_start: int
+    steps_end: int
+    cues: list[tuple[str, int, int]]
+    speech: list[tuple[str, int, int]]
+    step_scripts: dict[str, tuple[str, str]] | None = None
+
+
+@dataclass
+class RenderSettings:
+    """Editable options stored with an interactive recording."""
+
+    output: str
+    music: str | None = None
+    background_volume: float = 1.0
+    typing: str | None = str(DEFAULT_TYPING_SOUND)
+    click: str | None = str(DEFAULT_CLICK_SOUND)
+    narration: bool = False
+    model: str = ""
+    voice: str = ""
+    title: bool = True
+    introduction: bool = True
+    header: bool = True
+    output_fps: int | None = None
+    read_step_titles: bool | None = None
+
+
+def speech_path(folder: Path, settings: RenderSettings) -> Path:
+    """Identify a completed narration track for this recording, model and voice."""
+    identity = [settings.model, settings.voice]
+    if settings.read_step_titles is not None:
+        identity.append(
+            "with-step-titles" if settings.read_step_titles else "without-step-titles"
+        )
+    key = hashlib.sha256(json.dumps(identity).encode()).hexdigest()
+    return folder / f"speech-{key}.pcm"
+
+
 def add_action_sounds(
     video: Path,
     ffmpeg: str,
-    camera: Camera,
+    camera: Camera | Recording,
     sounds: dict[str, Path],
-    narration: Narration | None = None,
+    narration: Narration | Path | None = None,
+    background_volume: float = 1.0,
+    destination: Path | None = None,
 ) -> Path:
     """Place trimmed action clips at their recorded frame offsets and copy the video stream."""
     rate = 48000
@@ -776,7 +929,9 @@ def add_action_sounds(
             :length
         ]
     music = sounds.get("music")
-    has_voice = narration is not None and narration.path.exists()
+    if isinstance(narration, Narration):
+        narration = narration.path
+    has_voice = narration is not None and narration.exists()
     if not clips and not music and not has_voice:
         return video
     audio_args = []
@@ -784,14 +939,14 @@ def add_action_sounds(
     streams = ["[1:a]"]
     if narration and has_voice:
         audio_args.extend(
-            ["-f", "s16le", "-ac", "1", "-ar", str(rate), "-i", str(narration.path)]
+            ["-f", "s16le", "-ac", "1", "-ar", str(rate), "-i", str(narration)]
         )
         streams.append("[2:a]")
     if music:
         duration = camera.frames / camera.fps
         audio_args.extend(["-stream_loop", "-1", "-i", str(music)])
         filters.append(
-            f"[{len(streams) + 1}:a]loudnorm=I=-29:TP=-6:LRA=8,atrim=duration={duration},"
+            f"[{len(streams) + 1}:a]loudnorm=I=-29:TP=-6:LRA=8,volume={background_volume},atrim=duration={duration},"
             f"afade=t=in:d=0.5,afade=t=out:st={max(0, duration - 1.2)}:d=1.2[bed]"
         )
         streams.append("[bed]")
@@ -802,7 +957,7 @@ def add_action_sounds(
         audio_args.extend(["-filter_complex", ";".join(filters), "-map", "[audio]"])
     else:
         audio_args.extend(["-map", "1:a:0"])
-    mixed = video.with_name("tutorial-with-sound.mp4")
+    mixed = destination or video.with_name("tutorial-with-sound.mp4")
     subprocess.run(
         [
             ffmpeg,
@@ -837,6 +992,476 @@ def add_action_sounds(
     return mixed
 
 
+def save_recording(
+    folder: Path, recording: Recording, settings: RenderSettings, rendered: bool = False
+) -> None:
+    """Atomically save frame boundaries and the last published settings for later review."""
+    with tempfile.NamedTemporaryFile(mode="w", dir=folder, delete=False) as manifest:
+        json.dump(
+            {
+                "recording": asdict(recording),
+                "settings": asdict(settings),
+                "rendered": rendered,
+            },
+            manifest,
+            indent=2,
+        )
+    Path(manifest.name).replace(folder / "recording.json")
+
+
+def prepare_speech(
+    folder: Path, recording: Recording, settings: RenderSettings, ffmpeg: str
+) -> Path | None:
+    """Reuse a completed voice track or fit new speech clips to the original frame slots."""
+    if not settings.narration:
+        return None
+    cues = []
+    for original, frame, length in recording.speech:
+        parts = (recording.step_scripts or {}).get(str(frame))
+        script = (
+            spoken_step(*parts, original, settings.read_step_titles)
+            if parts
+            else original
+        )
+        if script:
+            cues.append((script, frame, length))
+    if not cues:
+        return None
+    voice = speech_path(folder, settings)
+    if not voice.exists():
+        api_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+        if not api_key or not settings.model:
+            raise ValueError(
+                "Narration requires OPENROUTER_API_KEY and a speech model."
+            )
+        selected, style = select_voice(settings.model, settings.voice or None, True)
+        settings.voice = selected
+        voice = speech_path(folder, settings)
+        if not voice.exists():
+            with tempfile.TemporaryDirectory(dir=folder) as speech_work:
+                speaker = Narration(
+                    Path(speech_work) / "voice.pcm",
+                    ffmpeg,
+                    api_key,
+                    settings.model,
+                    selected,
+                    recording.fps,
+                    style,
+                )
+                speaker.path.touch()
+                for text, frame, length in cues:
+                    speaker.record(text, frame, length)
+                speaker.path.replace(voice)
+
+    return voice
+
+
+def prepare_picture(
+    folder: Path,
+    recording: Recording,
+    settings: RenderSettings,
+    ffmpeg: str,
+    sections: list[tuple[int, int]],
+) -> Path:
+    """Cache each visual edit so audio-only renders copy the existing encoded picture."""
+    video = folder / "tutorial.mp4"
+    rate = settings.output_fps or recording.fps
+    if (
+        sum(end - start for start, end in sections) == recording.frames
+        and settings.header
+        and rate == recording.fps
+    ):
+        return video
+    cached = (
+        folder
+        / f"picture-{int(settings.title)}-{int(settings.introduction)}-{int(settings.header)}-{rate}.mp4"
+    )
+    if cached.exists():
+        return cached
+    with tempfile.TemporaryDirectory(dir=folder) as temp:
+        args = [ffmpeg, "-v", "error", "-i", str(video)]
+        filters = []
+        source = "[0:v]"
+        if not settings.header:
+            args.extend(["-i", str(folder / "header.png")])
+            filters.append(
+                f"[0:v][1:v]overlay=enable='between(n,{recording.intro_start},"
+                f"{recording.steps_end - 1})'[plain]"
+            )
+            source = "[plain]"
+        expression = "+".join(
+            f"between(n,{start},{end - 1})" for start, end in sections
+        )
+        rate_filter = f",fps={rate}" if rate != recording.fps else ""
+        filters.append(
+            f"{source}select='{expression}',setpts=N/({recording.fps}*TB){rate_filter}[frames]"
+        )
+        video = Path(temp) / "picture.mp4"
+        subprocess.run(
+            [
+                *args,
+                "-filter_complex",
+                ";".join(filters),
+                "-map",
+                "[frames]",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "veryfast",
+                "-crf",
+                "19",
+                "-pix_fmt",
+                "yuv420p",
+                "-movflags",
+                "+faststart",
+                str(video),
+            ],
+            check=True,
+        )
+
+        video.replace(cached)
+    return cached
+
+
+def render_recording(
+    folder: Path, recording: Recording, settings: RenderSettings, ffmpeg: str
+) -> None:
+    """Assemble selected sections and their original cues, then publish the finished mix."""
+    output = Path(settings.output).resolve()
+    if output.is_relative_to(folder):
+        raise ValueError("Choose an output outside the saved capture directory.")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    sounds = {
+        name: Path(path)
+        for name, path in (
+            ("typing", settings.typing),
+            ("click", settings.click),
+            ("music", settings.music),
+        )
+        if path
+    }
+    for path in sounds.values():
+        if not path.is_file():
+            raise FileNotFoundError(path)
+        if path.resolve() == output:
+            raise ValueError("Choose a video output separate from your audio files.")
+
+    sections = [
+        (start, end)
+        for start, end, include in (
+            (0, recording.intro_start, settings.title),
+            (recording.intro_start, recording.steps_start, settings.introduction),
+            (recording.steps_start, recording.steps_end, True),
+            (recording.steps_end, recording.frames, settings.title),
+        )
+        if include and end > start
+    ]
+    with tempfile.TemporaryDirectory(dir=output.parent) as temp:
+        work = Path(temp)
+        voice = prepare_speech(folder, recording, settings, ffmpeg)
+        video = prepare_picture(folder, recording, settings, ffmpeg, sections)
+        length = sum(end - start for start, end in sections)
+        cues = []
+        offset = 0
+        for start, end in sections:
+            cues.extend(
+                (kind, offset + frame - start, min(frames, end - frame))
+                for kind, frame, frames in recording.cues
+                if start <= frame < end
+            )
+            offset += end - start
+        if voice and length != recording.frames:
+            with (
+                voice.open("rb") as original,
+                (work / "selected.pcm").open("wb") as track,
+            ):
+                offset = 0
+                for start, end in sections:
+                    first = round(start * 48000 / recording.fps)
+                    count = round(end * 48000 / recording.fps) - first
+                    original.seek(first * 2)
+                    track.seek(round(offset * 48000 / recording.fps) * 2)
+                    track.write(original.read(count * 2))
+                    offset += end - start
+            voice = work / "selected.pcm"
+        mixed = add_action_sounds(
+            video,
+            ffmpeg,
+            replace(recording, frames=length, cues=cues),
+            sounds,
+            voice,
+            settings.background_volume,
+            work / "mix.mp4",
+        )
+        if mixed.parent != work:
+            mixed = Path(shutil.copyfile(mixed, work / "publish.mp4"))
+        mixed.replace(output)
+
+
+def prompt_step_titles(default: bool | None) -> bool | None:
+    """Choose whether to read titles, skip them, or use the original tutorial wording."""
+    choices = {"yes": True, "no": False, "original": None}
+    label = next(name for name, value in choices.items() if value is default)
+    while True:
+        answer = (
+            input(f"Read step titles aloud? (yes/no/original) [{label}]: ")
+            .strip()
+            .lower()
+        )
+        answer = {"y": "yes", "n": "no"}.get(answer, answer)
+        if not answer or answer in choices:
+            return choices[answer] if answer else default
+        print(
+            "Original reads the body as written, falling back to the title for an empty body."
+        )
+
+
+def edit_settings(settings: RenderSettings, *, has_step_scripts: bool = True) -> None:
+    """Edit a batch of render settings, showing the current values before each choice."""
+    options = [
+        ("Background music", "music"),
+        ("Background volume (1 = original mix)", "background_volume"),
+        ("Typing sound", "typing"),
+        ("Click sound", "click"),
+        ("Generate narration", "narration"),
+        ("OpenRouter speech model", "model"),
+        ("Narration voice", "voice"),
+        ("Branded title cards", "title"),
+        ("Tutorial introduction", "introduction"),
+        ("Step caption header", "header"),
+        ("Output video", "output"),
+        ("Output frames per second", "output_fps"),
+    ]
+    if has_step_scripts:
+        options.append(("Read step titles aloud", "read_step_titles"))
+    else:
+        print(
+            "This older capture stores combined narration. A new recording enables step title edits."
+        )
+    while True:
+        for index, (label, key) in enumerate(options, 1):
+            current = getattr(settings, key)
+            if key == "read_step_titles" and current is None:
+                current = "original"
+            print(f"{index}. {label} [{current if current is not None else 'default'}]")
+        answer = input("Choose a setting by number (Enter to finish editing): ").strip()
+        if not answer:
+            return
+        if not answer.isdecimal() or not 1 <= int(answer) <= len(options):
+            print("Choose a listed number.")
+            continue
+        label, key = options[int(answer) - 1]
+        previous = getattr(settings, key)
+        if key in {"music", "typing", "click"}:
+            path = prompt_sound(label, Path(previous) if previous else None)
+            setattr(settings, key, str(path.resolve()) if path else None)
+        elif key == "read_step_titles":
+            settings.read_step_titles = prompt_step_titles(previous)
+        elif key == "output_fps":
+            value = input("Output FPS (Enter for capture rate): ").strip()
+            if value and (not value.isdecimal() or int(value) < 1):
+                print("Enter a positive integer.")
+                continue
+            settings.output_fps = int(value) if value else None
+        elif key == "background_volume":
+            settings.background_volume = prompt_scale(label, previous, 0)
+        elif isinstance(previous, bool):
+            setattr(settings, key, prompt_toggle(label, previous))
+        elif key == "voice":
+            if settings.model:
+                try:
+                    settings.voice, _ = select_voice(settings.model, None, True)
+                except (ValueError, requests.RequestException) as exc:
+                    print(f"Could not select voice: {exc}")
+            else:
+                print("Choose a speech model first.")
+        else:
+            value = input(f"{label} [{previous}]: ").strip()
+            if value and value != previous:
+                if key == "model":
+                    settings.voice = ""
+                setattr(
+                    settings,
+                    key,
+                    str(Path(value).expanduser().resolve())
+                    if key == "output"
+                    else value,
+                )
+        if not prompt_toggle("Edit another setting?", True):
+            return
+
+
+def review_recording(
+    folder: Path,
+    recording: Recording,
+    settings: RenderSettings,
+    ffmpeg: str,
+    *,
+    render_first: bool,
+) -> Path:
+    """Review published renders and require confirmation for each batch of edits."""
+    draft = replace(settings)
+    render = render_first or not Path(settings.output).is_file()
+    while True:
+        if render:
+            try:
+                render_recording(folder, recording, draft, ffmpeg)
+            except (
+                OSError,
+                ValueError,
+                RuntimeError,
+                subprocess.CalledProcessError,
+                requests.RequestException,
+            ) as exc:
+                print(f"Render failed: {exc}\nSaved capture: {folder}")
+                if not prompt_toggle("Edit settings and retry?", True):
+                    raise
+            else:
+                settings = replace(draft)
+                save_recording(folder, recording, settings, rendered=True)
+                render = False
+        if not render:
+            print(f"Open video: {Path(settings.output).resolve().as_uri()}")
+            if not prompt_toggle("Change anything?", False):
+                return Path(settings.output)
+        while True:
+            edit_settings(draft, has_step_scripts=recording.step_scripts is not None)
+            if prompt_toggle("Render with these settings now?", False):
+                render = True
+                break
+            if not prompt_toggle("Keep editing?", True):
+                if not Path(settings.output).is_file():
+                    raise RuntimeError(f"No render published. Resume from {folder}")
+                return Path(settings.output)
+
+
+def find_ffmpeg() -> str:
+    """Locate the system encoder or its imageio fallback."""
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        try:
+            from imageio_ffmpeg import get_ffmpeg_exe
+        except ImportError as exc:
+            raise RuntimeError(
+                "Install FFmpeg or run with uv run --with imageio-ffmpeg"
+            ) from exc
+        ffmpeg = get_ffmpeg_exe()
+    return ffmpeg
+
+
+@contextmanager
+def encode_frames(
+    command: list[str], destination: Path
+) -> Iterator[subprocess.Popen[bytes]]:
+    """Finalize a playable video segment before its step can be checkpointed."""
+    with subprocess.Popen(
+        [*command, "-y", str(destination)], stdin=subprocess.PIPE
+    ) as encoder:
+        try:
+            yield encoder
+        finally:
+            assert encoder.stdin is not None
+            encoder.stdin.close()
+        if encoder.wait() != 0:
+            raise RuntimeError(f"FFmpeg could not finish {destination.name}")
+
+
+def write_checkpoint(folder: Path, progress: dict) -> None:
+    """Atomically publish progress after the corresponding media is durable."""
+    with tempfile.NamedTemporaryFile(mode="w", dir=folder, delete=False) as manifest:
+        json.dump(progress, manifest)
+    Path(manifest.name).replace(folder / "checkpoint.json")
+
+
+def restore_capture_screen(
+    page: Page,
+    step: StepDefinition,
+    saved_url: str,
+    setup: list[dict[str, str]],
+    *,
+    required_selector: str | None = None,
+) -> Page:
+    """Recover the starting screen before the resumed step can record or issue actions."""
+    interaction = step.interaction
+    highlights = {
+        item["id"]: item["selector"] for item in interaction.get("highlights", [])
+    }
+    before = interaction.get("before") or []
+    if before:
+        selector = before[0].get("selector") or highlights.get(
+            before[0].get("highlight_id")
+        )
+    else:
+        focus = interaction.get("advance_highlight_id") or interaction.get(
+            "tooltip_highlight_id"
+        )
+        selector = highlights.get(focus) or next(iter(highlights.values()), None)
+    if required_selector is None:
+        print(f"Continuing at step {step.sequence}: {step.name}.")
+        page.goto(saved_url, wait_until="domcontentloaded")
+    else:
+        selector = required_selector
+    if not selector or (
+        required_selector is None and (step.is_optional or step.destination_route)
+    ):
+        input("Check the starting screen in Chromium, then press Enter: ")
+        return page
+    context = page.context
+    while True:
+        candidates = [
+            tab
+            for tab in reversed(context.pages)
+            if urlsplit(tab.url).netloc == urlsplit(saved_url).netloc
+            and urlsplit(tab.url).scheme == urlsplit(saved_url).scheme
+        ]
+        for tab in candidates:
+            if tab.locator(selector).first.is_visible():
+                tab.bring_to_front()
+                return tab
+        matching = next(
+            (tab for tab in candidates if tab.url.rstrip("/") == saved_url.rstrip("/")),
+            None,
+        )
+        if matching and setup:
+            try:
+                for action in setup:
+                    ready = matching.locator(action["wait"]).first
+                    if (
+                        action.get("unless_visible")
+                        and matching.locator(
+                            action["unless_visible"]
+                        ).first.is_visible()
+                    ):
+                        continue
+                    matching.locator(action["click"]).first.click(timeout=5000)
+                    ready.wait_for(state="visible", timeout=10000)
+                matching.locator(selector).first.wait_for(
+                    state="visible", timeout=10000
+                )
+                matching.bring_to_front()
+                return matching
+            except PlaywrightTimeoutError:
+                print(
+                    "Automatic setup could not finish. You can finish it in the open browser."
+                )
+                setup = []
+        print(f"Waiting for {step.name} at {saved_url}.")
+        if setup:
+            input(
+                "Finish signing in in Chromium, then press Enter for automatic setup: "
+            )
+        else:
+            input(
+                "Open the starting screen in Chromium, then press Enter to check again: "
+            )
+        if setup and not any(
+            tab.url.rstrip("/") == saved_url.rstrip("/") for tab in context.pages
+        ):
+            # Sign-in can land on the home page instead of the original workspace.
+            page = context.pages[-1]
+            page.goto(saved_url, wait_until="domcontentloaded")
+
+
 def generate_tutorial_video(
     source: Path,
     output: Path,
@@ -858,6 +1483,9 @@ def generate_tutorial_video(
     voice: str | None = None,
     fps: int = DEFAULT_FPS,
     interactive: bool = False,
+    background_volume: float = 1.0,
+    read_step_titles: bool | None = None,
+    checkpoint_folder: Path | None = None,
 ) -> Path:
     """Render a YAML revision against a demo site and atomically publish its MP4 with optional action sounds."""
     from bloomerp.models.tutorial.tutorial import TUTORIAL_YAML_VERSION
@@ -872,6 +1500,8 @@ def generate_tutorial_video(
                 "--generate-voice requires OPENROUTER_API_KEY and --voice-model"
             )
         voice, supports_style = select_voice(voice_model, voice, interactive)
+    if not math.isfinite(background_volume) or background_volume < 0:
+        raise ValueError("background volume must be finite and nonnegative")
     if type(fps) is not int or fps < 1:
         raise ValueError("fps must be a positive integer")
     if zoom:
@@ -896,7 +1526,15 @@ def generate_tutorial_video(
     if not tour.steps:
         raise ValueError("This revision has no steps")
     values = dict(values or {})
-    prompted = prompt_tutorial_inputs(tour.steps, values) if interactive else set()
+    progress = (
+        json.loads((checkpoint_folder / "checkpoint.json").read_text())
+        if checkpoint_folder
+        else {}
+    )
+    if progress:
+        prompted = set(progress["prompted"])
+    else:
+        prompted = prompt_tutorial_inputs(tour.steps, values) if interactive else set()
     unknown = values.keys() - {
         identifier
         for step in tour.steps
@@ -912,15 +1550,7 @@ def generate_tutorial_video(
         print(
             f"Ignoring values outside this tutorial revision: {', '.join(sorted(unknown))}"
         )
-    ffmpeg = shutil.which("ffmpeg")
-    if not ffmpeg:
-        try:
-            from imageio_ffmpeg import get_ffmpeg_exe
-        except ImportError as exc:
-            raise RuntimeError(
-                "Install FFmpeg or run with uv run --with imageio-ffmpeg"
-            ) from exc
-        ffmpeg = get_ffmpeg_exe()
+    ffmpeg = find_ffmpeg()
     sounds = {
         kind: path
         for kind, path in (
@@ -934,10 +1564,30 @@ def generate_tutorial_video(
         if not path.is_file():
             raise FileNotFoundError(path)
     output.parent.mkdir(parents=True, exist_ok=True)
-    with (
-        tempfile.TemporaryDirectory(dir=output.parent) as work,
-        sync_playwright() as pw,
-    ):
+    with ExitStack() as stack:
+        if interactive:
+            work = checkpoint_folder or Path(
+                tempfile.mkdtemp(prefix=f"{output.stem}-capture-", dir=output.parent)
+            )
+            from django.core.files import locks
+
+            lock = stack.enter_context((work / ".capture.lock").open("a"))
+            if not locks.lock(lock, locks.LOCK_EX | locks.LOCK_NB):
+                raise RuntimeError(f"Another recorder is using {work}")
+            if checkpoint_folder:
+                # The checkpoint may have advanced since the folder was selected.
+                progress = json.loads((work / "checkpoint.json").read_text())
+                for name in progress["segments"]:
+                    if (
+                        not re.fullmatch(r"step-[0-9]{5,}\.mp4", name)
+                        or not (work / name).is_file()
+                    ):
+                        raise ValueError(
+                            f"Invalid or missing checkpoint segment: {name!r}"
+                        )
+        else:
+            work = stack.enter_context(tempfile.TemporaryDirectory(dir=output.parent))
+        pw = stack.enter_context(sync_playwright())
         narration = (
             Narration(
                 Path(work) / "voice.pcm",
@@ -951,11 +1601,11 @@ def generate_tutorial_video(
             if generate_voice and voice
             else None
         )
-        browser = pw.chromium.launch(headless=not login)
+        browser = pw.chromium.launch(headless=not (login or checkpoint_folder))
         context = browser.new_context(
             viewport={"width": viewport[0], "height": viewport[1]},
             device_scale_factor=page_scale,
-            storage_state=storage_state,
+            storage_state=progress.get("browser_state", storage_state),
         )
 
         def skip_dev_reload(route: Route) -> None:
@@ -963,13 +1613,40 @@ def generate_tutorial_video(
             route.fulfill(status=200, content_type="application/javascript", body="")
 
         context.route("**/django-browser-reload/reload-listener*.js*", skip_dev_reload)
+        from bloomerp.frontend.settings import get_core_vite_dev_server_url
+
+        vite = urlsplit(get_core_vite_dev_server_url())
+        if vite.netloc:
+
+            def hold_hot_reload(socket: WebSocketRoute) -> None:
+                """Keep Vite's reload channel local to the recorder while serving live JS assets."""
+                socket.send('{"type":"connected"}')
+
+            context.route_web_socket(
+                re.compile(
+                    r"^wss?://"
+                    + re.escape(vite.netloc + vite.path.rstrip("/"))
+                    + r"/\?token=[^&]+$"
+                ),
+                hold_hot_reload,
+            )
         site = urlsplit(base_url)
         context.grant_permissions(
             ["clipboard-write"], origin=f"{site.scheme}://{site.netloc}"
         )
         page = context.new_page()
         page.set_default_timeout(10000)
-        if login:
+        if checkpoint_folder and progress["next_index"] < len(tour.steps):
+            next_step = sorted(tour.steps, key=attrgetter("sequence"))[
+                progress["next_index"]
+            ]
+            page = restore_capture_screen(
+                page,
+                next_step,
+                progress.get("url") or base_url,
+                progress.get("screen_setup", {}).get(next_step.key, []),
+            )
+        elif login and not checkpoint_folder:
             page.goto(base_url)
             form = page.locator(
                 'form:has(input[name="username"]):has(input[name="password"])'
@@ -1016,16 +1693,94 @@ def generate_tutorial_video(
             "19",
             "-movflags",
             "+faststart",
-            str(video),
         ]
-        with subprocess.Popen(command, stdin=subprocess.PIPE) as encoder:
-            camera = Camera(encoder, viewport, fps, header)
-            try:
-                if title:
-                    camera.title_card(document.tutorial.name, 2.2)
-                for index, step in enumerate(
-                    sorted(tour.steps, key=attrgetter("sequence"))
-                ):
+        steps = sorted(tour.steps, key=attrgetter("sequence"))
+        start = progress.get("next_index", 0)
+        if interactive and not progress:
+            snapshot = Path(work) / "tutorial.json"
+            snapshot.write_text(document.model_dump_json())
+            progress = {
+                "options": {
+                    "source": snapshot.name,
+                    "output": str(output.resolve()),
+                    "base_url": base_url,
+                    "revision": tour.number,
+                    "values": values,
+                    "fps": fps,
+                    "page_scale": page_scale,
+                    "title": title,
+                    "header": header,
+                    "introduction": introduction,
+                    "generate_voice": generate_voice,
+                    "voice_model": voice_model,
+                    "voice": voice,
+                    "read_step_titles": read_step_titles,
+                    "background_volume": background_volume,
+                    "background_music": str(background_music.resolve())
+                    if background_music
+                    else None,
+                },
+                "prompted": sorted(prompted),
+                "next_index": 0,
+                "frames": 0,
+                "browser_state": context.storage_state(),
+                "url": base_url,
+                "segments": [],
+            }
+            write_checkpoint(Path(work), progress)
+        if interactive:
+            print(
+                f"Resume this capture with --resume {shlex.quote(str(Path(work).resolve()))}",
+                flush=True,
+            )
+        if checkpoint_folder and narration and narration.path.exists():
+            with narration.path.open("r+b") as track:
+                track.truncate(
+                    min(
+                        track.seek(0, os.SEEK_END),
+                        round(progress["frames"] * 48000 / fps) * 2,
+                    )
+                )
+
+        camera = None
+        intro_start = progress.get("intro_start", 0)
+        steps_start = progress.get("steps_start", 0)
+        steps_end = progress.get("steps_end", 0)
+        with ExitStack() as capture:
+            continuous = (
+                None
+                if interactive
+                else capture.enter_context(encode_frames(command, video))
+            )
+            for index in range(start, len(steps)):
+                step = steps[index]
+                segment = Path(work) / f"step-{index:05}.mp4"
+                stream = (
+                    encode_frames(command, segment)
+                    if interactive
+                    else nullcontext(continuous)
+                )
+                with stream as encoder:
+                    assert encoder is not None
+                    if camera is None:
+                        camera = Camera(encoder, viewport, fps, header or interactive)
+                        camera.frames = progress.get("frames", 0)
+                        camera.speech = progress.get("speech", [])
+                        camera.cues = progress.get("cues", [])
+                        camera.step_scripts = progress.get("step_scripts", {})
+                        camera.rows_before_create = progress.get("rows_before_create")
+                        if "pointer" in progress:
+                            camera.pointer = tuple(progress["pointer"])
+                        if interactive and index == 0:
+                            camera.background.crop((0, 0, SIZE[0], 81)).save(
+                                Path(work) / "header.png"
+                            )
+                    else:
+                        camera.encoder = encoder
+                    if index == 0:
+                        if title or interactive:
+                            camera.title_card(document.tutorial.name, 2.2)
+                        intro_start = steps_start = camera.frames
                     route = step.destination_route or (
                         tour.trigger_route if index == 0 else ""
                     )
@@ -1046,10 +1801,11 @@ def generate_tutorial_video(
                                 raise ValueError(
                                     "Demo redirected to another page. Check sign-in and access."
                                 )
-                    if index == 0 and introduction:
+                    if index == 0 and (introduction or interactive):
                         camera.introduction(
                             page, document.tutorial.description, narration
                         )
+                        steps_start = camera.frames
                     try:
                         page = film_step(
                             page,
@@ -1059,22 +1815,108 @@ def generate_tutorial_video(
                             narration,
                             interactive and step.key not in prompted,
                             values,
+                            read_step_titles,
+                            progress.get("screen_setup", {}).get(step.key, [])
+                            if interactive
+                            else None,
                         )
                     except Exception as exc:
                         raise RuntimeError(
                             f"Step {step.sequence} ({step.key}): {exc}"
                         ) from exc
-                if title:
-                    camera.title_card(document.tutorial.name, 1.8)
-            finally:
-                assert encoder.stdin is not None
-                encoder.stdin.close()
-            if encoder.wait() != 0:
-                raise RuntimeError("FFmpeg could not finish the MP4")
-        if sounds or narration:
-            video = add_action_sounds(video, ffmpeg, camera, sounds, narration)
-        video.replace(output)
-    return output
+                    steps_end = camera.frames
+                    if index == len(steps) - 1 and (title or interactive):
+                        camera.title_card(document.tutorial.name, 1.8)
+                if interactive:
+                    progress.update(
+                        next_index=index + 1,
+                        frames=camera.frames,
+                        intro_start=intro_start,
+                        steps_start=steps_start,
+                        steps_end=steps_end,
+                        speech=camera.speech,
+                        cues=camera.cues,
+                        step_scripts=camera.step_scripts,
+                        url=page.url,
+                        pointer=camera.pointer,
+                        rows_before_create=camera.rows_before_create,
+                        browser_state=context.storage_state(),
+                    )
+                    progress["segments"].append(segment.name)
+                    write_checkpoint(Path(work), progress)
+        if not interactive:
+            assert camera is not None
+            video = add_action_sounds(
+                video,
+                ffmpeg,
+                camera,
+                sounds,
+                narration.path if narration else None,
+                background_volume,
+            )
+            video.replace(output)
+            return output
+        browser.close()
+        folder = Path(work).resolve()
+        playlist = folder / "segments.txt"
+        playlist.write_text(
+            "".join(f"file '{name}'\n" for name in progress["segments"])
+        )
+        subprocess.run(
+            [
+                ffmpeg,
+                "-v",
+                "error",
+                "-y",
+                "-f",
+                "concat",
+                "-safe",
+                "1",
+                "-i",
+                str(playlist),
+                "-c",
+                "copy",
+                "-movflags",
+                "+faststart",
+                str(video),
+            ],
+            check=True,
+        )
+        recording = Recording(
+            fps,
+            progress["frames"],
+            intro_start,
+            steps_start,
+            steps_end,
+            progress["cues"],
+            progress["speech"],
+            progress["step_scripts"],
+        )
+        settings = RenderSettings(
+            str(output.resolve()),
+            str(background_music.resolve()) if background_music else None,
+            background_volume,
+            narration=generate_voice,
+            read_step_titles=read_step_titles,
+            model=voice_model,
+            voice=voice or "",
+            title=title,
+            introduction=introduction,
+            header=header,
+        )
+        if narration and narration.path.exists():
+            narration.path.replace(speech_path(folder, settings))
+        save_recording(folder, recording, settings)
+        (folder / "checkpoint.json").unlink()
+        for name in progress["segments"]:
+            (folder / name).unlink()
+        playlist.unlink()
+        (folder / "tutorial.json").unlink()
+        stack.close()
+        print(
+            f"Resume this capture with --resume {shlex.quote(str(folder))}", flush=True
+        )
+        return review_recording(folder, recording, settings, ffmpeg, render_first=True)
 
 
 def prompt_sound(label: str, default: Path | None) -> Path | None:
@@ -1153,6 +1995,29 @@ def prompt_scale(
         print("Enter a number in the indicated range.")
 
 
+def prompt_capture_source() -> Path | None:
+    """Choose a new recording or locate a previously saved capture for review."""
+    while True:
+        mode = (
+            input("New capture or resume saved capture? [new/resume, Enter for new]: ")
+            .strip()
+            .lower()
+        )
+        if mode in {"", "n", "new"}:
+            return None
+        if mode in {"r", "resume"}:
+            break
+        print("Enter new or resume.")
+    while True:
+        answer = input("Saved capture folder: ").strip()
+        folder = Path(answer).expanduser()
+        if answer and any(
+            (folder / name).is_file() for name in ("recording.json", "checkpoint.json")
+        ):
+            return folder
+        print("Choose a folder containing a completed recording or capture checkpoint.")
+
+
 def main() -> None:
     """Read command-line recording settings and run against the selected Django project."""
     parser = argparse.ArgumentParser(
@@ -1217,6 +2082,11 @@ def main() -> None:
         help="Narrate each filmed step with OpenRouter (requires OPENROUTER_API_KEY)",
     )
     parser.add_argument(
+        "--read-step-titles",
+        action=argparse.BooleanOptionalAction,
+        help="Include or skip spoken step titles. Default: read the body as written, or the title if empty.",
+    )
+    parser.add_argument(
         "--voice-model",
         help="OpenRouter speech model supporting MP3 or WAV output",
         default="",
@@ -1231,7 +2101,52 @@ def main() -> None:
         help="Prompt for recording settings and editable tutorial targets",
     )
     parser.add_argument("--fps", type=int, help="Frames per second (default 60)")
+    parser.add_argument(
+        "--resume", type=Path, help="Review and edit a saved capture directory"
+    )
+    parser.add_argument(
+        "--background-volume",
+        type=float,
+        help="Music level multiplier (default 1 = original mix)",
+    )
     args = parser.parse_args()
+    if args.interactive and args.resume is None:
+        args.resume = prompt_capture_source()
+    if args.resume:
+        folder = args.resume.expanduser().resolve()
+        if (
+            not (folder / "recording.json").exists()
+            and (folder / "checkpoint.json").is_file()
+        ):
+            options = json.loads((folder / "checkpoint.json").read_text())["options"]
+            options["source"] = folder / options["source"]
+            options["output"] = Path(options["output"])
+            if options["background_music"]:
+                options["background_music"] = Path(options["background_music"])
+            import django
+
+            os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
+            django.setup()
+            print(
+                generate_tutorial_video(
+                    **options, interactive=True, checkpoint_folder=folder
+                )
+            )
+            return
+        try:
+            data = json.loads((folder / "recording.json").read_text())
+            recording = Recording(**data["recording"])
+            settings = RenderSettings(**data["settings"])
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            parser.error(f"Cannot load saved capture from {folder}: {exc}")
+        review_recording(
+            folder,
+            recording,
+            settings,
+            find_ffmpeg(),
+            render_first=not data.get("rendered", False),
+        )
+        return
     if args.interactive:
         if args.source is None:
             choices = sorted(
@@ -1287,14 +2202,24 @@ def main() -> None:
             )
         if args.background_music is None:
             args.background_music = prompt_sound("Background music", None)
+        if args.background_music is not None and args.background_volume is None:
+            args.background_volume = prompt_scale(
+                "Background music volume (0 = mute, 1 = original mix)", 1.0, 0
+            )
         if not args.generate_voice:
             args.generate_voice = prompt_toggle("Generate voice narration?", False)
+        if args.generate_voice and args.read_step_titles is None:
+            args.read_step_titles = prompt_step_titles(None)
         if args.generate_voice and not args.voice_model:
             args.voice_model = input("OpenRouter speech model: ").strip()
     if not (args.source and args.output and args.base_url):
         parser.error(
             "source, output and --base-url are required (or use --interactive)"
         )
+    if args.background_volume is None:
+        args.background_volume = 1.0
+    elif not math.isfinite(args.background_volume) or args.background_volume < 0:
+        parser.error("--background-volume must be finite and nonnegative")
     if args.fps is not None and args.fps < 1:
         parser.error("fps must be a positive integer")
     if any("=" not in entry for entry in args.value):
@@ -1312,10 +2237,12 @@ def main() -> None:
             login=args.login,
             revision=args.revision,
             background_music=args.background_music,
+            background_volume=args.background_volume,
             title=args.title is not False,
             header=args.header is not False,
             introduction=args.introduction is not False,
             generate_voice=args.generate_voice,
+            read_step_titles=args.read_step_titles,
             voice_model=args.voice_model,
             voice=args.voice,
             fps=args.fps or DEFAULT_FPS,

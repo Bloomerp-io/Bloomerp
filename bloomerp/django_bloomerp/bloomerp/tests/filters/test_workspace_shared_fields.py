@@ -1,5 +1,6 @@
 """Workspace discovery shares logical fields without changing field types."""
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from django.test import SimpleTestCase
 from django.core.exceptions import ValidationError
@@ -57,6 +58,32 @@ class TestWorkspaceSharedFields(SimpleTestCase):
         self.assertEqual(resolver.resolve_for_tile('shared:week', '2')[1].field_path, 'reporting_week')
         self.assertIsNone(resolver.resolve_for_tile('shared:week', '99'))
 
+    def test_choice_bound_sql_alias_shares_the_editor_but_keeps_its_sql_target(self) -> None:
+        """A board and two bound analytics aliases share choices while filtering their own columns."""
+        from unittest.mock import Mock
+
+        from bloomerp.workspaces.analytics_tile.model import AnalyticsTileConfig, AnalyticsTileFilter
+        from bloomerp.workspaces.analytics_tile.utils import analytics_tile_filter_field_factory
+
+        board = self.field("status", "CharField", choices=[("open", "Open")], model=True)
+        source = board.context.application_field
+        source.get_field_type = Mock(return_value=board.context.field_type)
+        columns = []
+        for alias in ("repair_status", "chart_status"):
+            config = AnalyticsTileConfig(query="SELECT 1", type="TABLE", filters=[
+                AnalyticsTileFilter(field=alias, type="text", choice_source="example.Repair.status"),
+            ])
+            with patch.object(AnalyticsTileFilter, "resolve_choice_source", return_value=source):
+                columns.extend(analytics_tile_filter_field_factory(config))
+
+        resolver = self.resolver((board, {}), *((col, {col.field: "status"}) for col in columns))
+        field, target = resolver.resolve("shared:status")
+        self.assertIs(field.context.application_field, source)
+        self.assertEqual(target.backend, "sql")
+        targets = [target for _, target in resolver.resolve_all("shared:status")]
+        self.assertEqual([target.backend for target in targets], ["django", "sql", "sql"])
+        self.assertEqual([target.sql_context.field_path for target in targets[1:]], ['"repair_status"', '"chart_status"'])
+
     def test_incompatible_configuration_stays_separate(self):
         """
         UC: Identical names have different FieldTypes, related models, or choices.
@@ -107,3 +134,31 @@ class TestWorkspaceSharedFields(SimpleTestCase):
         self.assertEqual([field.field for group in resolver.discover() for field in group.fields], ['tile_1:week'])
         with self.assertRaises(ValidationError):
             resolver.resolve_all('shared:week')
+
+    def test_selected_status_overrides_only_the_matching_saved_default(self) -> None:
+        """Editing Status preserves the priority default and leaves the saved starting view intact."""
+        from django.http import QueryDict
+        from bloomerp.filters.definition import Filter, FilterCondition
+        from bloomerp.filters.parser import deserialize_filters, serialize_filters
+        from bloomerp.models import Workspace
+
+        def equality(field: str, value: str) -> Filter:
+            """Build one shared equality as emitted by the workspace filter editor."""
+            return Filter(connector="AND", conditions=[
+                FilterCondition(field_path=f"shared:{field}", lookup_id="equals", value=value)
+            ])
+
+        starting = equality("status", "open")
+        selected = equality("status", "in_progress")
+        priority = equality("priority", "high")
+        workspace = SimpleNamespace(default_filter_records=[
+            {"filters": [group.model_dump()]} for group in (starting, priority)
+        ])
+        query = QueryDict(mutable=True)
+        for expected in ([starting, priority], [selected, priority]):
+            result = Workspace.tile_render_filters(workspace, query)
+            self.assertEqual(
+                [group for raw in result.getlist("filter") for group in deserialize_filters(raw)],
+                expected,
+            )
+            query.setlist("filter", [serialize_filters([selected])])

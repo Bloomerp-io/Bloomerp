@@ -37,6 +37,23 @@ express, and preserve authored tests when running the generator.
 
 When an interface that is used elsewhere, explicitly ask whether backward compatibility is required or not. Don't assume it's always required. 
 
+## Coupling
+
+A registered item is an implementation or definition added to a registry so
+other code can discover and use it through a shared contract. For example, a
+workflow node definition registered under a subtype is a registered item.
+
+When implementing a feature for a registered item, never couple the controlling
+code to a particular item. Keep item-specific behavior with the item and use
+the registry's shared contract in the controlling code. This also applies to
+indirect dependencies such as selectors for an item's private markup.
+
+If the feature requires changing the registry definition's schema, flag the
+proposed change and explain why it is needed before implementing the feature,
+even if the change is as small as adding an attribute.
+
 ## Permissions
 
 On permissions, we make the assumption that if a user has access to a particular object, he/she also has access to the __str__ representation, regardless of the field permissions.
+
+

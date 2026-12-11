@@ -4,6 +4,7 @@ from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.db.models import Case, IntegerField, QuerySet, When
 from django.db.models.functions import Coalesce
+from django.http import QueryDict
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _, gettext_noop
 
@@ -120,6 +121,34 @@ class Workspace(DefaultFiltersMixin, ContentLayoutModelMixin, BasePreference):
 
     def get_filter_scope(self) -> tuple[str, str]:
         return 'workspace', str(self.pk)
+
+    def tile_render_filters(self, query: QueryDict) -> QueryDict:
+        """Apply workspace defaults, allowing a selected shared value to replace its starting value."""
+        from bloomerp.filters.definition import Filter
+        from bloomerp.filters.parser import deserialize_filters, serialize_filters
+
+        def shared_equality(group: Filter) -> str | None:
+            """Identify a single shared equality, leaving compound conditions intact."""
+            if len(group.conditions) == 1:
+                condition = group.conditions[0]
+                if condition.lookup_id == "equals" and condition.field_path.startswith("shared:"):
+                    return condition.field_path
+            return None
+
+        defaults = self.default_filter_records
+        result = query.copy()
+        if not defaults:
+            return result
+        selected = {
+            key for raw in query.getlist("filter") for group in deserialize_filters(raw)
+            if (key := shared_equality(group))
+        }
+        for record in defaults:
+            groups = [Filter.model_validate(group) for group in record["filters"]]
+            if len(groups) == 1 and shared_equality(groups[0]) in selected:
+                continue
+            result.appendlist("filter", serialize_filters(groups))
+        return result
 
     @classmethod
     def create_default_for_user(
