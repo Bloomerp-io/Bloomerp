@@ -8,7 +8,7 @@ from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import make_password
 from django.core.management.base import BaseCommand
-from django.db import transaction
+from django.db import models, transaction
 from django.utils import timezone
 
 FIRST_NAMES = [
@@ -92,6 +92,7 @@ class Command(BaseCommand):
         employee_multiplier = max(options.get("employee_multiplier", 1.0), 0.0)
 
         self._create_manufacturing_master_data(force)
+        self._create_maintenance_data()
         self._create_hrm_data(force, employee_multiplier)
         self._create_user_data(force)
         self._create_crm_data(force)
@@ -99,6 +100,37 @@ class Command(BaseCommand):
         self._create_demo_workflow()
 
         self.stdout.write(self.style.SUCCESS("Test data creation complete."))
+
+    @transaction.atomic
+    def _create_maintenance_data(self) -> None:
+        """Seed identifiable repair requests across shift statuses without duplicating them on reruns."""
+        equipment_model = self._get_model("Equipment")
+        request_model = self._get_model("MaintenanceRequest")
+        if equipment_model is None or request_model is None:
+            return
+
+        machines = self._create_records(equipment_model, [
+            {"code": "MX-01", "name": "Packaging conveyor"},
+            {"code": "MX-02", "name": "Hydraulic press"},
+            {"code": "MX-03", "name": "Cooling pump"},
+            {"code": "MX-04", "name": "Pallet wrapper"},
+        ], ["code"])
+        requests = [
+            ("MR-1001", 0, "open", "critical", "Conveyor stops under load"),
+            ("MR-1002", 1, "open", "high", "Oil leaking at ram seal"),
+            ("MR-1003", 2, "open", "high", "Pump vibration above baseline"),
+            ("MR-1004", 3, "open", "normal", "Film feed drifts out of alignment"),
+            ("MR-1005", 2, "in_progress", "critical", "Replace damaged coupling"),
+            ("MR-1006", 0, "in_progress", "normal", "Adjust return belt tension"),
+            ("MR-1007", 1, "completed", "high", "Replace pressure transducer"),
+            ("MR-1008", 3, "completed", "low", "Refit access panel latch"),
+        ]
+        now = timezone.now()
+        self._create_records(request_model, [
+            {"number": number, "equipment": machines[machine], "request_date": now - timedelta(hours=index * 3),
+             "status": status, "priority": priority, "description": description}
+            for index, (number, machine, status, priority, description) in enumerate(requests)
+        ], ["number"])
 
     def _create_demo_workflow(self) -> None:
         """Seed one manual lead qualification flow and a successful example run."""
@@ -1779,8 +1811,11 @@ class Command(BaseCommand):
         ar_receipt_specs: list[dict[str, object]],
         ap_invoice_specs: list[dict[str, object]],
         ap_payment_specs: list[dict[str, object]],
-        crm_account_model,
+        crm_account_model: type[models.Model] | None,
     ) -> None:
+        """Seed customer and vendor documents linked to their ledger entries and products."""
+        product_model = self._get_model("Product")
+        products = product_model.objects.in_bulk(["PROD-100"], field_name="code") if product_model else {}
         customer_model = self._get_model("Customer")
         customer_invoice_model = self._get_model("CustomerInvoice")
         customer_invoice_line_model = self._get_model("CustomerInvoiceLine")
@@ -1860,7 +1895,7 @@ class Command(BaseCommand):
                             invoice=invoice,
                             line_number=line_number,
                             defaults={
-                                "product_code": product_code,
+                                "product": products.get(product_code),
                                 "description": description,
                                 "quantity": Decimal("50") if line_number == 1 else Decimal("1"),
                                 "unit_price": (amount / (Decimal("50") if line_number == 1 else Decimal("1"))).quantize(Decimal("0.01")),

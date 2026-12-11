@@ -329,6 +329,24 @@ class ModelViewSettings(ObjectActionSettings):
         description="Narrow the authorized queryset for a signed inline Dataview layout.",
     )
 
+    @field_validator("default_dataviews", mode="before")
+    @classmethod
+    def parse_dataview_configs(cls, value: Any) -> Any:
+        """Load serialized dataview options using their registered configuration type."""
+        if not isinstance(value, list):
+            return value
+        views = []
+        for view in value:
+            if isinstance(view, dict) and "view_type" in view:
+                from bloomerp.dataviews.registry import DATAVIEW_REGISTRY
+
+                definition = DATAVIEW_REGISTRY.get(view["view_type"])
+                if definition is None:
+                    raise ValueError(f"Unknown dataview type: {view['view_type']}")
+                view = definition.config_cls.model_validate(view)
+            views.append(view)
+        return views
+
     @model_validator(mode="after")
     def validate_default_dataviews(self):
         """Require unique names and one selected setup when defaults exist."""

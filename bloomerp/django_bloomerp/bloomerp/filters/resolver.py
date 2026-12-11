@@ -9,7 +9,7 @@ from django.db.models import Expression, F, Model
 from django.db.models.fields.json import KeyTransform
 from django.utils.translation import gettext as _
 
-from bloomerp.filters.definition import FilterField, FilterFieldGroup
+from bloomerp.filters.definition import FilterField, FilterFieldGroup, SQLResultField
 from bloomerp.lookups.definition import BoundLookup, SQLLookupContext
 
 
@@ -274,6 +274,8 @@ class FilterFieldResolver:
         application_field = context.application_field
         model = self.model or (application_field.get_model() if application_field else None)
         sql_context = None
+        if isinstance(field, SQLResultField):
+            model = None
         if model is None:
             # Quote a configured result-column alias, never accept SQL from the request.
             sql_context = SQLLookupContext(field_path='"' + field.field.replace('"', '""') + '"')

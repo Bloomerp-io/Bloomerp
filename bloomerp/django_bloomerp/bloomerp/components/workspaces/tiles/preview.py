@@ -1,13 +1,19 @@
 import json
 from typing import Any
 
-from django.http import HttpRequest
+from django.contrib.contenttypes.models import ContentType
+from django.db import models
+from django.http import HttpRequest, HttpResponse
+from django.shortcuts import render
 from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 
 from bloomerp.forms.workspaces import DEFAULT_TILE_ICON, TileMetadataForm
 from bloomerp.models.definition import LayoutItem
 from bloomerp.router import router
+from bloomerp.permissions.definition import BloomerpPermission
+from bloomerp.permissions.manager import UserPolicyManager
+from bloomerp.widgets.foreign_field_widget import ForeignFieldWidget
 from bloomerp.services.sql_services import DatabaseTable
 from bloomerp.utils.requests import parse_bool_parameter
 from bloomerp.views.mixins.wizard_mixin import BaseStateOrchestrator
@@ -34,6 +40,17 @@ from bloomerp.workspaces.text_tile.model import TextTileConfig
 from bloomerp.workspaces.registry import TILE_TYPE_REGISTRY
 from django.views.generic import TemplateView
 from django import forms
+
+
+class ChoiceSourceModelWidget(ForeignFieldWidget):
+    """Show the model's display name in the compact analytics filter editor."""
+
+    def get_context(self, name: str, value: Any, attrs: dict[str, Any] | None) -> dict[str, Any]:
+        """Keep model search identifiers while shortening the selected model label."""
+        context = super().get_context(name, value, attrs)
+        if isinstance(value, ContentType):
+            context["selected_labels_json"] = json.dumps([str(value.name)])
+        return context
 
 
 def _render_link_icon_picker(name: str, value: str = "") -> str:
@@ -81,6 +98,65 @@ def _build_link_folder_options(
 )
 class PreviewWorkspaceTile(TemplateView):
     template_name = "components/workspaces/tiles/preview.html"
+
+    def choice_fields(self, content_type: ContentType | None) -> list[tuple[str, str]]:
+        """List accessible text fields whose declared choices can label a SQL column."""
+        model = content_type.model_class() if content_type else None
+        if model is None:
+            return []
+        names = {
+            field.name: field for field in model._meta.fields
+            if isinstance(field, models.CharField) and field.choices
+        }
+        accessible = UserPolicyManager(self.request.user).get_accessible_fields(
+            content_type, BloomerpPermission.VIEW,
+        ).filter(field__in=names).order_by("field").values_list("field", flat=True)
+        return [(f"{model._meta.label}.{name}", str(names[name].verbose_name)) for name in accessible]
+
+    def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        """Refresh dependent field options or render the ordinary tile preview."""
+        if "choice_model" in request.GET:
+            pk = request.GET["choice_model"]
+            allowed = UserPolicyManager(request.user).get_accessible_content_types(BloomerpPermission.VIEW)
+            model = allowed.filter(pk=pk).first() if pk.isdecimal() and len(pk) <= 18 else None
+            response = render(request, "components/workspaces/tiles/builders/choice_fields.html", {
+                "choices": self.choice_fields(model),
+            })
+            if model and model.model_class():
+                response["X-Choice-Model-Label"] = json.dumps(str(model.name))
+            return response
+        response = super().get(request, *args, **kwargs)
+        if request.headers.get("HX-Target") == "tile-preview-section":
+            response["HX-Reswap"] = "outerHTML"
+        if request.method == "POST":
+            # The editor selects any additional fragments it needs with hx-select-oob.
+            response["HX-Reselect"] = "#tile-preview-section"
+        return response
+
+    def choice_source_pickers(self, config: AnalyticsTileConfig) -> dict[str, dict[str, Any]]:
+        """Initialize each text column's model picker and restore its selected field."""
+        text_filters = [item for item in config.filters or [] if item.type == "text"]
+        if not text_filters:
+            return {}
+        allowed = UserPolicyManager(self.request.user).get_accessible_content_types(BloomerpPermission.VIEW)
+        ids = list(allowed.values_list("pk", flat=True))
+        picker = ChoiceSourceModelWidget(model=ContentType, attrs={
+            "selection_only": True, "aria_label": _("Choices from model"),
+            "choices_filter": json.dumps([{"connector": "AND", "conditions": [
+                {"field_path": "pk", "lookup_id": "values_in", "value": ids},
+            ]}]),
+        })
+        result = {}
+        for index, item in enumerate(text_filters):
+            source = item.resolve_choice_source()
+            model = source.content_type if source and source.content_type_id in ids else None
+            choices = self.choice_fields(model)
+            result[item.field] = {
+                "model": picker.render(f"choice_model_{index}", model),
+                "choices": choices,
+                "selected": f"{model.model_class()._meta.label}.{source.field}" if model else None,
+            }
+        return result
 
     def get_tile_metadata(self) -> dict[str, str]:
         orchestrator = self.get_orchestrator()
@@ -168,11 +244,15 @@ class PreviewWorkspaceTile(TemplateView):
             message = f"{message} {render_message}".strip() if message else render_message
             message_type = "error"
 
-        ctx.update(
-            self.get_extra_context()
-        )
+        include_builder = parse_bool_parameter(self.request.GET.get("include_builder_section", True), True)
+        ctx["include_builder_section"] = include_builder
+        ctx["initial_editor"] = include_builder and self.request.method == "GET"
+        if include_builder:
+            ctx.update(self.get_extra_context())
+        if ctx["initial_editor"]:
+            ctx["tile_metadata_form"] = self.get_tile_metadata_form()
         ctx.update(self.get_tile_metadata())
-        ctx["tile_metadata_form"] = self.get_tile_metadata_form()
+        ctx["saved_operation"] = kwargs.get("saved_operation", "")
         ctx["config"] = config
         ctx["message"] = message
         ctx["message_type"] = message_type
@@ -188,11 +268,7 @@ class PreviewWorkspaceTile(TemplateView):
             border=True,
             search_keywords=ctx["tile_preview_description"],
         )
-        ctx["include_builder_section"] = parse_bool_parameter(
-            self.request.GET.get("include_builder_section", True),
-            True
-        )
-        if self.get_tile_type().form_cls:
+        if include_builder and self.get_tile_type().form_cls:
             form_kwargs = {"initial": config.model_dump()}
             if self.get_tile_type_key() == "DATAVIEW_TILE":
                 form_kwargs["user"] = self.request.user
@@ -293,6 +369,7 @@ class PreviewWorkspaceTile(TemplateView):
                 extra_context["field_opts_forms"] = field_opts_forms
                 
                 # Filter variables
+                extra_context["choice_source_pickers"] = self.choice_source_pickers(config)
                 extra_context["available_filters"] = get_filters_from_query(output_table, config.query)
                 
             case "LINKS_TILE":
@@ -307,7 +384,8 @@ class PreviewWorkspaceTile(TemplateView):
         
         return extra_context
 
-    def post(self, request:HttpRequest, *args, **kwargs):
+    def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        """Save the edit and return the preview plus any requested editor controls."""
         tile_type = self.get_tile_type()
 
         # Get the values
@@ -319,6 +397,7 @@ class PreviewWorkspaceTile(TemplateView):
         # Save the meta data
         if not operation and ({"name", "description", "icon"} & set(values.keys())):
             self.persist_tile_metadata(values)
+            kwargs["saved_operation"] = "metadata"
             kwargs["new_config"] = config
             return self.get(request, *args, **kwargs)
         
@@ -342,7 +421,7 @@ class PreviewWorkspaceTile(TemplateView):
                 data = operation_def.validation_model(**data)
             
             resp = operation_def.handler.handle(
-                self.get_config(),
+                config,
                 data,
             )
             
@@ -352,8 +431,11 @@ class PreviewWorkspaceTile(TemplateView):
 
             # Add them to kwargs
             kwargs["new_config"] = resp.config
-            kwargs["message"] = resp.message
-            kwargs["message_type"] = resp.message_type
+            if resp.message_type in {"error", "warning"}:
+                kwargs["message"] = resp.message
+                kwargs["message_type"] = resp.message_type
+            else:
+                kwargs["saved_operation"] = operation
 
         except Exception as e:
             # Case

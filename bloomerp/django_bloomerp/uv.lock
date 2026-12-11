@@ -433,7 +433,7 @@ wheels = [
 
 [[package]]
 name = "bloomerp"
-version = "1.20.3"
+version = "1.20.7"
 source = { editable = "." }
 dependencies = [
     { name = "annotated-types" },
