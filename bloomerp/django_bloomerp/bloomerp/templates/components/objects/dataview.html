@@ -68,6 +68,8 @@
     <div id="data-view-data-section" class="h-full">
 {% endif %}
         <div class="contents"
+             data-dataview-request-filters="{{ initial_filters|force_escape }}"
+             data-dataview-shorthand-filter-keys="{{ shorthand_filter_keys|force_escape }}"
              data-item-click="{% if item_click_action_id %}action{% else %}detail{% endif %}"
              {% if not record_based %}data-record-selection-disabled{% endif %}
              {% if item_click_action_id %}data-item-action-id="{{ item_click_action_id }}"{% endif %}>
