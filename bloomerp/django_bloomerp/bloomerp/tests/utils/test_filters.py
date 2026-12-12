@@ -317,6 +317,45 @@ class TestFilterUtil(BaseBloomerpTestCaseWithModels):
             [other_record.id, empty_record.id],
         )
 
+    def test_not_in_filters_exclude_any_selected_related_value(self) -> None:
+        """Verify membership, empty relations, and unique results through real querysets."""
+        tag_a = self.TagModel.objects.create(name="A")
+        tag_b = self.TagModel.objects.create(name="B")
+        tag_c = self.TagModel.objects.create(name="C")
+        selected = self.create_primary(foreign_key_field=tag_a)
+        mixed = self.create_primary(foreign_key_field=tag_a)
+        other = self.create_primary(foreign_key_field=tag_b)
+        multiple_retained = self.create_primary(foreign_key_field=tag_c)
+        empty = self.create_primary(foreign_key_field=None)
+        selected.many_to_many_field.add(tag_a)
+        mixed.many_to_many_field.add(tag_a, tag_b)
+        other.many_to_many_field.add(tag_b)
+        multiple_retained.many_to_many_field.add(tag_b, tag_c)
+
+        selected_line = self.LineModel.objects.create(primary=selected, description="A")
+        mixed_line_a = self.LineModel.objects.create(primary=mixed, description="A")
+        self.LineModel.objects.create(primary=mixed, description="B")
+        other_line = self.LineModel.objects.create(primary=other, description="B")
+        self.LineModel.objects.create(primary=multiple_retained, description="B")
+        self.LineModel.objects.create(primary=multiple_retained, description="C")
+
+        for field_path, values_a, values_ab in (
+            ("foreign_key_field", [tag_a.pk], [tag_a.pk, tag_b.pk]),
+            ("many_to_many_field", [tag_a.pk], [tag_a.pk, tag_b.pk]),
+            ("lines", [selected_line.pk, mixed_line_a.pk], [selected_line.pk, mixed_line_a.pk, other_line.pk]),
+        ):
+            with self.subTest(field=field_path):
+                self.assert_filtered_ids({f"{field_path}__not_in": values_a}, [
+                    other.pk, multiple_retained.pk, empty.pk,
+                ])
+                expected = [empty.pk]
+                if field_path != "many_to_many_field":
+                    expected.append(multiple_retained.pk)
+                self.assert_filtered_ids({f"{field_path}__nin": ",".join(map(str, values_ab))}, expected)
+                self.assert_filtered_ids({f"{field_path}__not_in": []}, [
+                    selected.pk, mixed.pk, other.pk, multiple_retained.pk, empty.pk,
+                ])
+
     def test_one_to_many_count_filters_use_declared_aliases(self):
         no_lines = self.create_primary()
         one_line = self.create_primary()
