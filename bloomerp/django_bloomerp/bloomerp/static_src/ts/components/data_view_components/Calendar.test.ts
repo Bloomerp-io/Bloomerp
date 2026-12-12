@@ -1012,3 +1012,38 @@ async function scopedCreateModal(): Promise<void> {
     }
 }
 test('create modals refresh only their originating Dataview and preserve dismissed drafts', scopedCreateModal);
+
+/** Apply and clear request filters in place without removing unrelated list controls. */
+test('applying the shared filter editor replaces URL shorthand without duplicating constraints', (): void => {
+    const f = fixture('month', true, true, true, { status: 'backlog', q: 'mine', calendar_page: '2' });
+    try {
+        const container = f.w.document.getElementById('data-view-1')!;
+        const target = container.querySelector<HTMLElement>('#data-view-data-section')!;
+        const state = target.firstElementChild as HTMLElement;
+        const initial = [{ connector: 'AND', conditions: [{ field_path: 'status', lookup_id: 'equals', value: 'backlog' }] }];
+        state.dataset.dataviewRequestFilters = JSON.stringify(initial);
+        state.dataset.dataviewShorthandFilterKeys = '["status"]';
+        const current = new URL(container.dataset.url!, f.w.location.origin);
+        current.searchParams.append('inboxes', '2');
+        container.dispatchEvent(new f.w.CustomEvent('htmx:afterSwap', {
+            detail: { target, xhr: { responseURL: current.toString() } },
+        }));
+
+        const edited = [{ connector: 'AND', conditions: [{ field_path: 'status', lookup_id: 'equals', value: 'scoped' }] }];
+        container.dispatchEvent(new f.w.CustomEvent('bloomerp:filters-apply', { detail: { scope: 'model', id: 1, filters: edited } }));
+        const query = f.requests[f.requests.length - 1]!.searchParams;
+        assert.deepEqual(JSON.parse(query.get('filter')!), edited);
+        assert.equal(query.has('status'), false);
+        assert.equal(query.get('q'), 'mine');
+        assert.equal(query.get('calendar_page'), '2');
+        assert.deepEqual(query.getAll('inboxes'), ['1', '2']);
+
+        container.dispatchEvent(new f.w.CustomEvent('bloomerp:filters-apply', { detail: { scope: 'model', id: 1, filters: [] } }));
+        const cleared = f.requests[f.requests.length - 1]!.searchParams;
+        assert.equal(cleared.has('status'), false);
+        assert.equal(cleared.has('filter'), false);
+        assert.deepEqual(cleared.getAll('inboxes'), ['1', '2']);
+    } finally {
+        f.dom.window.close();
+    }
+});
