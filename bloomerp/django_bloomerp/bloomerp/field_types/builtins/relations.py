@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, Any
 from django import forms
 from django.core.exceptions import FieldDoesNotExist, ValidationError
 from django.db import models
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 from django.db.models.fields.reverse_related import ManyToManyRel
 from django.forms.models import ModelChoiceField, ModelMultipleChoiceField
 
@@ -52,7 +52,9 @@ from bloomerp.form_fields.ordered_multiple_choice_field import (
 )
 from bloomerp.form_fields.structured_value import StructuredFormValue
 from bloomerp.lookups import builtins as lookups
-from bloomerp.lookups.definition import BoundLookup, FilterFieldContext
+from bloomerp.lookups.builtins.not_in import not_in_q_factory
+from bloomerp.lookups.builtins.utils import list_value
+from bloomerp.lookups.definition import BoundLookup, CompiledLookup, FilterFieldContext
 from bloomerp.model_fields.one_to_one_user_field import OneToOneUserField
 from bloomerp.model_fields.user_field import UserField
 from bloomerp.widgets.foreign_field_widget import ForeignFieldWidget
@@ -72,6 +74,89 @@ REL_VALUES_IN_LOOKUP = BoundLookup(
             }
         )
     )    
+)
+
+
+class RelationExclusionWidget(ForeignFieldWidget):
+    """Reuse the relation picker while restoring only viewable selection labels."""
+
+    def get_context(self, name: str, value: Any, attrs: dict[str, Any] | None) -> dict[str, Any]:
+        """Keep hydrated selected objects inside the request's related-row permissions."""
+        from bloomerp.middleware import current_request
+        from bloomerp.permissions.definition import BloomerpPermission
+        from bloomerp.permissions.manager import UserPolicyManager
+
+        related = self.get_related_model_class()
+        requested = () if value is None else list_value(value)
+        visible = []
+        manager = UserPolicyManager(getattr(current_request(), "user", None))
+        if related is not None and requested and manager.has_global_permission(related, BloomerpPermission.VIEW):
+            queryset = manager.get_queryset(related, BloomerpPermission.VIEW)
+            pks = []
+            for item in requested:
+                try:
+                    pks.append(related._meta.pk.to_python(self._normalize_related_pk(item)))
+                except (TypeError, ValueError, ValidationError):
+                    continue
+            visible = list(queryset.filter(pk__in=pks))
+        return super().get_context(name, visible, attrs)
+
+
+class RelationExclusionField(ModelMultipleChoiceField):
+    """Validate selected relation IDs and return their primary keys."""
+
+    def clean(self, value: Any) -> tuple[Any, ...]:
+        """Accept JSON IDs or CSV shorthand and keep an empty selection optional."""
+        if isinstance(value, str):
+            value = list_value(value)
+        return tuple(sorted(obj.pk for obj in super().clean(value)))
+
+
+def relation_exclusion_form(context: FilterFieldContext) -> RelationExclusionField:
+    """Supply the multi-select ForeignFieldWidget for a relation's negative lookup."""
+    related_model = context.application_field.get_related_model() if context.application_field else None
+    if related_model is None:
+        raise ValidationError("This lookup requires a related model.")
+    return RelationExclusionField(
+        queryset=related_model._default_manager.all(),
+        required=False,
+        widget=RelationExclusionWidget(
+            model=related_model,
+            attrs={"class": "input", "is_m2m": True, "selection_only": True},
+        ),
+    )
+
+
+def relation_exclusion_predicate(
+    application_field: "ApplicationField", field_path: str, expression: str, value: Any,
+) -> CompiledLookup:
+    """Negate one membership predicate so a match excludes the whole parent."""
+    model_field = application_field._get_model_field()
+    if isinstance(model_field, models.ForeignKey) and not model_field.target_field.primary_key:
+        # The picker always emits primary keys, not a ForeignKey's alternate target value.
+        return CompiledLookup(predicate=~Q(**{f"{field_path}__pk__in": list_value(value)}))
+    return not_in_q_factory(application_field, field_path, expression, value)
+
+
+def relation_excludes_selected(actual: Any, expected: Any) -> bool:
+    """Match the ORM lookup for Python draft values and per-record policy checks."""
+    selected = {str(item) for item in list_value(expected) if item is not None}
+    if not selected or actual is None:
+        return True
+    if isinstance(actual, models.Manager):
+        actual = actual.all()
+    for item in list_value(actual):
+        key = item.get("id") if isinstance(item, dict) else getattr(item, "pk", item)
+        if key is not None and str(key) in selected:
+            return False
+    return True
+
+
+REL_NOT_IN_LOOKUP = BoundLookup(
+    lookups.NOT_IN.model_copy(update={"sql_factory": None}),
+    form_factory=relation_exclusion_form,
+    q_factory=relation_exclusion_predicate,
+    python_evaluator=relation_excludes_selected,
 )
 
 
@@ -169,6 +254,7 @@ FOREIGN_KEY = FieldTypeDefinition(
         lookups.EQUALS,
         lookups.NOT_EQUALS,
         REL_VALUES_IN_LOOKUP,
+        REL_NOT_IN_LOOKUP,
         lookups.FOREIGN_ADVANCED,
         lookups.IS_NULL,
     ),
@@ -212,7 +298,8 @@ MANY_TO_MANY_FIELD = FieldTypeDefinition(
         REL_EQUALS_LOOKUP,
         REL_NOT_EQUALS_LOOKUP,
         lookups.IS_NULL,
-        REL_VALUES_IN_LOOKUP, 
+        REL_VALUES_IN_LOOKUP,
+        REL_NOT_IN_LOOKUP,
         lookups.FOREIGN_ADVANCED
     ),
     construction=FieldConstruction(
@@ -323,7 +410,7 @@ ONE_TO_MANY_FIELD = FieldTypeDefinition(
     description="Access the collection of records that point back to this record through a foreign key.",
     icon="fa-solid fa-share-nodes",
     label="One To Many Field",
-    lookups=tuple(ONE_TO_MANY_LOOKUPS),
+    lookups=(*ONE_TO_MANY_LOOKUPS, REL_NOT_IN_LOOKUP),
     widget_factory=inline_widget,
     form_factory=form(OneToManyField, virtual=True),
     display_options=inline_display_options,
