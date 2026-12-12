@@ -7,6 +7,8 @@ import { DataViewDisplayOptions } from "./DisplayOptions";
 import ObjectCRUDViewContainer from "../detail_view_components/ObjectCRUDViewContainer";
 import { insertSkeleton } from "@/utils/animations";
 import { RenderedFilters } from '../filters/RenderedFilters';
+import { parseInitialFilters, type Filter } from '../filters/definition';
+import type FilterContainer from '../filters/FilterContainer';
 
 export const DATAVIEW_ROOT = '[data-base-url][data-content-type-id]';
 const DATAVIEW_RECORD = '[data-dataview-record]';
@@ -19,13 +21,15 @@ const SELECTION_PRESENTATION_PARAMS = [
 
 export class DataViewContainer extends BaseComponent {
     private renderedFilters?: RenderedFilters;
+    private shorthandFilterKeys: string[] = [];
+    private requestFilterJson: string | null = null;
 
     private unifiedFilterHandler = (event: Event): void => {
         const detail = (event as CustomEvent).detail;
         if (detail?.scope !== 'model' || String(detail.id) !== this.contentTypeId) return;
         event.stopPropagation();
         this.renderedFilters?.setFilters(detail.filters, detail);
-        this.filter({ filter: JSON.stringify(detail.filters) }, false);
+        this.applyEditorFilters(detail.filters);
     };
 
     private target:HTMLElement|null = null;
@@ -55,9 +59,8 @@ export class DataViewContainer extends BaseComponent {
         if (renderedRoot) {
             this.renderedFilters = new RenderedFilters(renderedRoot, filters => {
                 if (this.element) this.renderedFilters?.syncEditor(this.element, filters);
-                this.filter({ filter: JSON.stringify(filters) }, false);
+                this.applyEditorFilters(filters);
             });
-            this.renderedFilters.restore(new URL(this.fullPath || this.baseUrl || location.href, location.origin).searchParams.get('filter'));
         }
         this.searchInput = this.element?.querySelector(`#data-view-search-input-${this.contentTypeId}`) ?? null;
         this.splitViewEnabled = this.element?.dataset.splitViewEnabled === 'True';
@@ -65,6 +68,7 @@ export class DataViewContainer extends BaseComponent {
 
         // Setup target
         this.setDataviewTarget();
+        this.restoreRequestFilters();
 
         const detail = this.element?.closest('[data-detail-view-grid]');
         const focusedTabStrip = document.activeElement?.closest('[data-tab-strip]');
@@ -102,6 +106,34 @@ export class DataViewContainer extends BaseComponent {
      * FILTERING, SEARCHING, AND REFRESHING
      */
 
+    /** Replace shorthand entries with the normalized filter groups when the editor applies. */
+    private applyEditorFilters(filters: Filter[]): void {
+        const args: Record<string, string | null> = Object.fromEntries(
+            this.shorthandFilterKeys.map(key => [key, null]),
+        );
+        args.filter = filters.length ? JSON.stringify(filters) : null;
+        this.filter(args);
+    }
+
+    /** Restore only this view's editable filters from the last successful response. */
+    private restoreRequestFilters(): void {
+        const state = this.target?.querySelector<HTMLElement>(':scope > [data-dataview-request-filters]');
+        if (!state) return;
+        this.shorthandFilterKeys = JSON.parse(state.dataset.dataviewShorthandFilterKeys ?? '[]');
+        const filters = state.dataset.dataviewRequestFilters ?? '[]';
+        if (this.requestFilterJson === filters) return;
+        const initialized = this.requestFilterJson !== null;
+        this.requestFilterJson = filters;
+        this.renderedFilters?.restore(filters);
+        if (initialized) {
+            this.element.querySelectorAll<HTMLElement>('[data-filter-host-editor] [data-initial-filters]').forEach(editor => {
+                if (editor.closest(DATAVIEW_ROOT) !== this.element || editor.dataset.scopeId !== this.contentTypeId) return;
+                editor.dataset.initialFilters = filters;
+                (getComponent(editor) as FilterContainer | null)?.setFilters(parseInitialFilters(filters));
+            });
+        }
+    }
+
     /** Filter the view while retaining its signed layout and permissions when resetting the query. */
     public filter(
         args: Record<string, string | string[] | number | boolean | null | undefined> = {},
@@ -112,12 +144,6 @@ export class DataViewContainer extends BaseComponent {
         if (!base) return;
 
         const baseUrl = new URL(base, window.location.origin);
-
-        if (!resetParameters && this.fullPath) {
-            const currentUrl = new URL(this.fullPath, window.location.origin);
-            currentUrl.searchParams.forEach((value, key) => baseUrl.searchParams.set(key, value));
-
-        }
 
         Object.entries(args).forEach(([key, value]) => {
             baseUrl.searchParams.delete(key);
@@ -220,6 +246,7 @@ export class DataViewContainer extends BaseComponent {
         this.fullPath = url.toString();
         if (this.element) this.element.dataset.url = this.fullPath;
 
+        this.restoreRequestFilters();
         this.installCellClickOverrides();
         this.setupSplitViewFocusTargets();
         this.syncRecordSelection();

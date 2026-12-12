@@ -66,6 +66,26 @@ def filter_query_params(*groups: Filter) -> dict[str, str]:
     return {"filter": TypeAdapter(Filters).dump_json(list(groups)).decode("utf-8")}
 
 
+def request_filter_state_matches(
+    response: HttpResponse, groups: Filters, shorthand_keys: list[str], *, fragment: bool = False,
+) -> bool:
+    """Verify the results state and, on a full view, the initial toolbar editor."""
+    soup = BeautifulSoup(response.content, "html.parser")
+    state = soup.select_one("[data-dataview-request-filters]")
+    if state is None:
+        return False
+    expected = TypeAdapter(Filters).dump_python(groups)
+    if (
+        json.loads(state["data-dataview-request-filters"]) != expected
+        or json.loads(state["data-dataview-shorthand-filter-keys"]) != shorthand_keys
+    ):
+        return False
+    if fragment:
+        return True
+    editor = soup.select_one("[data-filter-host-editor] [data-initial-filters]")
+    return editor is not None and json.loads(editor["data-initial-filters"]) == expected
+
+
 def uses_render_value_function(response: HttpResponse, instance: Model, field: str) -> bool:
     application_field = ApplicationField.get_for_model(type(instance)).get(field=field)
     rendered_value = application_field.get_field_type().render_value(application_field, instance)
@@ -578,6 +598,83 @@ class TestDataviewComponent(BloomerpComponentTestCase):
                     FilterCondition(field_path="first_name", lookup_id="equals", value="First Name 3"),
                 ])),
                 expected=ExpectedResult(response_validators=self.contains_entries(customers.filter(age=3))),
+            ),
+            RequestScenario(
+                name="FILTERS: URL shorthand is editable without exposing saved defaults",
+                user=self.admin_user,
+                view_kwargs=kwargs,
+                prepare=add_default_filter,
+                query_params={"age": "4", "page": "1"},
+                expected=ExpectedResult(response_validators=[
+                    self.contains_entries(customers.filter(age=4)),
+                    partial(request_filter_state_matches, groups=[Filter(
+                        connector="AND", conditions=[
+                            FilterCondition(field_path="age", lookup_id="equals", value="4"),
+                        ],
+                    )], shorthand_keys=["age"]),
+                ]),
+            ),
+            RequestScenario(
+                name="FILTERS: A results refresh provides merged editable URL filter state",
+                user=self.admin_user,
+                view_kwargs=kwargs,
+                headers={"HX-Request": "true", "HX-Target": "data-view-data-section"},
+                query_params={
+                    **filter_query_params(Filter(connector="OR", conditions=[
+                        FilterCondition(field_path="age", lookup_id="equals", value=4),
+                        FilterCondition(field_path="age", lookup_id="equals", value=5),
+                    ])),
+                    "first_name": "First Name 4",
+                },
+                expected=ExpectedResult(response_validators=[
+                    self.contains_entries(customers.filter(age=4)),
+                    partial(request_filter_state_matches, groups=[
+                        Filter(connector="OR", conditions=[
+                            FilterCondition(field_path="age", lookup_id="equals", value=4),
+                            FilterCondition(field_path="age", lookup_id="equals", value=5),
+                        ]),
+                        Filter(connector="AND", conditions=[
+                            FilterCondition(field_path="first_name", lookup_id="equals", value="First Name 4"),
+                        ]),
+                    ], shorthand_keys=["first_name"], fragment=True),
+                ]),
+            ),
+            RequestScenario(
+                name="FILTERS: Invalid optional shorthand does not remove valid or saved filters",
+                user=self.admin_user,
+                view_kwargs=kwargs,
+                prepare=add_default_filter,
+                query_params={"unrecognized_filter": "unused", "age": "", "age_lt": "5"},
+                expected=ExpectedResult(response_validators=[
+                    self.contains_entries(customers.filter(age__in=[3, 4])),
+                    partial(request_filter_state_matches, groups=[Filter(
+                        connector="AND", conditions=[
+                            FilterCondition(field_path="age", lookup_id="less_than", value="5"),
+                        ],
+                    )], shorthand_keys=["age_lt", "unrecognized_filter", "age"]),
+                ]),
+            ),
+            RequestScenario(
+                name="FILTERS: Optional shorthand without field permission leaves row policy in force",
+                user=self.normal_user,
+                view_kwargs=kwargs,
+                query_params={"age": "0"},
+                prepare=self.set_policies(
+                    policies=[AccessRule(
+                        row_permissions=[RowPolicyRuleContent(
+                            permissions=[BloomerpPermission.VIEW],
+                            conditions=[FilterCondition(
+                                field_path="first_name", lookup_id="equals", value="First Name 3",
+                            )],
+                        )],
+                        field_permissions={"first_name": [BloomerpPermission.VIEW]},
+                    )],
+                    global_permissions=[BloomerpPermission.VIEW],
+                ),
+                expected=ExpectedResult(response_validators=[
+                    self.contains_entries(customers.filter(age=3)),
+                    partial(request_filter_state_matches, groups=[], shorthand_keys=["age"], fragment=True),
+                ]),
             ),
             RequestScenario(
                 name="FILTERS: AND requires both conditions",

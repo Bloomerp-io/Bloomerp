@@ -25,7 +25,7 @@ from bloomerp.dataviews.definition import (
 )
 from bloomerp.dataviews.registry import DATAVIEW_REGISTRY
 from bloomerp.filters.manager import ModelFilterManager
-from bloomerp.filters.parser import parse_filters
+from bloomerp.filters.parser import NON_FILTER_PARAMETERS, parse_filters, serialize_filters
 from bloomerp.models import ApplicationField
 from bloomerp.models.definition import get_model_config
 from bloomerp.models.users.user_list_view_preference import UserListViewPreference
@@ -160,6 +160,9 @@ def _build_dataview_state(
     Model, content_type = get_model_and_content_type_or_404(content_type_id)
 
     context_token = get_token(request)
+    optional_shorthand = (
+        context_token is None and preference is None and calculate_count and renderer_action is None
+    )
     token = context_token.dataviews.get(Model) if context_token else None
     layout = None
     if token is not None:
@@ -214,6 +217,13 @@ def _build_dataview_state(
     for key in list(filter_querydict.keys()):
         if key.startswith("_arg_"):
             filter_querydict.pop(key, None)
+    filter_manager = ModelFilterManager(Model)
+    ignored_filter_keys: tuple[str, ...] = ()
+    if optional_shorthand:
+        filter_querydict, ignored_filter_keys = filter_manager.screen_optional_shorthand(
+            filter_querydict, queryset, lambda groups: manager.validate_filters(Model, groups),
+        )
+    request_filter_query = filter_querydict.copy()
     if layout is None:
         filter_querydict = preference.apply_default_filters(filter_querydict)
     else:
@@ -225,7 +235,8 @@ def _build_dataview_state(
     try:
         filters = parse_filters(filter_querydict, model=Model)
         manager.validate_filters(Model, filters)
-        queryset = ModelFilterManager(Model).apply(filters, queryset)
+        queryset = filter_manager.apply(filters, queryset)
+        request_filters = parse_filters(request_filter_query, model=Model)
     except ValidationError as error:
         return HttpResponseBadRequest(" ".join(error.messages))
     
@@ -274,7 +285,11 @@ def _build_dataview_state(
         query=query,
         context=renderer_context,
         count=count,
-        filters=filters
+        filters=filters,
+        request_filters=request_filters,
+        shorthand_filter_keys=tuple(
+            key for key in request_filter_query if key != "filter" and key not in NON_FILTER_PARAMETERS
+        ) + ignored_filter_keys,
     )
 
 
@@ -642,7 +657,8 @@ def dataview(
         'dataview_headers': json.dumps(dataview_headers),
         'request_context_headers': request_token_headers(context_id) if context_id else None,
         'renderer_operation_querystring': data_view_querystring,
-        'initial_filters': request.GET.get('filter'),
+        'initial_filters': serialize_filters(state.request_filters),
+        'shorthand_filter_keys': json.dumps(state.shorthand_filter_keys),
         'hide_filters': (
             state.hide_filters or request.GET.get('_arg_hide_filters', '').lower() == 'true'
         ),
