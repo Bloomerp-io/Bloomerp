@@ -1,15 +1,21 @@
 """Value editor rendering and restoration through the scoped POST endpoint."""
+import json
 import re
+from functools import partial
 from datetime import timedelta
 from html import unescape
 from unittest import skip
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
+from bs4 import BeautifulSoup
+from django.http import HttpResponse
 from django.template.loader import render_to_string
 from django.test import RequestFactory
 from django.utils import timezone
 
+from bloomerp.filters.definition import FilterCondition
+from bloomerp.models.document_templates.document_template import DocumentTemplate
 from bloomerp.models.users.user_list_view_preference import UserListViewPreference
 from bloomerp.permissions.definition import (
     AccessRule,
@@ -24,6 +30,17 @@ from bloomerp.tests.base import (
 from bloomerp.tokens import REQUEST_TOKEN_QUERY_KEYS, RequestToken
 
 from .validators import response_has_widget, widget_has_input
+
+
+def relation_not_in_picker_matches(response: HttpResponse, selected_ids: tuple[int, ...]) -> bool:
+    """Check that the actual editor offers styled multiple selection and restores IDs."""
+    widget = BeautifulSoup(json.loads(response.content)["widget"], "html.parser")
+    root = widget.select_one('[bloomerp-component="foreign-field-widget"][data-is-m2m="true"]')
+    return (
+        root is not None
+        and root.select_one(".foreign-field-control.input") is not None
+        and set(map(str, json.loads(root["data-selected-ids"]))) == set(map(str, selected_ids))
+    )
 
 
 class TestValueEditorComponent(BloomerpComponentTestCase):
@@ -181,6 +198,40 @@ class TestValueEditorComponent(BloomerpComponentTestCase):
                 data=data,
                 expected=ExpectedResult(status_code=400),
             ))
+        country_ids = tuple(self.CountryModel.objects.order_by("pk").values_list("pk", flat=True)[:2])
+        content_ids = tuple(self.get_content_type_for_model(model).pk for model in (self.CustomerModel, self.CountryModel))
+        for model, relation, values in (
+            (self.CustomerModel, "country", country_ids),
+            (self.PlanetModel, "countries", country_ids),
+            (DocumentTemplate, "content_types", content_ids),
+        ):
+            scenarios.append(RequestScenario(
+                name=f"RELATION NOT IN: Reopen the multi-picker for {relation}",
+                method="POST",
+                user=self.admin_user,
+                content_type="application/json",
+                data={
+                    **model_params,
+                    "id": self.get_content_type_for_model(model).pk,
+                    "field_path": relation,
+                    "lookup_id": "not_in",
+                    "value": list(values),
+                },
+                expected=ExpectedResult(response_validators=[
+                    partial(relation_not_in_picker_matches, selected_ids=values),
+                ]),
+            ))
+        scenarios.append(RequestScenario(
+            name="RELATION NOT IN: Restore only the selected country the viewer can read",
+            method="POST",
+            user=self.normal_user,
+            content_type="application/json",
+            data={**model_params, "field_path": "country", "lookup_id": "not_in", "value": list(country_ids)},
+            prepare=partial(self.attach_relation_view_token, readable_country_id=country_ids[0]),
+            expected=ExpectedResult(response_validators=[
+                partial(relation_not_in_picker_matches, selected_ids=country_ids[:1]),
+            ]),
+        ))
         return scenarios
 
     @skip("TODO: Grant model access but deny access to the requested field")
@@ -217,6 +268,27 @@ class TestValueEditorComponent(BloomerpComponentTestCase):
     def attach_view_token(self, scenario: RequestScenario) -> None:
         """Carry the grant on the context header, including for JSON requests."""
         scenario.headers = {**(scenario.headers or {}), **self.request_context_headers(self.view_token(), self.normal_user)}
+
+    def attach_relation_view_token(self, scenario: RequestScenario, *, readable_country_id: int) -> None:
+        """Grant access to customer-country filtering and one of its possible values."""
+        customer_rule = AccessRule(
+            row_permissions=[RowPolicyRuleContent(permissions=["view"], conditions=[])],
+            field_permissions={"country": ["view"]},
+        )
+        country_rule = AccessRule(
+            row_permissions=[RowPolicyRuleContent(
+                permissions=["view"],
+                conditions=[FilterCondition(field_path="pk", lookup_id="equals", value=readable_country_id)],
+            )],
+            field_permissions={"name": ["view"]},
+        )
+        token = RequestToken(policies={
+            self.CustomerModel: PolicyContent(global_permissions=["view"], access_rules=[customer_rule]),
+            self.CountryModel: PolicyContent(global_permissions=["view"], access_rules=[country_rule]),
+        })
+        scenario.headers = {
+            **(scenario.headers or {}), **self.request_context_headers(token, self.normal_user),
+        }
 
     def test_filter_templates_render_clean_endpoints(self) -> None:
         """Leave filter URL construction independent of the current view's grant."""

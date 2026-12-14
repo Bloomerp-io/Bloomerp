@@ -1,0 +1,1296 @@
+schema_version: 1
+tutorial:
+  source_key: build-maintenance-handover
+  name: Build a maintenance handover workspace
+  description: >-
+    <p>In BloomERP, you can build a workspace around the way your team works.
+    Bring live records, charts and the pages your team uses into one place.</p>
+  available_to_all: true
+  required_access:
+    bloomerp_modules.maintenancerequest:
+      global_permissions: [view]
+      field_permissions:
+        number: [view]
+        equipment: [view]
+        status: [view]
+        priority: [view]
+    bloomerp_modules.maintenanceworkorder:
+      global_permissions: [view]
+    bloomerp_modules.equipment:
+      global_permissions: [view]
+    bloomerp_modules.maintenanceplan:
+      global_permissions: [view]
+  topics: ["bloomerp:getting-started"]
+  revisions:
+    - number: 1
+      published_at: "2026-12-10T00:00:00+01:00"
+      trigger_route: my_workspaces
+      auto_start: false
+      steps:
+        - sequence: 1
+          key: open-create
+          name: Start the handover
+          destination_route: my_workspaces
+          advance_mode: navigation
+          hide_next_button: true
+          advance_url_pattern: '/misc/workspaces/create/'
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Imagine you’re taking over the maintenance shift. Before the outgoing lead leaves, you have two questions. What still needs attention? And what work do you need to pick up?</p>
+          interaction:
+            highlights:
+              - {id: control, label: Start the handover, selector: '#main-content [data-data-view-button="create-workspace"] [hx-get]', allow_interaction: true}
+            tooltip_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 2
+          key: name-workspace
+          name: A name for shift change
+          show_as_tooltip: true
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: control, label: A name for shift change, selector: '[data-workspace-create-form] input[name="name"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            before: []
+            after:
+              - {kind: fill, highlight_id: control, value: 'Maintenance handover'}
+
+        - sequence: 3
+          key: select-module
+          name: At home in Maintenance
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Let’s give that conversation a home in Maintenance. We’ll call the workspace Maintenance Handover so the next lead knows where to start.</p>
+          interaction:
+            highlights:
+              - {id: control, label: At home in Maintenance, selector: '[data-workspace-create-form] [data-workspace-module-select]', allow_interaction: true}
+            tooltip_highlight_id: control
+            before: []
+            after:
+              - {kind: select, highlight_id: control, value: 'manufacturing.maintenance'}
+
+        - sequence: 4
+          key: create-workspace
+          name: The empty workspace
+          advance_mode: navigation
+          hide_next_button: true
+          advance_url_pattern: '/workspaces/*/'
+          show_as_tooltip: true
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: control, label: The empty workspace, selector: '[data-workspace-create-form] button[type="submit"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 5
+          key: edit-workspace
+          name: Make room for the queue
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>First, you need to see the jobs you’re handing over. Everything else on this page will help you make sense of that queue.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Make room for the queue, selector: '[bloomerp-component="workspace-container"] [data-layout-edit-toggle]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 6
+          key: open-tile-builder
+          name: The first tile
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: control, label: The first tile, selector: '[bloomerp-component="workspace-container"] [data-create-tile-btn]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 7
+          key: choose-dataview
+          name: A live repair board
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>The repair queue draws directly from maintenance requests. When a technician logs a repair, the team can see it here.</p>
+          interaction:
+            highlights:
+              - {id: control, label: A live repair board, selector: '#wizard-root [data-value="DATAVIEW_TILE"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after:
+              - {kind: click, selector: '#wizard-root button[name="_wizard_action"][value="next"]'}
+
+        - sequence: 8
+          key: find-model
+          name: Find the request records
+          show_as_tooltip: true
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: control, label: Find the request records, selector: '#tile-builder-section [data-field-name="content_type_id"] input[type="text"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            before: []
+            after:
+              - {kind: fill, highlight_id: control, value: 'Maintenance Request'}
+
+        - sequence: 9
+          key: select-model
+          name: A first look at the queue
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Each request ties a job to a piece of equipment. That’s what lets two people looking at the board talk about the same repair.</p>
+          interaction:
+            highlights:
+              - {id: control, label: A first look at the queue, selector: '.foreign-field-results [data-label="Bloomerp_Modules | Maintenance Request"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 10
+          key: name-dataview
+          name: Name the tile
+          show_as_tooltip: true
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: control, label: Name the tile, selector: '#tile-builder-section input[name="name"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            before: []
+            after:
+              - {kind: fill, highlight_id: control, value: 'Repair queue'}
+              - {kind: click, selector: '#tile-builder-section textarea[name="description"]'}
+              - {kind: wait, selector: '#tile-preview-section[data-tile-name="Repair queue"]'}
+
+        - sequence: 11
+          key: save-dataview
+          name: Ready to place
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: control, label: Ready to place, selector: '#wizard-root button[name="_wizard_action"][value="next"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 12
+          key: place-dataview
+          name: Put the queue on the page
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: control, label: Put the queue on the page, selector: '#layout-drawer-items [data-layout-sidebar-item][data-newly-created-tile]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 13
+          key: close-place-dataview-drawer
+          name: Back to the layout
+          is_optional: true
+          advance_mode: click
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: drawer, label: Outside Available Items, selector: '#layout-drawer-items', allow_interaction: true}
+            advance_highlight_id: drawer
+            before: []
+            after: []
+
+        - sequence: 14
+          key: widen-queue
+          name: Room for the repair board
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>The team already follows repairs on a kanban board. Giving it most of the row leaves room to read the cards together.</p>
+          interaction:
+            highlights:
+              - {id: width, label: Tile width, selector: '[data-layout-root] [bloomerp-component="workspace-tile"] [data-layout-colspan-input]', allow_interaction: true}
+            tooltip_highlight_id: width
+            before:
+              - {kind: click, selector: '[data-layout-root] [bloomerp-component="workspace-tile"] [data-detail-label]'}
+            after:
+              - {kind: fill, highlight_id: width, value: '3'}
+              - {kind: click, selector: '[data-layout-root] [bloomerp-component="workspace-tile"] [data-detail-label]'}
+
+        - sequence: 15
+          key: start-kpi
+          name: A number beside the queue
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Now imagine the outgoing lead asks, “How many are we handing over?” You could count cards. Let’s put the answer beside them.</p>
+          interaction:
+            highlights:
+              - {id: control, label: A number beside the queue, selector: '[bloomerp-component="workspace-container"] [data-create-tile-btn]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 16
+          key: choose-analytics
+          name: An Analytics tile
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: control, label: An Analytics tile, selector: '#wizard-root [data-value="ANALYTICS_TILE"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after:
+              - {kind: click, selector: '#wizard-root button[name="_wizard_action"][value="next"]'}
+
+        - sequence: 17
+          key: new-query
+          name: A fresh query tab
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>A short query gives us one row per repair. We’ll use the request number to count the jobs and keep the status alongside it, so we can narrow that count down during handover.</p>
+          interaction:
+            highlights:
+              - {id: control, label: A fresh query tab, selector: '#wizard-root [data-sql-tabs]:has([data-sql-tab-id="unsaved"]:not([data-sql-tab-query])) [data-sql-tab-add]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 18
+          key: count-repairs
+          name: Count the repairs
+          show_as_tooltip: true
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: control, label: Count the repairs, selector: '[data-sql-editor] textarea.ace_text-input', allow_interaction: true}
+            tooltip_highlight_id: control
+            before: []
+            after:
+              - {kind: fill, highlight_id: control, value: "SELECT number AS request_number, status FROM manufacturing_maintenance_maintenance_request"}
+
+        - sequence: 19
+          key: execute-query
+          name: Check the total
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: control, label: Check the total, selector: '#wizard-root [data-sql-execute]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after:
+              - {kind: wait, selector: '[data-sql-results-meta] thead th:nth-child(3)'}
+
+        - sequence: 20
+          key: use-query
+          name: From query to tile
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: control, label: From query to tile, selector: '#wizard-root button[name="_wizard_action"][value="next"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 21
+          key: choose-kpi
+          name: One number for handover
+          show_as_tooltip: true
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: control, label: One number for handover, selector: '#tile-builder-section button[hx-vars*="set_type"][hx-vars*="KPI"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 22
+          key: use-kpi-value
+          name: Put the count on the card
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Counting the request numbers turns those rows into a single figure the shift lead can read at a glance.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Put the count on the card, selector: '#tile-builder-section button[hx-vars*="add_field"][hx-vars*="request_number"]:not([hx-vars*="sub_value"])', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before:
+              - {kind: click, selector: '#tile-builder-section [bloomerp-component="dropdown-keyboard"]:has(button[hx-vars*="add_field"][hx-vars*="request_number"]:not([hx-vars*="sub_value"])) > button[aria-haspopup]'}
+            after: []
+
+        - sequence: 23
+          key: name-kpi
+          name: A label for the count
+          show_as_tooltip: true
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: control, label: A label for the count, selector: '#tile-builder-section input[name="name"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            before: []
+            after:
+              - {kind: fill, highlight_id: control, value: 'Repair count'}
+              - {kind: click, selector: '#tile-builder-section textarea[name="description"]'}
+              - {kind: wait, selector: '#tile-preview-section[data-tile-name="Repair count"]'}
+              - {kind: click, selector: '#tile-builder-section [bloomerp-component="dropdown-keyboard"]:has(form[hx-vars*="set_field_opts"][hx-vars*="request_number"]) > button[aria-haspopup]'}
+              - {kind: select, selector: '#tile-builder-section select[name="aggregator"]', value: 'COUNT'}
+              - {kind: wait, selector: '#tile-preview-section[data-saved-operation="set_field_opts"]'}
+              - {kind: click, selector: '#tile-builder-section [bloomerp-component="dropdown-keyboard"]:has(button[hx-vars*="add_filter"][hx-vars*="status"]) > button[aria-haspopup]'}
+              - {kind: click, selector: '#tile-builder-section button[hx-vars*="add_filter"][hx-vars*="status"]'}
+              - {kind: click, selector: '#tile-builder-section [bloomerp-component="dropdown-keyboard"]:has(form[hx-vars*="set_filter_shared_key"][hx-vars*="status"]) > button[aria-haspopup]'}
+              - {kind: fill, selector: '#tile-builder-section [data-choice-source] input[type="text"]', value: 'Maintenance Request'}
+              - {kind: click, selector: '.foreign-field-results [data-label="Bloomerp_Modules | Maintenance Request"]'}
+              - {kind: select, selector: '#tile-builder-section select[name="choice_source"]', value: 'bloomerp_modules.MaintenanceRequest.status'}
+              - {kind: wait, selector: '#tile-preview-section[data-saved-operation="set_filter_shared_key"]'}
+
+        - sequence: 24
+          key: save-kpi
+          name: Save the KPI
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: control, label: Save the KPI, selector: '#wizard-root button[name="_wizard_action"][value="next"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 25
+          key: place-kpi
+          name: Pair the count with the board
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Now you can point to the total and see the jobs behind it. The next question is which of those jobs needs attention first.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Pair the count with the board, selector: '#layout-drawer-items [data-layout-sidebar-item][data-newly-created-tile]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 26
+          key: close-kpi-drawer
+          name: See the pair together
+          is_optional: true
+          advance_mode: click
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: drawer, label: Outside Available Items, selector: '#layout-drawer-items', allow_interaction: true}
+            advance_highlight_id: drawer
+            before: []
+            after: []
+
+        - sequence: 27
+          key: add-priority-chart
+          name: Repairs by priority
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          text: >-
+            <p>This is where priority matters. The chart shows how much of the queue is urgent, so the two leads know where to start their discussion.</p>
+          interaction:
+            highlights:
+              - {id: create, label: Create tile, selector: '[bloomerp-component="workspace-container"] [data-create-tile-btn]', allow_interaction: true}
+            tooltip_highlight_id: create
+            advance_highlight_id: create
+            before:
+              - {kind: click, selector: '[data-layout-root] [data-layout-row][data-row-index="0"] [data-add-row]'}
+              - {kind: fill, selector: '[data-layout-root] [data-layout-row][data-row-index="1"] [data-row-cols-input]', value: '2'}
+            after:
+              - {kind: click, selector: '#wizard-root [data-value="ANALYTICS_TILE"]'}
+              - {kind: click, selector: '#wizard-root button[name="_wizard_action"][value="next"]'}
+              - {kind: click, selector: '#wizard-root [data-sql-tab-add]'}
+              - {kind: fill, selector: '#wizard-root [data-sql-editor] textarea.ace_text-input', value: "SELECT status, priority, COUNT(number) AS repairs FROM manufacturing_maintenance_maintenance_request GROUP BY status, priority"}
+              - {kind: click, selector: '#wizard-root button[name="_wizard_action"][value="next"]'}
+              - {kind: click, selector: '#tile-builder-section button[hx-vars*="set_type"][hx-vars*="PIE_CHART"]'}
+              - {kind: wait, selector: '#tile-builder-section:has(button[hx-vars*="add_field"][hx-vars*="labels"]) input[name="name"]'}
+              - {kind: fill, selector: '#tile-builder-section input[name="name"]', value: Repairs by priority}
+              - {kind: click, selector: '#tile-builder-section textarea[name="description"]'}
+              - {kind: wait, selector: '#tile-preview-section[data-tile-name="Repairs by priority"]'}
+              - {kind: click, selector: '#tile-builder-section [bloomerp-component="dropdown-keyboard"]:has(button[hx-vars*="add_field"][hx-vars*=''"priority"''][hx-vars*=''"labels"'']) > button[aria-haspopup]'}
+              - {kind: click, selector: '#tile-builder-section button[hx-vars*="add_field"][hx-vars*=''"priority"''][hx-vars*=''"labels"'']'}
+              - {kind: wait, selector: '#tile-builder-section:has(button[hx-vars*="remove_field"][hx-vars*="priority"]) input[name="name"]'}
+              - {kind: click, selector: '#tile-builder-section [bloomerp-component="dropdown-keyboard"]:has(button[hx-vars*="add_field"][hx-vars*=''"repairs"''][hx-vars*=''"values"'']) > button[aria-haspopup]'}
+              - {kind: click, selector: '#tile-builder-section button[hx-vars*="add_field"][hx-vars*=''"repairs"''][hx-vars*=''"values"'']'}
+              - {kind: wait, selector: '#tile-builder-section:has(button[hx-vars*="remove_field"][hx-vars*="repairs"]) input[name="name"]'}
+              - {kind: click, selector: '#tile-builder-section [bloomerp-component="dropdown-keyboard"]:has(button[hx-vars*="add_filter"][hx-vars*="status"]) > button[aria-haspopup]'}
+              - {kind: click, selector: '#tile-builder-section button[hx-vars*="add_filter"][hx-vars*="status"]'}
+              - {kind: click, selector: '#tile-builder-section [bloomerp-component="dropdown-keyboard"]:has(form[hx-vars*="set_filter_shared_key"][hx-vars*="status"]) > button[aria-haspopup]'}
+              - {kind: fill, selector: '#tile-builder-section [data-choice-source] input[type="text"]', value: 'Maintenance Request'}
+              - {kind: click, selector: '.foreign-field-results [data-label="Bloomerp_Modules | Maintenance Request"]'}
+              - {kind: select, selector: '#tile-builder-section select[name="choice_source"]', value: 'bloomerp_modules.MaintenanceRequest.status'}
+              - {kind: wait, selector: '#tile-preview-section[data-saved-operation="set_filter_shared_key"]'}
+              - {kind: click, selector: '#wizard-root button[name="_wizard_action"][value="next"]'}
+              - {kind: click, selector: '#layout-drawer-items [data-layout-sidebar-item][data-newly-created-tile]:not([disabled])'}
+              - {kind: wait, selector: '[data-layout-root] [data-layout-row][data-row-index="1"] [bloomerp-component="workspace-tile"]'}
+              - {kind: click, selector: '#layout-drawer-items'}
+
+        - sequence: 28
+          key: add-maintenance-links
+          name: Maintenance shortcuts
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          text: >-
+            <p>Once you agree on a repair, you can open the work orders, look up the machine, or check the maintenance plan from here.</p>
+          interaction:
+            highlights:
+              - {id: create, label: Create tile, selector: '[bloomerp-component="workspace-container"] [data-create-tile-btn]', allow_interaction: true}
+            tooltip_highlight_id: create
+            advance_highlight_id: create
+            before: []
+            after:
+              - {kind: click, selector: '#wizard-root [data-value="LINKS_TILE"]'}
+              - {kind: click, selector: '#wizard-root button[name="_wizard_action"][value="next"]'}
+              - {kind: fill, selector: '#tile-builder-section input[name="name"]', value: Maintenance shortcuts}
+              - {kind: click, selector: '#tile-builder-section textarea[name="description"]'}
+              - {kind: wait, selector: '#tile-preview-section[data-tile-name="Maintenance shortcuts"]'}
+              - {kind: click, selector: '#tile-builder-section button[hx-vars*="remove_link"]'}
+              - {kind: wait, selector: '#tile-builder-section:not(:has(button[hx-vars*="remove_link"])) [data-add-link-form] [data-route-picker]'}
+              - {kind: fill, selector: '#tile-builder-section [data-add-link-form] [data-route-picker]', value: '/manufacturing/maintenance/maintenance-requests/'}
+              - {kind: fill, selector: '#tile-builder-section [data-add-link-form] [data-link-name]', value: Repair requests}
+              - {kind: click, selector: '#tile-builder-section [data-add-link-form] button[hx-post]'}
+              - {kind: wait, selector: '#tile-preview-section a[href="/manufacturing/maintenance/maintenance-requests/"]'}
+              - {kind: fill, selector: '#tile-builder-section [data-add-link-form] [data-route-picker]', value: '/manufacturing/maintenance/maintenance-work-orders/'}
+              - {kind: fill, selector: '#tile-builder-section [data-add-link-form] [data-link-name]', value: Work orders}
+              - {kind: click, selector: '#tile-builder-section [data-add-link-form] button[hx-post]'}
+              - {kind: wait, selector: '#tile-preview-section a[href="/manufacturing/maintenance/maintenance-work-orders/"]'}
+              - {kind: fill, selector: '#tile-builder-section [data-add-link-form] [data-route-picker]', value: '/manufacturing/maintenance/equipment/'}
+              - {kind: fill, selector: '#tile-builder-section [data-add-link-form] [data-link-name]', value: Equipment}
+              - {kind: click, selector: '#tile-builder-section [data-add-link-form] button[hx-post]'}
+              - {kind: wait, selector: '#tile-preview-section a[href="/manufacturing/maintenance/equipment/"]'}
+              - {kind: fill, selector: '#tile-builder-section [data-add-link-form] [data-route-picker]', value: '/manufacturing/maintenance/maintenance-plans/'}
+              - {kind: fill, selector: '#tile-builder-section [data-add-link-form] [data-link-name]', value: Maintenance plans}
+              - {kind: click, selector: '#tile-builder-section [data-add-link-form] button[hx-post]'}
+              - {kind: wait, selector: '#tile-preview-section a[href="/manufacturing/maintenance/maintenance-plans/"]'}
+              - {kind: click, selector: '#wizard-root button[name="_wizard_action"][value="next"]'}
+              - {kind: click, selector: '#layout-drawer-items [data-layout-sidebar-item][data-newly-created-tile]:not([disabled])'}
+              - {kind: wait, selector: '[data-layout-root] a[href="/manufacturing/maintenance/maintenance-requests/"]'}
+              - {kind: click, selector: '#layout-drawer-items'}
+
+        - sequence: 29
+          key: finish-editing
+          name: The technician’s view
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>The workspace is ready. Let’s use it the way the incoming lead would.</p>
+          interaction:
+            highlights:
+              - {id: control, label: The technician’s view, selector: '#htmx-addendum nav a[aria-current="page"][hx-get^="/workspaces/"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 30
+          key: open-filters
+          name: Find work still waiting
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: control, label: Find work still waiting, selector: '[bloomerp-component="workspace-container"] [data-filter-host-editor] button[aria-haspopup]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 31
+          key: filter-field
+          name: The request status
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Start with the work that’s still waiting. Status is shared across all three tiles, so you only have to choose it once.</p>
+          interaction:
+            highlights:
+              - {id: control, label: The request status, selector: '[bloomerp-component="workspace-container"] [data-filter-host-editor] select[aria-label="Field"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            before: []
+            after:
+              - {kind: select, highlight_id: control, value: 'Status'}
+
+        - sequence: 32
+          key: filter-comparison
+          name: An exact match
+          show_as_tooltip: true
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: control, label: An exact match, selector: '[bloomerp-component="workspace-container"] [data-filter-host-editor] [data-lookup-select]', allow_interaction: true}
+            tooltip_highlight_id: control
+            before: []
+            after:
+              - {kind: select, highlight_id: control, value: 'equals'}
+
+        - sequence: 33
+          key: filter-value
+          name: Requests still open
+          show_as_tooltip: true
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: control, label: Requests still open, selector: '[bloomerp-component="workspace-container"] [data-filter-host-editor] .filter-value-editor select', allow_interaction: true}
+            tooltip_highlight_id: control
+            before: []
+            after:
+              - {kind: select, highlight_id: control, value: 'open'}
+
+        - sequence: 34
+          key: apply-filter
+          name: The handover board
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>These are the open repairs. You can read the cards, see how many are waiting, and check their priorities in the same view.</p>
+          interaction:
+            highlights:
+              - {id: control, label: The handover board, selector: '[bloomerp-component="workspace-container"] [data-filter-host-editor] [data-filter-controls] > div > button:first-child', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after:
+              - {kind: click, selector: '[bloomerp-component="workspace-container"] [data-filter-host-editor] button[aria-haspopup][aria-expanded="true"]'}
+
+        - sequence: 35
+          key: open-filter-menu
+          name: Save this view for next time
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: control, label: Save this view for next time, selector: '[bloomerp-component="workspace-container"] [data-rendered-filter-label]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 36
+          key: keep-filter
+          name: Open requests by default
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>We’ll keep Open as the starting view. Tomorrow’s shift can walk in and ask the same question with the latest records in front of them.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Open requests by default, selector: '[role="menu"][aria-label="Filter actions"] [role="menuitem"]:last-child', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 37
+          key: review-workspace
+          name: Ready for the next shift
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Now switch to In Progress. The board shows the repairs already underway, and the count and priorities change with it. That answers the other handover question: here’s the work your shift is picking up.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Ready for the next shift, selector: '[bloomerp-component="workspace-container"] [data-layout-root]', allow_interaction: false}
+            tooltip_highlight_id: control
+            before:
+              - {kind: click, selector: '[data-rendered-filter-label].badge-secondary'}
+              - {kind: click, selector: '[role="menu"][aria-label="Filter actions"] [role="menuitem"]:nth-child(2)'}
+              - {kind: select, selector: '[id^="rendered-filter-"][bloomerp-component="modal"] .filter-value-editor select', value: 'in_progress'}
+              - {kind: click, selector: '[id^="rendered-filter-"][bloomerp-component="modal"] [data-filter-controls] > div > button:first-child'}
+            after: []
+
+    - number: 2
+      published_at: "2026-12-10T00:00:00+01:00"
+      trigger_route: my_workspaces
+      auto_start: false
+      steps:
+        - sequence: 1
+          key: open-create
+          name: Start the handover
+          destination_route: my_workspaces
+          advance_mode: navigation
+          hide_next_button: true
+          advance_url_pattern: '/misc/workspaces/create/'
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Imagine you’re taking over the maintenance shift. Before the outgoing lead leaves, you have two questions. What still needs attention? And what work do you need to pick up?</p>
+          interaction:
+            highlights:
+              - {id: control, label: Start the handover, selector: '#main-content [data-data-view-button="create-workspace"] [hx-get]', allow_interaction: true}
+            tooltip_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 2
+          key: name-workspace
+          name: A name for shift change
+          show_as_tooltip: true
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: control, label: A name for shift change, selector: '[data-workspace-create-form] input[name="name"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            before: []
+            after:
+              - {kind: fill, highlight_id: control, value: 'Maintenance handover'}
+
+        - sequence: 3
+          key: select-module
+          name: At home in Maintenance
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Let’s give that conversation a home in Maintenance. We’ll call the workspace Maintenance Handover so the next lead knows where to start.</p>
+          interaction:
+            highlights:
+              - {id: control, label: At home in Maintenance, selector: '[data-workspace-create-form] [data-workspace-module-select]', allow_interaction: true}
+            tooltip_highlight_id: control
+            before: []
+            after:
+              - {kind: select, highlight_id: control, value: 'manufacturing.maintenance'}
+
+        - sequence: 4
+          key: create-workspace
+          name: The empty workspace
+          advance_mode: navigation
+          hide_next_button: true
+          advance_url_pattern: '/workspaces/*/'
+          show_as_tooltip: true
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: control, label: The empty workspace, selector: '[data-workspace-create-form] button[type="submit"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 5
+          key: edit-workspace
+          name: Make room for the queue
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>First, you need to see the jobs you’re handing over. Everything else on this page will help you make sense of that queue.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Make room for the queue, selector: '[bloomerp-component="workspace-container"] [data-layout-edit-toggle]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 6
+          key: open-tile-builder
+          name: The first tile
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: control, label: The first tile, selector: '[bloomerp-component="workspace-container"] [data-create-tile-btn]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 7
+          key: choose-dataview
+          name: A live repair board
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>The repair queue draws directly from maintenance requests. When a technician logs a repair, the team can see it here.</p>
+          interaction:
+            highlights:
+              - {id: control, label: A live repair board, selector: '#wizard-root [data-value="DATAVIEW_TILE"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after:
+              - {kind: click, selector: '#wizard-root button[name="_wizard_action"][value="next"]'}
+
+        - sequence: 8
+          key: find-model
+          name: Find the request records
+          show_as_tooltip: true
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: control, label: Find the request records, selector: '#tile-builder-section [data-field-name="content_type_id"] input[type="text"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            before: []
+            after:
+              - {kind: fill, highlight_id: control, value: 'Maintenance Request'}
+
+        - sequence: 9
+          key: select-model
+          name: A first look at the queue
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Each request ties a job to a piece of equipment. That’s what lets two people looking at the board talk about the same repair.</p>
+          interaction:
+            highlights:
+              - {id: control, label: A first look at the queue, selector: '.foreign-field-results [data-label="Bloomerp_Modules | Maintenance Request"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 10
+          key: name-dataview
+          name: Name the tile
+          show_as_tooltip: true
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: control, label: Name the tile, selector: '#tile-builder-section input[name="name"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            before: []
+            after:
+              - {kind: fill, highlight_id: control, value: 'Repair queue'}
+              - {kind: click, selector: '#tile-builder-section textarea[name="description"]'}
+              - {kind: wait, selector: '#tile-preview-section[data-tile-name="Repair queue"]'}
+
+        - sequence: 11
+          key: save-dataview
+          name: Ready to place
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: control, label: Ready to place, selector: '#wizard-root button[name="_wizard_action"][value="next"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 12
+          key: place-dataview
+          name: Put the queue on the page
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: control, label: Put the queue on the page, selector: '#layout-drawer-items [data-layout-sidebar-item][data-newly-created-tile]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 13
+          key: close-place-dataview-drawer
+          name: Back to the layout
+          is_optional: true
+          advance_mode: click
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: drawer, label: Outside Available Items, selector: '#layout-drawer-items', allow_interaction: true}
+            advance_highlight_id: drawer
+            before: []
+            after: []
+
+        - sequence: 14
+          key: widen-queue
+          name: Room for the repair board
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>The team already follows repairs on a kanban board. Giving it most of the row leaves room to read the cards together.</p>
+          interaction:
+            highlights:
+              - {id: width, label: Tile width, selector: '[data-layout-root] [bloomerp-component="workspace-tile"] [data-layout-colspan-input]', allow_interaction: true}
+            tooltip_highlight_id: width
+            before:
+              - {kind: click, selector: '[data-layout-root] [bloomerp-component="workspace-tile"] [data-detail-label]'}
+            after:
+              - {kind: fill, highlight_id: width, value: '3'}
+              - {kind: click, selector: '[data-layout-root] [bloomerp-component="workspace-tile"] [data-detail-label]'}
+
+        - sequence: 15
+          key: start-kpi
+          name: A number beside the queue
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Now imagine the outgoing lead asks, “How many are we handing over?” You could count cards. Let’s put the answer beside them.</p>
+          interaction:
+            highlights:
+              - {id: control, label: A number beside the queue, selector: '[bloomerp-component="workspace-container"] [data-create-tile-btn]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 16
+          key: choose-analytics
+          name: An Analytics tile
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: control, label: An Analytics tile, selector: '#wizard-root [data-value="ANALYTICS_TILE"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after:
+              - {kind: click, selector: '#wizard-root button[name="_wizard_action"][value="next"]'}
+
+        - sequence: 17
+          key: count-repairs
+          name: Count the repairs
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>A short query gives us one row per repair. We’ll use the request number to count the jobs and keep the status alongside it, so we can narrow that count down during handover.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Count the repairs, selector: '[data-sql-editor] textarea.ace_text-input', allow_interaction: true}
+            tooltip_highlight_id: control
+            before: []
+            after:
+              - {kind: fill, highlight_id: control, value: "SELECT number AS request_number, status FROM manufacturing_maintenance_maintenance_request"}
+
+        - sequence: 18
+          key: execute-query
+          name: Check the total
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: control, label: Check the total, selector: '#wizard-root [data-sql-execute]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after:
+              - {kind: wait, selector: '[data-sql-results-meta] thead th:nth-child(3)'}
+
+        - sequence: 19
+          key: use-query
+          name: From query to tile
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: control, label: From query to tile, selector: '#wizard-root button[name="_wizard_action"][value="next"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 20
+          key: choose-kpi
+          name: One number for handover
+          show_as_tooltip: true
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: control, label: One number for handover, selector: '#tile-builder-section button[hx-vars*="set_type"][hx-vars*="KPI"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 21
+          key: use-kpi-value
+          name: Put the count on the card
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Counting the request numbers turns those rows into a single figure the shift lead can read at a glance.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Put the count on the card, selector: '#tile-builder-section button[hx-vars*="add_field"][hx-vars*="request_number"]:not([hx-vars*="sub_value"])', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before:
+              - {kind: click, selector: '#tile-builder-section [bloomerp-component="dropdown-keyboard"]:has(button[hx-vars*="add_field"][hx-vars*="request_number"]:not([hx-vars*="sub_value"])) > button[aria-haspopup]'}
+            after: []
+
+        - sequence: 22
+          key: name-kpi
+          name: A label for the count
+          show_as_tooltip: true
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: control, label: A label for the count, selector: '#tile-builder-section input[name="name"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            before: []
+            after:
+              - {kind: fill, highlight_id: control, value: 'Repair count'}
+              - {kind: click, selector: '#tile-builder-section textarea[name="description"]'}
+              - {kind: wait, selector: '#tile-preview-section[data-tile-name="Repair count"]'}
+              - {kind: click, selector: '#tile-builder-section [bloomerp-component="dropdown-keyboard"]:has(form[hx-vars*="set_field_opts"][hx-vars*="request_number"]) > button[aria-haspopup]'}
+              - {kind: select, selector: '#tile-builder-section select[name="aggregator"]', value: 'COUNT'}
+              - {kind: wait, selector: '#tile-preview-section[data-saved-operation="set_field_opts"]'}
+              - {kind: click, selector: '#tile-builder-section textarea[name="description"]'}
+              - {kind: click, selector: '#tile-builder-section [bloomerp-component="dropdown-keyboard"]:has(button[hx-vars*="add_filter"][hx-vars*="status"]) > button[aria-haspopup]'}
+              - {kind: click, selector: '#tile-builder-section button[hx-vars*="add_filter"][hx-vars*="status"]'}
+              - {kind: click, selector: '#tile-builder-section [bloomerp-component="dropdown-keyboard"]:has(form[hx-vars*="set_filter_shared_key"][hx-vars*="status"]) > button[aria-haspopup]'}
+              - {kind: fill, selector: '#tile-builder-section [data-choice-source] input[type="text"]', value: 'Maintenance Request'}
+              - {kind: click, selector: '.foreign-field-results [data-label="Bloomerp_Modules | Maintenance Request"]'}
+              - {kind: select, selector: '#tile-builder-section select[name="choice_source"]', value: 'bloomerp_modules.MaintenanceRequest.status'}
+              - {kind: wait, selector: '#tile-preview-section[data-saved-operation="set_filter_shared_key"]'}
+
+        - sequence: 23
+          key: save-kpi
+          name: Save the KPI
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: control, label: Save the KPI, selector: '#wizard-root button[name="_wizard_action"][value="next"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 24
+          key: place-kpi
+          name: Pair the count with the board
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Now you can point to the total and see the jobs behind it. The next question is which of those jobs needs attention first.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Pair the count with the board, selector: '#layout-drawer-items [data-layout-sidebar-item][data-newly-created-tile]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 25
+          key: close-kpi-drawer
+          name: See the pair together
+          is_optional: true
+          advance_mode: click
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: drawer, label: Outside Available Items, selector: '#layout-drawer-items', allow_interaction: true}
+            advance_highlight_id: drawer
+            before: []
+            after: []
+
+        - sequence: 26
+          key: add-priority-chart
+          name: Repairs by priority
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          text: >-
+            <p>This is where priority matters. The chart shows how much of the queue is urgent, so the two leads know where to start their discussion.</p>
+          interaction:
+            highlights:
+              - {id: create, label: Create tile, selector: '[bloomerp-component="workspace-container"] [data-create-tile-btn]', allow_interaction: true}
+            tooltip_highlight_id: create
+            advance_highlight_id: create
+            before:
+              - {kind: click, selector: '[data-layout-root] [data-layout-row][data-row-index="0"] [data-add-row]'}
+              - {kind: fill, selector: '[data-layout-root] [data-layout-row][data-row-index="1"] [data-row-cols-input]', value: '2'}
+            after:
+              - {kind: click, selector: '#wizard-root [data-value="ANALYTICS_TILE"]'}
+              - {kind: click, selector: '#wizard-root button[name="_wizard_action"][value="next"]'}
+              - {kind: fill, selector: '#wizard-root [data-sql-editor] textarea.ace_text-input', value: "SELECT status, priority, COUNT(number) AS repairs FROM manufacturing_maintenance_maintenance_request GROUP BY status, priority"}
+              - {kind: click, selector: '#wizard-root button[name="_wizard_action"][value="next"]'}
+              - {kind: click, selector: '#tile-builder-section button[hx-vars*="set_type"][hx-vars*="PIE_CHART"]'}
+              - {kind: wait, selector: '#tile-builder-section:has(button[hx-vars*="add_field"][hx-vars*="labels"]) input[name="name"]'}
+              - {kind: fill, selector: '#tile-builder-section input[name="name"]', value: Repairs by priority}
+              - {kind: click, selector: '#tile-builder-section textarea[name="description"]'}
+              - {kind: wait, selector: '#tile-preview-section[data-tile-name="Repairs by priority"]'}
+              - {kind: click, selector: '#tile-builder-section [bloomerp-component="dropdown-keyboard"]:has(button[hx-vars*="add_field"][hx-vars*=''"priority"''][hx-vars*=''"labels"'']) > button[aria-haspopup]'}
+              - {kind: click, selector: '#tile-builder-section button[hx-vars*="add_field"][hx-vars*=''"priority"''][hx-vars*=''"labels"'']'}
+              - {kind: wait, selector: '#tile-builder-section:has(button[hx-vars*="remove_field"][hx-vars*="priority"]) input[name="name"]'}
+              - {kind: click, selector: '#tile-builder-section [bloomerp-component="dropdown-keyboard"]:has(button[hx-vars*="add_field"][hx-vars*=''"repairs"''][hx-vars*=''"values"'']) > button[aria-haspopup]'}
+              - {kind: click, selector: '#tile-builder-section button[hx-vars*="add_field"][hx-vars*=''"repairs"''][hx-vars*=''"values"'']'}
+              - {kind: wait, selector: '#tile-builder-section:has(button[hx-vars*="remove_field"][hx-vars*="repairs"]) input[name="name"]'}
+              - {kind: click, selector: '#tile-builder-section [bloomerp-component="dropdown-keyboard"]:has(button[hx-vars*="add_filter"][hx-vars*="status"]) > button[aria-haspopup]'}
+              - {kind: click, selector: '#tile-builder-section button[hx-vars*="add_filter"][hx-vars*="status"]'}
+              - {kind: click, selector: '#tile-builder-section [bloomerp-component="dropdown-keyboard"]:has(form[hx-vars*="set_filter_shared_key"][hx-vars*="status"]) > button[aria-haspopup]'}
+              - {kind: fill, selector: '#tile-builder-section [data-choice-source] input[type="text"]', value: 'Maintenance Request'}
+              - {kind: click, selector: '.foreign-field-results [data-label="Bloomerp_Modules | Maintenance Request"]'}
+              - {kind: select, selector: '#tile-builder-section select[name="choice_source"]', value: 'bloomerp_modules.MaintenanceRequest.status'}
+              - {kind: wait, selector: '#tile-preview-section[data-saved-operation="set_filter_shared_key"]'}
+              - {kind: click, selector: '#wizard-root button[name="_wizard_action"][value="next"]'}
+              - {kind: click, selector: '#layout-drawer-items [data-layout-sidebar-item][data-newly-created-tile]:not([disabled])'}
+              - {kind: wait, selector: '[data-layout-root] [data-layout-row][data-row-index="1"] [bloomerp-component="workspace-tile"]'}
+              - {kind: click, selector: '#layout-drawer-items'}
+
+        - sequence: 27
+          key: add-maintenance-links
+          name: Maintenance shortcuts
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          text: >-
+            <p>Once you agree on a repair, you can open the work orders, look up the machine, or check the maintenance plan from here.</p>
+          interaction:
+            highlights:
+              - {id: create, label: Create tile, selector: '[bloomerp-component="workspace-container"] [data-create-tile-btn]', allow_interaction: true}
+            tooltip_highlight_id: create
+            advance_highlight_id: create
+            before: []
+            after:
+              - {kind: click, selector: '#wizard-root [data-value="LINKS_TILE"]'}
+              - {kind: click, selector: '#wizard-root button[name="_wizard_action"][value="next"]'}
+              - {kind: fill, selector: '#tile-builder-section input[name="name"]', value: Maintenance shortcuts}
+              - {kind: click, selector: '#tile-builder-section textarea[name="description"]'}
+              - {kind: wait, selector: '#tile-preview-section[data-tile-name="Maintenance shortcuts"]'}
+              - {kind: click, selector: '#tile-builder-section button[hx-vars*="remove_link"]'}
+              - {kind: wait, selector: '#tile-builder-section:not(:has(button[hx-vars*="remove_link"])) [data-add-link-form] [data-route-picker]'}
+              - {kind: fill, selector: '#tile-builder-section [data-add-link-form] [data-route-picker]', value: '/manufacturing/maintenance/maintenance-requests/'}
+              - {kind: fill, selector: '#tile-builder-section [data-add-link-form] [data-link-name]', value: Repair requests}
+              - {kind: click, selector: '#tile-builder-section [data-add-link-form] button[hx-post]'}
+              - {kind: wait, selector: '#tile-preview-section a[href="/manufacturing/maintenance/maintenance-requests/"]'}
+              - {kind: fill, selector: '#tile-builder-section [data-add-link-form] [data-route-picker]', value: '/manufacturing/maintenance/maintenance-work-orders/'}
+              - {kind: fill, selector: '#tile-builder-section [data-add-link-form] [data-link-name]', value: Work orders}
+              - {kind: click, selector: '#tile-builder-section [data-add-link-form] button[hx-post]'}
+              - {kind: wait, selector: '#tile-preview-section a[href="/manufacturing/maintenance/maintenance-work-orders/"]'}
+              - {kind: fill, selector: '#tile-builder-section [data-add-link-form] [data-route-picker]', value: '/manufacturing/maintenance/equipment/'}
+              - {kind: fill, selector: '#tile-builder-section [data-add-link-form] [data-link-name]', value: Equipment}
+              - {kind: click, selector: '#tile-builder-section [data-add-link-form] button[hx-post]'}
+              - {kind: wait, selector: '#tile-preview-section a[href="/manufacturing/maintenance/equipment/"]'}
+              - {kind: fill, selector: '#tile-builder-section [data-add-link-form] [data-route-picker]', value: '/manufacturing/maintenance/maintenance-plans/'}
+              - {kind: fill, selector: '#tile-builder-section [data-add-link-form] [data-link-name]', value: Maintenance plans}
+              - {kind: click, selector: '#tile-builder-section [data-add-link-form] button[hx-post]'}
+              - {kind: wait, selector: '#tile-preview-section a[href="/manufacturing/maintenance/maintenance-plans/"]'}
+              - {kind: click, selector: '#wizard-root button[name="_wizard_action"][value="next"]'}
+              - {kind: click, selector: '#layout-drawer-items [data-layout-sidebar-item][data-newly-created-tile]:not([disabled])'}
+              - {kind: wait, selector: '[data-layout-root] a[href="/manufacturing/maintenance/maintenance-requests/"]'}
+              - {kind: click, selector: '#layout-drawer-items'}
+
+        - sequence: 28
+          key: finish-editing
+          name: The technician’s view
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>The workspace is ready. Let’s use it the way the incoming lead would.</p>
+          interaction:
+            highlights:
+              - {id: control, label: The technician’s view, selector: '#htmx-addendum nav a[aria-current="page"][hx-get^="/workspaces/"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 29
+          key: open-filters
+          name: Find work still waiting
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: control, label: Find work still waiting, selector: '[bloomerp-component="workspace-container"] [data-filter-host-editor] button[aria-haspopup]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 30
+          key: filter-field
+          name: The request status
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Start with the work that’s still waiting. Status is shared across all three tiles, so you only have to choose it once.</p>
+          interaction:
+            highlights:
+              - {id: control, label: The request status, selector: '[bloomerp-component="workspace-container"] [data-filter-host-editor] select[aria-label="Field"]', allow_interaction: true}
+            tooltip_highlight_id: control
+            before: []
+            after:
+              - {kind: select, highlight_id: control, value: 'Status'}
+
+        - sequence: 31
+          key: filter-comparison
+          name: An exact match
+          show_as_tooltip: true
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: control, label: An exact match, selector: '[bloomerp-component="workspace-container"] [data-filter-host-editor] [data-lookup-select]', allow_interaction: true}
+            tooltip_highlight_id: control
+            before: []
+            after:
+              - {kind: select, highlight_id: control, value: 'equals'}
+
+        - sequence: 32
+          key: filter-value
+          name: Requests still open
+          show_as_tooltip: true
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: control, label: Requests still open, selector: '[bloomerp-component="workspace-container"] [data-filter-host-editor] .filter-value-editor select', allow_interaction: true}
+            tooltip_highlight_id: control
+            before: []
+            after:
+              - {kind: select, highlight_id: control, value: 'open'}
+
+        - sequence: 33
+          key: apply-filter
+          name: The handover board
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>These are the open repairs. You can read the cards, see how many are waiting, and check their priorities in the same view.</p>
+          interaction:
+            highlights:
+              - {id: control, label: The handover board, selector: '[bloomerp-component="workspace-container"] [data-filter-host-editor] [data-filter-controls] > div > button:first-child', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after:
+              - {kind: click, selector: '[bloomerp-component="workspace-container"] [data-filter-host-editor] button[aria-haspopup][aria-expanded="true"]'}
+
+        - sequence: 34
+          key: open-filter-menu
+          name: Save this view for next time
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          interaction:
+            highlights:
+              - {id: control, label: Save this view for next time, selector: '[bloomerp-component="workspace-container"] [data-rendered-filter-label]', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 35
+          key: keep-filter
+          name: Open requests by default
+          advance_mode: click
+          hide_next_button: true
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>We’ll keep Open as the starting view. Tomorrow’s shift can walk in and ask the same question with the latest records in front of them.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Open requests by default, selector: '[role="menu"][aria-label="Filter actions"] [role="menuitem"]:last-child', allow_interaction: true}
+            tooltip_highlight_id: control
+            advance_highlight_id: control
+            before: []
+            after: []
+
+        - sequence: 36
+          key: review-workspace
+          name: Ready for the next shift
+          show_as_tooltip: true
+          include_backdrop: false
+          text: >-
+            <p>Now switch to In Progress. The board shows the repairs already underway, and the count and priorities change with it. That answers the other handover question: here’s the work your shift is picking up.</p>
+          interaction:
+            highlights:
+              - {id: control, label: Ready for the next shift, selector: '[bloomerp-component="workspace-container"] [data-layout-root]', allow_interaction: false}
+            tooltip_highlight_id: control
+            before:
+              - {kind: click, selector: '[data-rendered-filter-label].badge-secondary'}
+              - {kind: click, selector: '[role="menu"][aria-label="Filter actions"] [role="menuitem"]:nth-child(2)'}
+              - {kind: select, selector: '[id^="rendered-filter-"][bloomerp-component="modal"] .filter-value-editor select', value: 'in_progress'}
+              - {kind: click, selector: '[id^="rendered-filter-"][bloomerp-component="modal"] [data-filter-controls] > div > button:first-child'}
+            after: []

@@ -4,6 +4,9 @@ import copy
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Callable, Literal, Self, Optional, Type
 
+from django.apps import apps
+from django.core.exceptions import FieldDoesNotExist
+from django.db import models
 from django.forms import BooleanField, CharField, ChoiceField, Field, Form
 from django.http import QueryDict
 from django.utils.translation import gettext_lazy as _
@@ -29,6 +32,7 @@ from bloomerp.workspaces.base import BaseTileConfig, TileOperationDefinition, Ti
 from django import forms
 
 if TYPE_CHECKING:
+    from bloomerp.models.application_field import ApplicationField
     from bloomerp.workspaces.base import BaseTileRenderer
 
 @dataclass
@@ -461,6 +465,28 @@ class AnalyticsTileFilter(BaseModel):
     type: AnalyticsFilterType = PydanticField(description="Primitive type of this query-result column, used to select filter controls and lookups. This is the column's data type, not an operator or analytics subtype.")
     shared_key: Optional[str] = PydanticField(default=None, description="Optional workspace filter identity for matching this column to differently named columns on other tiles. Use the same nonempty key without ':' and compatible types on participating tiles. Omitted or null falls back to filter_shared_keys[field], or the column name when no mapping exists. To keep this column tile-specific, set filter_shared_keys[field] to null.")
 
+    choice_source: str | None = PydanticField(
+        default=None,
+        pattern=r"^\w+\.\w+\.\w+$",
+        description="Optional app_label.Model.field supplying text choices for this SQL result column.",
+    )
+
+    def resolve_choice_source(self) -> ApplicationField | None:
+        """Find the concrete text choice field, allowing obsolete bindings to be omitted."""
+        from bloomerp.models.application_field import ApplicationField
+
+        if not self.choice_source or self.type != "text":
+            return None
+        app_label, model_name, name = self.choice_source.split(".")
+        try:
+            model = apps.get_model(app_label, model_name)
+            field = model._meta.get_field(name)
+        except (LookupError, FieldDoesNotExist):
+            return None
+        if not isinstance(field, models.CharField) or not field.choices:
+            return None
+        return ApplicationField.get_by_field(model, name)
+
     @field_validator("shared_key")
     @classmethod
     def normalize_shared_key(cls, value):
@@ -751,18 +777,33 @@ class AddFilterHandler(TileOperationHandler):
         )
 
 class SetFilterSharedKeyOperation(BaseModel):
+    choice_source: str | None = None
     field: str
     shared_key: str | None = None
 
 
 class SetFilterSharedKeyHandler(TileOperationHandler):
     @staticmethod
-    def handle(config: AnalyticsTileConfig, data: SetFilterSharedKeyOperation):
-        for field in config.filters:
-            if field.field == data.field:
-                validated = AnalyticsTileFilter.model_validate({**field.model_dump(), "shared_key": data.shared_key})
-                field.shared_key = validated.shared_key
-                return TileOperationHandlerRespone(config, _("Shared key updated"))
+    def handle(config: AnalyticsTileConfig, data: SetFilterSharedKeyOperation) -> TileOperationHandlerRespone:
+        """Update the shared identity and, when supplied, validate the column's choice source."""
+        from bloomerp.middleware import current_request
+        from bloomerp.permissions.definition import BloomerpPermission
+        from bloomerp.permissions.manager import UserPolicyManager
+
+        for index, field in enumerate(config.filters):
+            if field.field != data.field:
+                continue
+            changes = {"shared_key": data.shared_key}
+            if "choice_source" in data.model_fields_set:
+                changes["choice_source"] = (data.choice_source or "").strip() or None
+            validated = AnalyticsTileFilter.model_validate({**field.model_dump(), **changes})
+            if changes.get("choice_source"):
+                source = validated.resolve_choice_source()
+                request = current_request()
+                if source is None or (request and not UserPolicyManager(request.user).has_field_permission(source, BloomerpPermission.VIEW)):
+                    raise ValueError("Choose an accessible text field with predefined choices.")
+            config.filters[index] = validated
+            return TileOperationHandlerRespone(config, _("Filter settings updated"))
         raise ValueError("Unknown filter field")
 
 

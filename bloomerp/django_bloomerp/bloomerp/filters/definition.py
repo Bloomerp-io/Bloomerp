@@ -33,6 +33,10 @@ class FilterField(BaseModel):
         }
 
 
+class SQLResultField(FilterField):
+    """A query output alias, even when a model field supplies its choice editor."""
+
+
 class FilterFieldGroup(BaseModel):
     name : str
     fields : list[FilterField] = Field(default_factory=list)

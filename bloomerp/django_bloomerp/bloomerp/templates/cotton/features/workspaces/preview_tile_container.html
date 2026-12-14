@@ -18,9 +18,12 @@
         flex: 1 1 auto;
     }
 
-    #main-content > div:has(> #wizard-root .tile-builder-panes),
-    [data-modal-body]:has(.tile-builder-panes) {
+    #main-content > div:has(> #wizard-root .tile-builder-panes) {
         padding-bottom: 0;
+    }
+
+    [data-modal-body]:has(.tile-builder-panes) {
+        padding: 1rem;
     }
 
     [data-modal-body].max-h-96:has(.tile-builder-panes) {
@@ -33,7 +36,7 @@
     }
 
     [data-modal-body] .tile-builder-panes {
-        margin-inline: 0;
+        margin: -1rem;
     }
 
     .tile-builder-panes {
@@ -45,7 +48,7 @@
     }
 </style>
 <div
-    class="tile-builder-panes mt-2 border-t border-gray-200 -m-4"
+    class="tile-builder-panes mt-2 border-t border-gray-200"
     hx-get="{% url 'preview_workspace_tile' %}"
     hx-target="#tile-preview-section"
     hx-trigger="load delay:500ms"

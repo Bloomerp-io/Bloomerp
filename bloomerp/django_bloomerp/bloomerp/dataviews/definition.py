@@ -65,6 +65,8 @@ class DataviewState:
     hide_filters: bool = False
     object_actions: list[ObjectActionEntry] = field(default_factory=list)
     context: dict[str, Any] = field(default_factory=dict)
+    request_filters: Filters = field(default_factory=list)
+    shorthand_filter_keys: tuple[str, ...] = ()
 
     @property
     def content_type_id(self) -> int:

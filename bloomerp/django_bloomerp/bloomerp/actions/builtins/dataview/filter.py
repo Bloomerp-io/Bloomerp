@@ -17,7 +17,7 @@ FILTER_ACTION = DataviewActionDefinition(
         {
             **page_context,
             "content_type_id": context.content_type.pk,
-            "initial_filters": context.request.GET.get("filter"),
+            "initial_filters": page_context.get("initial_filters", context.request.GET.get("filter")),
         },
         request=context.request,
     ),

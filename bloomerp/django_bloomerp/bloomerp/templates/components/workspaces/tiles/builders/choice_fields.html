@@ -1,0 +1,5 @@
+{% load i18n %}
+<option value="">{% translate "Choose a field" %}</option>
+{% for value, label in choices %}
+    <option value="{{ value }}"{% if value == selected %} selected{% endif %}>{{ label }}</option>
+{% endfor %}

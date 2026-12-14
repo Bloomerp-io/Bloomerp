@@ -1177,6 +1177,33 @@
       border-color: var(--input-focus-border-color, var(--color-primary));
     }
 
+    .analytics-filter-menu:has([data-choice-source]) {
+      width: min(24rem, calc(100vw - 1rem));
+    }
+
+    [data-choice-source] {
+      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    }
+
+    [data-choice-source] .foreign-field-control {
+      flex-wrap: nowrap;
+    }
+
+    [data-choice-source] .foreign-field-badge {
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    [data-choice-source] .foreign-field-control input[type='text'] {
+      min-width: 1rem;
+      width: 1rem;
+    }
+
+    [data-choice-source] .foreign-field-control:has(.foreign-field-badge) input:not(:focus) {
+      flex: 0 0 0.75rem;
+      min-width: 0.75rem;
+    }
+
     /* Input size variants */
     .input-sm:not([type='checkbox']):not([type='radio']) {
       @apply px-2 py-1 text-xs
