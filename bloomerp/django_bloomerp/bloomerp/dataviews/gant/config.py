@@ -9,7 +9,7 @@ from pydantic import Field
 
 from bloomerp.dataviews.calendar.config import date_field_choices
 from bloomerp.dataviews.definition import (
-    BaseDataview,
+    LabeledDataview,
     page_size_choices,
 )
 from bloomerp.dataviews.table.config import sort_direction_choices, sort_field_choices
@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from bloomerp.models.application_field import ApplicationField
 
 
-class GanttDataView(BaseDataview):
+class GanttDataView(LabeledDataview):
     """Plan work on a timeline, with each record spanning a start and end date.
 
     Compare overlapping work and draw dependency links using relations to

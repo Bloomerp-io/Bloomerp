@@ -10,7 +10,7 @@ from pydantic import Field, field_validator
 from pydantic.fields import FieldInfo
 
 from bloomerp.dataviews.definition import (
-    BaseDataview,
+    LabeledDataview,
     DataviewState,
     application_field_choices,
     page_size_choices,
@@ -46,7 +46,7 @@ class KanbanOptionsForm(forms.Form):
         return cleaned
 
 
-class KanbanDataView(BaseDataview):
+class KanbanDataView(LabeledDataview):
     """Organize records into lanes based on a field such as status.
 
     Combine several values into a custom lane, arrange and color the lanes,
@@ -58,6 +58,9 @@ class KanbanDataView(BaseDataview):
     view_type: Literal["kanban"] = Field(default="kanban", description="Select the Kanban board.")
     dataview_component_id: str | None = Field(
         default="kanban-board", description="Registered component that renders the Kanban board."
+    )
+    lane_width: Literal["S", "M", "LG"] = Field(
+        default="M", description="Width of each lane on the board."
     )
     group_by_field: str | None = Field(
         default=None, description="Field whose values determine which lane each card belongs to."
@@ -186,6 +189,13 @@ class KanbanDataView(BaseDataview):
             )
         application_fields = state.accessible_fields
         field_options = {
+            "lane_width": (
+                forms.ChoiceField,
+                {
+                    "label": _("Lane width"),
+                    "choices": [("S", _("S")), ("M", _("M")), ("LG", _("LG"))],
+                },
+            ),
             "show_unmapped_lanes": (
                 forms.BooleanField,
                 {

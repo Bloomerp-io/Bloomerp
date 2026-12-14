@@ -21,7 +21,7 @@
         <div class="mt-1 flex flex-wrap gap-x-3 gap-y-1">
             {% for field in fields %}
             <div class="min-w-0 text-xs text-gray-500">
-                <span class="font-medium">{{ field.title }}:</span>
+                {% if show_labels != False %}<span class="font-medium">{{ field.title }}:</span>{% endif %}
                 {% render_dataview_value object=row.object application_field=field user=request.user row_index=row_index column_index=forloop.counter0 url=row.object.get_absolute_url split_view_enabled=preference.split_view_enabled %}
             </div>
             {% endfor %}

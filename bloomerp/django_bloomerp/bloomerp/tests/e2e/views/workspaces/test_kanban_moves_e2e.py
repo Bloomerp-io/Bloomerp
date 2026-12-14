@@ -332,6 +332,70 @@ class TestKanbanMovesE2E(BloomerpE2ETestCase):
         self.target_customer.age = 20
         self.target_customer.save(update_fields=["age"])
 
+    def check_board_scrolling(self) -> None:
+        """Check independent vertical scrolling, mouse panning and the drag edge on a narrow board."""
+        board = self.board()
+        expect(board).to_have_attribute("data-component-initialized", "true")
+        board.evaluate("board => board.style.maxWidth = '500px'")
+        source = self.lane("Young")
+        destination = self.lane("Older")
+        header = board.locator(".kanban-column-header").first
+        expect(board).to_have_attribute("data-lane-width", "M")
+        header.hover()
+        self.page.mouse.wheel(0, 100)
+        self.page.wait_for_function("board => board.scrollLeft > 0", arg=board.element_handle())
+        board.evaluate("board => board.scrollLeft = 0")
+        source.hover()
+        self.page.mouse.wheel(0, 150)
+        self.page.wait_for_function("lane => lane.scrollTop > 0", arg=source.element_handle())
+        self.assertEqual(destination.evaluate("lane => lane.scrollTop"), 0)
+        self.assertEqual(board.evaluate("board => board.scrollLeft"), 0)
+        source.evaluate("lane => lane.scrollTop = 0")
+        first = source.locator(".kanban-card-header").first
+        first.hover()
+        self.page.mouse.down()
+        box = board.bounding_box()
+        self.page.mouse.move(box["x"] + box["width"] - 70, box["y"] + 100, steps=12)
+        expect(board).to_have_class(re.compile(r"\bkanban-moving\b"))
+        self.page.wait_for_function("board => board.scrollLeft > 30", arg=board.element_handle())
+        self.page.keyboard.press("Escape")
+        self.page.mouse.up()
+        expect(board).not_to_have_class(re.compile(r"\bkanban-moving\b"))
+
+    def check_drop_travel(self) -> None:
+        """Verify the grabbed point slides from the middle of the lane into the first slot."""
+        card = self.target_card()
+        expect(self.board()).to_have_attribute("data-component-initialized", "true")
+        header = card.locator(".kanban-card-header")
+        header.hover()
+        grab = header.bounding_box()
+        grab_offset = grab["y"] + grab["height"] / 2 - card.bounding_box()["y"]
+        self.page.mouse.down()
+        self.page.mouse.move(grab["x"] + grab["width"] / 2 + 20, grab["y"] + 20, steps=5)
+        expect(self.board()).to_have_class(re.compile(r"\bkanban-moving\b"))
+        destination = self.lane("Older")
+        lane = destination.bounding_box()
+        release_y = lane["y"] + lane["height"] * 0.55
+        self.page.mouse.move(lane["x"] + lane["width"] / 2, release_y, steps=10)
+        with self.expect_response_for(
+            self.board().get_attribute("data-kanban-move-url"), method="POST"
+        ):
+            self.page.mouse.up()
+            slide = card.evaluate_handle(
+                "card => card.getAnimations().find(animation => animation.id === 'kanban-slide')"
+            )
+        duration = slide.evaluate("slide => slide.effect.getTiming().duration")
+        self.assertGreaterEqual(duration, 350)
+        start = slide.evaluate("slide => slide.effect.getKeyframes()[0].transform")
+        slide.evaluate("slide => slide.finished")
+        expect(card).not_to_have_attribute("data-kanban-moving", "true")
+        expect(destination.locator(".kanban-card").first).to_have_attribute(
+            "data-object-id", str(self.target_customer.pk)
+        )
+        distance = release_y - grab_offset - card.bounding_box()["y"]
+        self.assertGreater(distance, 100)
+        self.assertAlmostEqual(float(start.removeprefix("translateY(").removesuffix("px)")), distance, delta=3)
+
     def drag_expanded_card(self) -> None:
         """Drag a later-page card through native mouse events while retaining its active root."""
         card = self.target_card()
@@ -408,6 +472,15 @@ class TestKanbanMovesE2E(BloomerpE2ETestCase):
         """Declare saved moves, same-lane edits, further expansion and rejected saves."""
         self.create_fixtures()
         return [
+            E2ERequestScenario(
+                name="A narrow board supports mouse panning and independent lane scrolling",
+                user=self.admin_user,
+                url=self.workspace.get_absolute_url(),
+                actions=[E2EAction(
+                    name="Scroll one lane, pan the board and cancel an edge drag",
+                    execute=self.check_board_scrolling,
+                )],
+            ),
             E2ERequestScenario(
                 name="Only the saving card animates until success or rollback",
                 cleanup=self.reset_target_card,
@@ -494,5 +567,15 @@ class TestKanbanMovesE2E(BloomerpE2ETestCase):
                         execute=self.finish_loading_lanes,
                     ),
                 ],
+            ),
+            E2ERequestScenario(
+                name="A centre drop travels into the first sorted position",
+                prepare=self.prepare_first_sorted_card,
+                user=self.admin_user,
+                url=self.workspace.get_absolute_url(),
+                actions=[E2EAction(
+                    name="Release a card halfway down the destination lane",
+                    execute=self.check_drop_travel,
+                )],
             ),
         ]

@@ -112,6 +112,9 @@ class TestUpdateDataviewPreferenceComponent(BloomerpComponentTestCase):
     def _kanban_defaults_saved(self, preference: UserListViewPreference) -> bool:
         """Verify ordinary options persist alongside empty optional mappings."""
         return preference.options["kanban"] == {
+            "lane_width": "M",
+            "show_labels": True,
+            "show_unmapped_lanes": False,
             "group_by_field": "age",
             "custom_groupings": {},
             "custom_group_order": [],
@@ -258,6 +261,26 @@ class TestUpdateDataviewPreferenceComponent(BloomerpComponentTestCase):
                 ),
             ),
             RequestScenario(
+                name="Save large Kanban lanes with field labels switched off",
+                method="POST",
+                user=self.admin_user,
+                view_kwargs=self.view_kwargs,
+                prepare=self._select_view("kanban"),
+                data={
+                    "dataview_options_view_type": "kanban",
+                    "group_by_field": "age",
+                    "lane_width": "LG",
+                    "show_labels": "false",
+                },
+                headers={"HX-Request": "true"},
+                expected=ExpectedResult(response_validators=[
+                    self._preference_matches(
+                        lambda preference: preference.options["kanban"]["show_labels"] is False
+                    ),
+                    self.contains_text('value="LG" selected'),
+                ]),
+            ),
+            RequestScenario(
                 name="Persist Kanban options using field names",
                 method="POST",
                 user=self.admin_user,
@@ -364,7 +387,7 @@ class TestUpdateDataviewPreferenceComponent(BloomerpComponentTestCase):
                     "dataview_options_view_type": "calendar",
                     "start_field": "date_joined",
                     "end_field": "",
-                    "view_mode": "month",
+                    "calendar_view_mode": "month",
                     "color_grouping_field": "age",
                 },
                 expected=ExpectedResult(
@@ -373,7 +396,10 @@ class TestUpdateDataviewPreferenceComponent(BloomerpComponentTestCase):
                         == {
                             "start_field": "date_joined",
                             "end_field": None,
-                            "view_mode": "month",
+                            "calendar_view_mode": "month",
+                            "show_labels": True,
+                            "start_date_field": None,
+                            "end_date_field": None,
                             "color_grouping_field": "age",
                         }
                     )

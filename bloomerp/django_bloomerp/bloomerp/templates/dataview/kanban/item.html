@@ -22,7 +22,7 @@
     <div class="space-y-1">
         {% for field in fields %}
         <div class="flex items-center text-xs text-gray-600">
-            <span class="text-gray-400 mr-1 truncate w-20">{{ field.title }}:</span>
+            {% if show_labels != False %}<span class="text-gray-400 mr-1 truncate w-20">{{ field.title }}:</span>{% endif %}
             <span class="truncate flex-1">
                 {% render_dataview_value object=object application_field=field user=request.user row_index=row_index column_index=forloop.counter0 url=object.get_absolute_url split_view_enabled=preference.split_view_enabled %}
             </span>

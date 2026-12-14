@@ -79,6 +79,10 @@ def _change_data_view_options(
             if value != ""
         }
         existing_options = options.get(view_type) or {}
+        # Older panels omit these controls. Current panels send an explicit false when unchecked.
+        for key in ("show_labels", "lane_width"):
+            if key in form.fields and key not in post_data:
+                cleaned_options[key] = getattr(state.options, key, option_model.model_fields[key].default)
         for key in ("container_component_id", "dataview_component_id", "item_click_action_id"):
             if key in existing_options:
                 cleaned_options[key] = existing_options[key]

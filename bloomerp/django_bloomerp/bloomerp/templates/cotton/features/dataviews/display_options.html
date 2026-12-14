@@ -49,6 +49,9 @@
                     <div class="text-sm text-gray-600 shrink-0">
                         <span>{{ field.label }}</span>
                     </div>
+                    {% if field.name == "show_labels" %}
+                        <input type="hidden" name="show_labels" value="false">
+                    {% endif %}
                     {{ field }}
                 </div>
                 {% if field.help_text %}<p class="text-xs text-gray-500">{{ field.help_text }}</p>{% endif %}

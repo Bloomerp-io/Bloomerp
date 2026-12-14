@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 from typing import Any
 
+from bs4 import BeautifulSoup
 from django.contrib.contenttypes.models import ContentType
 from django.template.loader import render_to_string
 from django.test import RequestFactory
@@ -158,7 +159,7 @@ class TestKanbanCustomGroups(BaseBloomerpTestCaseWithModels):
             request=request,
             content_type=ContentType.objects.get_for_model(self.CustomerModel),
             model=self.CustomerModel,
-            preference=SimpleNamespace(options={}),
+            preference=SimpleNamespace(pk=1, options={}),
             queryset=self.CustomerModel.objects.all(),
             fields=SimpleNamespace(accessible_fields=[(field, True)]),
             render_fields=[],
@@ -231,10 +232,12 @@ class TestKanbanCustomGroups(BaseBloomerpTestCaseWithModels):
             },
         )
         # 3. Verify the body uses a concrete model value without needing a selector.
-        self.assertIn(
-            'data-kanban-dropzone\n                data-column-value="backlog"', html
+        lane = BeautifulSoup(html, "html.parser").select_one(
+            '.kanban-column[data-column-value="__group__:Planning"]'
         )
-        self.assertNotIn('data-column-value="__group__:Planning"\n            >', html)
+        self.assertIsNotNone(lane)
+        body = lane.select_one(".kanban-column-body[data-kanban-dropzone]")
+        self.assertEqual(body["data-column-value"], "backlog")
         self.assertNotIn("data-kanban-destination", html)
         self.assertIn('data-kanban-target data-column-value="backlog"', html)
 
