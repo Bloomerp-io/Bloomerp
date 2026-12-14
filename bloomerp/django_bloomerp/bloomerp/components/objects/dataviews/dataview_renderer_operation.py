@@ -26,7 +26,7 @@ def dataview_action(
     content_type_pk = int(content_type_id)
     signed_layout = get_context_dataview_token(request, content_type_pk) is not None
     if preference_id is None and not signed_layout:
-        raise Http404("A signed calendar layout is required")
+        raise Http404("A signed dataview layout is required")
 
     preference = None
     if preference_id is not None and not signed_layout:
@@ -43,9 +43,7 @@ def dataview_action(
     expected_preference_id = preference.pk if preference is not None else (
         int(preference_id) if preference_id is not None else None
     )
-    if state.preference.pk != expected_preference_id or (
-        preference_id is None and state.preference.view_type != "calendar"
-    ):
+    if state.preference.pk != expected_preference_id:
         raise Http404("Dataview layout does not match the renderer operation")
     definition = DATAVIEW_REGISTRY.get(state.preference.view_type)
     return definition.renderer_cls.handle_action(action, request, state)

@@ -15,7 +15,7 @@ from django.utils.text import capfirst
 from django.utils.translation import gettext_lazy as _
 from pydantic import Field
 
-from bloomerp.dataviews.definition import BaseDataview, DataviewState
+from bloomerp.dataviews.definition import LabeledDataview, DataviewState
 from bloomerp.permissions.definition import BloomerpPermission
 from bloomerp.permissions.manager import UserPolicyManager
 
@@ -145,7 +145,7 @@ class PreservedRelatedFieldsField(forms.Field):
         return dict(self.existing)
 
 
-class FileBrowserDataview(BaseDataview):
+class FileBrowserDataview(LabeledDataview):
     """Browse files in stored folders or by the records they are attached to.
 
     Use physical folders to navigate the stored file hierarchy. Use virtual
@@ -178,6 +178,7 @@ class FileBrowserDataview(BaseDataview):
             choices=[("virtual", _("Virtual")), ("physical", _("Physical"))],
             label=_("Folder type"), initial="virtual",
         )
+        labels_field = cls.create_form_field("show_labels", cls.model_fields["show_labels"], state)
         existing = getattr(state.options, "related_fields", {}) or {}
         host_content_type = _resolve_content_type(state)
         host_model = (
@@ -189,7 +190,7 @@ class FileBrowserDataview(BaseDataview):
             return type(
                 "FileBrowserDataviewOptionsForm",
                 (forms.Form,),
-                {"related_fields": PreservedRelatedFieldsField(existing=existing), "folder_type": folder_type_field},
+                {"related_fields": PreservedRelatedFieldsField(existing=existing), "folder_type": folder_type_field, "show_labels": labels_field},
             )
 
         permission_manager = UserPolicyManager(state.request.user)
@@ -200,7 +201,7 @@ class FileBrowserDataview(BaseDataview):
             return type(
                 "FileBrowserDataviewOptionsForm",
                 (forms.Form,),
-                {"related_fields": PreservedRelatedFieldsField(existing=existing), "folder_type": folder_type_field},
+                {"related_fields": PreservedRelatedFieldsField(existing=existing), "folder_type": folder_type_field, "show_labels": labels_field},
             )
 
         choices = []
@@ -238,6 +239,7 @@ class FileBrowserDataview(BaseDataview):
         class FileBrowserDataviewOptionsForm(forms.Form):
             related_fields = related_fields_field
             folder_type = folder_type_field
+            show_labels = labels_field
 
             def __init__(self, *args: Any, **kwargs: Any) -> None:
                 """Present the selected host's relation names in the options form."""

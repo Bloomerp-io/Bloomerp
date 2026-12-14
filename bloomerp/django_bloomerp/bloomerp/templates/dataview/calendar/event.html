@@ -38,6 +38,7 @@
     {% if fields %}
     <span class="mt-0.5 block truncate opacity-75">
         {% for field in fields %}
+            {% if show_labels != False %}<span class="font-medium">{{ field.title }}:</span>{% endif %}
             {% render_dataview_value object=event.object application_field=field user=request.user row_index=row_index column_index=forloop.counter0 url=event.object.get_absolute_url split_view_enabled=preference.split_view_enabled %}{% if not forloop.last %} · {% endif %}
         {% endfor %}
     </span>

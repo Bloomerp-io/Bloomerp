@@ -67,6 +67,11 @@ class TestKanbanCardMoves(BloomerpComponentTestCase):
             "action": action,
         }
 
+    def hide_field_labels(self, _scenario: RequestScenario) -> None:
+        """Hide field captions while keeping the age value on every card."""
+        self.preference.options["kanban"]["show_labels"] = False
+        self.preference.save(update_fields=["options"])
+
     def validate_card_fragment(self, response: HttpResponse) -> bool:
         """Verify a saved move returns one freshly rendered card, without lanes or loaders."""
         data = response.json()
@@ -82,6 +87,7 @@ class TestKanbanCardMoves(BloomerpComponentTestCase):
         value = soup.select_one(f'[data-application-field-id="{self.age_field.pk}"]')
         self.assertIsNotNone(value)
         self.assertIn("21", value.get_text())
+        self.assertNotIn(f"{self.age_field.title}:", cards[0].get_text())
         self.assertNotIn("kanban-column", html)
         self.assertNotIn("data-kanban-column-loader", html)
         return data["status"] == "ok"
@@ -286,7 +292,8 @@ class TestKanbanCardMoves(BloomerpComponentTestCase):
                 ),
             ),
             RequestScenario(
-                name="A same-lane category move returns only the refreshed coloured card",
+                name="A same-lane move refreshes the coloured card without restoring hidden labels",
+                prepare=self.hide_field_labels,
                 method="POST",
                 user=self.admin_user,
                 view_kwargs=self.route_kwargs("move"),
@@ -330,14 +337,15 @@ class TestKanbanCardMoves(BloomerpComponentTestCase):
                 expected=ExpectedResult(status_code=405),
             ),
             RequestScenario(
-                name="Source loading after a move does not skip its unseen card",
+                name="Source loading after a move retains the unseen card and hides field labels",
                 method="POST",
                 user=self.admin_user,
                 view_kwargs=self.route_kwargs("column"),
-                prepare=self.prepare_outgoing_move,
+                prepare=[self.prepare_outgoing_move, self.hide_field_labels],
                 expected=ExpectedResult(
                     response_validators=[
                         self.contains_text(f'data-object-id="{self.cards[2].pk}"'),
+                        self.does_not_contain_text(f"{self.age_field.title}:"),
                         self.does_not_contain_text(
                             f'data-object-id="{self.cards[1].pk}"'
                         ),

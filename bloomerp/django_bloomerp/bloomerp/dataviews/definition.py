@@ -209,6 +209,7 @@ class BaseDataviewRenderer:
             "queryset": objects,
             "fields": self.state.render_fields,
             "avatar_field": self.state.avatar_field,
+            "show_labels": getattr(self.options, "show_labels", True),
             "preference": self.state.preference,
             "object_actions": self.state.object_actions,
         })
@@ -478,6 +479,21 @@ class BaseDataview(BaseModel):
                 raise ValueError("Default filter keys cannot be empty.")
             normalized[normalized_key] = filter_value
         return normalized
+
+
+class LabeledDataview(BaseDataview):
+    """Offer optional field captions on records without changing the displayed values."""
+
+    show_labels: bool = Field(default=True, description="Show field names beside values.")
+
+    @classmethod
+    def create_form_field(
+        cls, name: str, field_info: FieldInfo, state: DataviewState
+    ) -> forms.Field:
+        """Default the checkbox to checked even before required view options are set."""
+        if name == "show_labels":
+            return forms.BooleanField(label=_("Show labels"), required=False, initial=True)
+        return super().create_form_field(name, field_info, state)
 
 
 class PageSize(models.IntegerChoices):

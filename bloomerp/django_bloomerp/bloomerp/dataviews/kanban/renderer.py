@@ -115,6 +115,7 @@ class KanbanDataviewRenderer(BaseDataviewRenderer):
                 "data-group-by-field-id": group_by_field.id if group_by_field else "",
                 "data-group-by-field" : group_by_field.field if group_by_field else "",
                 "data-kanban-move-url": move_url,
+                "data-lane-width": getattr(self.options, "lane_width", "M"),
             }
         })
         return context
@@ -217,6 +218,7 @@ class KanbanDataviewRenderer(BaseDataviewRenderer):
             {
                 "content_type_id": state.content_type.id,
                 "fields": state.render_fields,
+                "show_labels": getattr(state.options, "show_labels", True),
                 "avatar_field": state.avatar_field,
                 "group": group,
                 "preference": state.preference,
@@ -331,6 +333,7 @@ class KanbanDataviewRenderer(BaseDataviewRenderer):
                     "object": visible_object,
                     "content_type_id": state.content_type_id,
                     "fields": state.render_fields,
+                    "show_labels": getattr(state.options, "show_labels", True),
                     "avatar_field": state.avatar_field,
                     "preference": state.preference,
                     "object_actions": state.object_actions,

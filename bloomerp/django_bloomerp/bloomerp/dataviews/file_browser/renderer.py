@@ -245,6 +245,7 @@ class FileBrowserRenderer(BaseDataviewRenderer):
         """Provide the file row with the same actions and owners as the browser."""
         return {
             "file": obj,
+            "show_labels": getattr(self.options, "show_labels", True),
             "row_index": row_index,
             "dataview_action_context": action_context,
             "file_actions": self.browser_context["file_actions"],

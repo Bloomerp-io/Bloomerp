@@ -333,6 +333,7 @@ class CalendarDataviewRenderer(UnscheduledDataviewMixin, BaseDataviewRenderer):
             "content_type_id": state.content_type.id,
             "events": page,
             "fields": state.render_fields,
+            "show_labels": getattr(state.options, "show_labels", True),
             "object_actions": state.object_actions,
             "dataview_action_context": build_dataview_action_context(request, state),
             "preference": state.preference,

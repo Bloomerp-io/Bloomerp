@@ -26,8 +26,10 @@ export class KanbanCard extends BaseDataViewCell {
 export class KanbanBoard extends BaseDataViewComponent {
     protected cellClass = KanbanCard;
     private activeDragCard: HTMLElement | null = null;
-    private activeDragSource: HTMLElement | null = null;
-    private activeDragSourceValue: string | null = null;
+    private dragGrabOffsetY = 0;
+    private scrollFrame: number | null = null;
+    private scrollSpeed = 0;
+    private lastScrollTime = 0;
 
     private keyboardMoveCard: HTMLElement | null = null;
     private keyboardMoveTarget: HTMLElement | null = null;
@@ -124,6 +126,9 @@ export class KanbanBoard extends BaseDataViewComponent {
         const abortController = this.ensureAbortController();
 
         this.element.addEventListener('keydown', this.onMoveKeyDown, { capture: true, signal: abortController.signal });
+        this.element.addEventListener('wheel', this.onWheel, { passive: false, signal: abortController.signal });
+        this.element.addEventListener('dragover', this.trackDragEdge, { signal: abortController.signal });
+        this.element.addEventListener('dragleave', this.leaveBoard, { signal: abortController.signal });
         this.element.addEventListener('dragstart', this.onDragStart, { signal: abortController.signal });
         this.element.addEventListener('dragend', this.onDragEnd, { signal: abortController.signal });
         this.element.addEventListener('htmx:configRequest', this.configureColumnRequest, { signal: abortController.signal });
@@ -184,6 +189,57 @@ export class KanbanBoard extends BaseDataViewComponent {
         dropzone.scrollTop = scrollTop;
     }
 
+    /** Pan over headers, gutters and short lanes, leaving vertical and trackpad scrolling native. */
+    private onWheel = (event: WheelEvent): void => {
+        if (event.ctrlKey || event.shiftKey || event.deltaX || !event.deltaY || event.defaultPrevented) return;
+        const lane = (event.target as Element).closest('.kanban-column-body');
+        if (lane && lane.scrollHeight > lane.clientHeight) return;
+        const board = this.element;
+        const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16
+            : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? board.clientWidth : 1;
+        const before = board.scrollLeft;
+        board.scrollLeft += event.deltaY * unit;
+        if (board.scrollLeft !== before) event.preventDefault();
+    };
+
+    /** Accelerate towards either edge, leaving the middle of narrow boards stationary. */
+    private trackDragEdge = (event: DragEvent): void => {
+        if (!this.activeDragCard) return;
+        const bounds = this.element.getBoundingClientRect();
+        const margin = Math.min(120, bounds.width / 4);
+        const left = Math.max(0, margin - (event.clientX - bounds.left));
+        const right = Math.max(0, margin - (bounds.right - event.clientX));
+        if (!margin || left === right) {
+            this.stopEdgeScroll();
+            return;
+        }
+        this.scrollSpeed = 950 * (right - left) / margin;
+        if (this.scrollFrame === null) {
+            this.lastScrollTime = performance.now();
+            this.scrollFrame = requestAnimationFrame(this.scrollAtEdge);
+        }
+    };
+
+    /** Keep panning at a consistent speed even when the pointer is held still. */
+    private scrollAtEdge = (time: number): void => {
+        const elapsed = Math.min(50, Math.max(0, time - this.lastScrollTime));
+        this.lastScrollTime = time;
+        this.element.scrollLeft += this.scrollSpeed * elapsed / 1000;
+        this.scrollFrame = requestAnimationFrame(this.scrollAtEdge);
+    };
+
+    /** Stop auto-scrolling when the drag leaves the board, ignoring child transitions. */
+    private leaveBoard = (event: DragEvent): void => {
+        if (event.relatedTarget instanceof Node && this.element.contains(event.relatedTarget)) return;
+        this.stopEdgeScroll();
+    };
+
+    /** Cancel any scheduled frame on drop, cancellation, or component teardown. */
+    private stopEdgeScroll(): void {
+        if (this.scrollFrame !== null) cancelAnimationFrame(this.scrollFrame);
+        this.scrollFrame = null;
+    }
+
     /** Keep the source card available while revealing category sections after drag starts. */
     private onDragStart = (event: DragEvent): void => {
         const eventTarget = event.target as HTMLElement | null;
@@ -191,8 +247,7 @@ export class KanbanBoard extends BaseDataViewComponent {
         if (!target) return;
 
         this.activeDragCard = target;
-        this.activeDragSource = target.closest('[data-kanban-dropzone]') as HTMLElement | null;
-        this.activeDragSourceValue = this.activeDragSource?.dataset.columnValue ?? null;
+        this.dragGrabOffsetY = event.clientY - target.getBoundingClientRect().top;
 
         this.currentCell?.unhighlight();
         this.currentCell = getComponent(target) as KanbanCard | null;
@@ -217,10 +272,10 @@ export class KanbanBoard extends BaseDataViewComponent {
         this.element?.classList.remove('kanban-moving');
         this.clearDropzoneHighlights();
         this.activeDragCard = null;
-        this.activeDragSource = null;
-        this.activeDragSourceValue = null;
+        this.stopEdgeScroll();
     };
 
+    /** Allow native drops in an active lane. */
     private onDragOver = (event: DragEvent): void => {
         event.preventDefault();
         if (event.dataTransfer) {
@@ -250,9 +305,10 @@ export class KanbanBoard extends BaseDataViewComponent {
         const dropzone = event.currentTarget as HTMLElement | null;
         if (!dropzone || !this.activeDragCard) return;
 
-        dropzone.classList.remove('kanban-drag-over');
-
-        await this.moveCardTo(this.activeDragCard, dropzone);
+        const card = this.activeDragCard;
+        const releaseTop = event.clientY - this.dragGrabOffsetY;
+        this.onDragEnd();
+        await this.moveCardTo(card, dropzone, releaseTop);
     };
 
     /** Begin a keyboard move in the adjacent lane and let the user choose its category. */
@@ -320,8 +376,44 @@ export class KanbanBoard extends BaseDataViewComponent {
         this.element?.classList.remove('kanban-moving', 'kanban-keyboard-moving');
     }
 
+    /** Slide the released card and its neighbours from their visible positions to the new layout. */
+    private animateMove(
+        lanes: HTMLElement[], card: HTMLElement, change: () => void, releaseTop?: number,
+    ): void {
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            change();
+            return;
+        }
+        const positions = new Map<HTMLElement, number>();
+        for (const lane of lanes) {
+            for (const item of lane.querySelectorAll<HTMLElement>('.kanban-card')) {
+                positions.set(item, item.getBoundingClientRect().top);
+            }
+        }
+        if (releaseTop !== undefined) positions.set(card, releaseTop);
+        change();
+
+        for (const [item, top] of positions) {
+            if (Math.abs(top - item.getBoundingClientRect().top) < 1) continue;
+            // A sort response can arrive mid-flight. Retarget from the current frame.
+            for (const animation of item.getAnimations()) {
+                if (animation.id === 'kanban-slide') animation.cancel();
+            }
+            const delta = top - item.getBoundingClientRect().top;
+            const movingCard = item === card;
+            item.animate([
+                { transform: `translateY(${delta}px)`, zIndex: movingCard ? 2 : 1 },
+                { transform: 'translateY(0)', zIndex: movingCard ? 2 : 1 },
+            ], {
+                id: 'kanban-slide',
+                duration: movingCard ? 420 : 300,
+                easing: 'cubic-bezier(0.22, 0.68, 0.24, 1)',
+            });
+        }
+    }
+
     /** Move to a concrete status, including another status inside the same custom lane. */
-    private async moveCardTo(card: HTMLElement, targetDropzone: HTMLElement): Promise<void> {
+    private async moveCardTo(card: HTMLElement, targetDropzone: HTMLElement, releaseTop?: number): Promise<void> {
         const originDropzone = card.closest<HTMLElement>('.kanban-column-body');
         const destinationColumn = targetDropzone.closest<HTMLElement>('.kanban-column');
         const destinationDropzone = destinationColumn?.querySelector<HTMLElement>('.kanban-column-body');
@@ -339,9 +431,17 @@ export class KanbanBoard extends BaseDataViewComponent {
         card.dataset.kanbanMoving = 'true';
         card.setAttribute('aria-busy', 'true');
         if (!sameLane) {
-            this.removeEmptyPlaceholder(destinationDropzone);
-            destinationDropzone.insertBefore(card, destinationDropzone.querySelector('[data-kanban-column-loader], .kanban-destinations'));
-            this.ensureEmptyPlaceholder(originDropzone);
+            this.animateMove([originDropzone, destinationDropzone], card, (): void => {
+                this.removeEmptyPlaceholder(destinationDropzone);
+                if (releaseTop !== undefined) {
+                    destinationDropzone.prepend(card);
+                    destinationDropzone.scrollTop = 0;
+                } else {
+                    const end = destinationDropzone.querySelector('[data-kanban-column-loader], .kanban-destinations');
+                    destinationDropzone.insertBefore(card, end);
+                }
+                this.ensureEmptyPlaceholder(originDropzone);
+            }, releaseTop);
             this.adjustColumnTotals(originDropzone, destinationDropzone);
             this.updateCounts();
         }
@@ -362,7 +462,10 @@ export class KanbanBoard extends BaseDataViewComponent {
         card.removeAttribute('aria-busy');
         if (response !== null && card.isConnected) {
             this.updateCard(card, response.card_html);
-            if (response.ordered_ids) this.orderCards(destinationDropzone, response.ordered_ids);
+            const order = response.ordered_ids;
+            if (order?.length) {
+                this.animateMove([destinationDropzone], card, (): void => this.orderCards(destinationDropzone, order));
+            }
         }
     }
 

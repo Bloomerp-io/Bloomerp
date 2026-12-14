@@ -23,7 +23,7 @@ TODO: This and dataview_kanban_cards need to be merged
     content_type_id="{{ content_type_id }}"
     id="kanban-board-{{ content_type_id }}"
     query_count="{{ count }}"
-    class="kanban-board flex h-full min-h-[400px] w-full min-w-0 max-w-full gap-4 overflow-x-auto pb-4 focus:outline-none focus:border-0 focus:ring-0"
+    class="kanban-board flex max-h-full w-full min-w-0 max-w-full gap-4 overflow-x-auto overflow-y-hidden pb-2 focus:outline-none focus:border-0 focus:ring-0"
     :component_args="component_args"
 >
     {% if kanban_too_many_groups %}
@@ -33,12 +33,12 @@ TODO: This and dataview_kanban_cards need to be merged
     {% elif kanban_groups %}
         {% for group in kanban_groups %}
         <div 
-            class="kanban-column flex-shrink-0 w-72 bg-base rounded-xl border border-gray-200 flex flex-col max-h-full"
+            class="kanban-column flex-shrink-0 bg-base rounded-xl border border-gray-200 flex flex-col max-h-full"
             data-column-value="{{ group.request_value }}"
             data-kanban-total-count="{{ group.count }}"
         >
             <!-- Column Header -->
-            <div class="kanban-column-header p-3 border-b border-gray-200 bg-base rounded-t-lg" {% if group.colour %}style="background-color: {{ group.colour }}; color: {{ group.foreground }}"{% endif %}>
+            <div class="kanban-column-header shrink-0 p-3 border-b border-gray-200 bg-base rounded-t-lg" {% if group.colour %}style="background-color: {{ group.colour }}; color: {{ group.foreground }}"{% endif %}>
                 <div class="flex items-center justify-between">
                     <h3 class="font-medium{% if not group.colour %} text-gray-900{% endif %} text-sm truncate" title="{{ group.label }}">
                         {{ group.label }}
@@ -50,18 +50,20 @@ TODO: This and dataview_kanban_cards need to be merged
             </div>
             
             <!-- Column Body (Drop Zone) -->
-            <div
-                class="kanban-column-body relative flex-1 p-2 space-y-2 overflow-y-auto min-h-[100px]"
-                data-kanban-dropzone
-                data-column-value="{{ group.destination_value }}"
-            >
-                {% include "dataview/kanban/cards.html" %}
-                <div class="kanban-destinations absolute inset-0 z-10 flex-col overflow-hidden rounded-b-xl" aria-hidden="true">
-                    {% for destination in group.destinations %}
-                    <div data-kanban-dropzone data-kanban-target data-column-value="{{ destination.value }}" class="kanban-category flex flex-1 min-h-0 items-center justify-center border border-gray-200 p-3 text-sm text-center" {% if destination.colour %}style="--kanban-category-colour: {{ destination.colour }}"{% endif %}>
-                        <span class="rounded px-2 py-1 bg-white">{{ destination.label }}</span>
+            <div class="relative flex min-h-0 flex-1 flex-col">
+                <div
+                    class="kanban-column-body flex-1 p-2 space-y-2 overflow-y-auto min-h-0"
+                    data-kanban-dropzone
+                    data-column-value="{{ group.destination_value }}"
+                >
+                    {% include "dataview/kanban/cards.html" %}
+                    <div class="kanban-destinations absolute inset-0 z-10 flex-col overflow-hidden rounded-b-xl" aria-hidden="true">
+                        {% for destination in group.destinations %}
+                        <div data-kanban-dropzone data-kanban-target data-column-value="{{ destination.value }}" class="kanban-category flex flex-1 min-h-0 items-center justify-center border border-gray-200 p-3 text-sm text-center" {% if destination.colour %}style="--kanban-category-colour: {{ destination.colour }}"{% endif %}>
+                            <span class="rounded px-2 py-1 bg-white">{{ destination.label }}</span>
+                        </div>
+                        {% endfor %}
                     </div>
-                    {% endfor %}
                 </div>
             </div>
         </div>
@@ -80,7 +82,14 @@ TODO: This and dataview_kanban_cards need to be merged
 <p class="kanban-move-help text-xs text-gray-500" role="status">Use arrow keys to choose a category, Enter to move, or Escape to cancel.</p>
 
 <style>
-/* Kanban specific styles */
+/* Bound the board so the horizontal scrollbar stays below the visible lanes. */
+.kanban-board { height: max(16rem, calc(100dvh - 14rem)); }
+.kanban-column { width: 20rem; }
+.kanban-board[data-lane-width="S"] .kanban-column { width: 16rem; }
+.kanban-board[data-lane-width="LG"] .kanban-column { width: 24rem; }
+.kanban-column-body { overscroll-behavior-y: contain; }
+
+.kanban-card { position: relative; }
 .kanban-card.dragging {
     opacity: 0.5;
     transform: rotate(2deg);
@@ -97,7 +106,6 @@ TODO: This and dataview_kanban_cards need to be merged
 
 /* Animate only the card whose save is pending, without changing its layout. */
 .kanban-card[data-kanban-moving="true"] {
-    position: relative;
     cursor: progress;
 }
 .kanban-card[data-kanban-moving="true"]::after {
@@ -115,6 +123,9 @@ TODO: This and dataview_kanban_cards need to be merged
     box-shadow: 0 0 0 4px white;
     pointer-events: none;
     animation: kanban-card-saving 0.8s linear infinite;
+    /* Avoid flashing a spinner during a quick drop. */
+    transition: opacity 120ms 240ms;
+    @starting-style { opacity: 0; }
 }
 @keyframes kanban-card-saving {
     to { transform: rotate(360deg); }
@@ -122,15 +133,12 @@ TODO: This and dataview_kanban_cards need to be merged
 @media (prefers-reduced-motion: reduce) {
     .kanban-card[data-kanban-moving="true"]::after { animation: none; }
 }
-</style>
-
-<style>
 .kanban-destinations { display: none; }
 .kanban-board .kanban-column-body > .kanban-destinations { margin: 0; }
 .kanban-board.kanban-moving .kanban-destinations { display: flex; }
-.kanban-category { background: color-mix(in srgb, var(--kanban-category-colour, #f3f4f6) 18%, white); }
+.kanban-category { transition: background-color 140ms ease; background: color-mix(in srgb, var(--kanban-category-colour, #f3f4f6) 18%, white); }
 .kanban-category.kanban-drag-over, .kanban-category.keyboard-target { background: color-mix(in srgb, var(--kanban-category-colour, #dbeafe) 35%, white); }
-.kanban-card.dragging { position: relative; z-index: 20; }
+
 .kanban-board.kanban-moving .kanban-column-body { overflow: hidden; }
 .kanban-move-help { display: none; }
 .kanban-board.kanban-keyboard-moving + .kanban-move-help { display: block; }

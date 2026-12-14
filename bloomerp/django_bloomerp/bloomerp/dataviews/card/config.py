@@ -5,12 +5,12 @@ from django.utils.translation import gettext_lazy as _
 from pydantic import Field
 
 from bloomerp.dataviews.definition import (
-    BaseDataview,
+    LabeledDataview,
     page_size_choices,
 )
 
 
-class CardDataView(BaseDataview):
+class CardDataView(LabeledDataview):
     """Browse records in a grid with one card per record.
 
     Each card shows the record's label, selected fields, and any available

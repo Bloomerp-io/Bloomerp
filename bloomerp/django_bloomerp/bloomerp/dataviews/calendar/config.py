@@ -10,7 +10,7 @@ from pydantic import Field, model_validator
 from pydantic.fields import FieldInfo
 
 from bloomerp.dataviews.definition import (
-    BaseDataview,
+    LabeledDataview,
     DataviewState,
     application_field_choices,
 )
@@ -27,7 +27,7 @@ class CalendarViewMode(models.TextChoices):
     LIST = "list", _("List")
 
 
-class CalendarDataView(BaseDataview):
+class CalendarDataView(LabeledDataview):
     """See dated records on a calendar or in a chronological list.
 
     Map model fields to event dates or times. You can show timed events and
