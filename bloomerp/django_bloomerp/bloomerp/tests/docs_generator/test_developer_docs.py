@@ -8,6 +8,11 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+from django import forms
+from django.apps import apps
+from django.db.models import Model
+from django.test import SimpleTestCase
+
 from bloomerp.actions.definition import DataviewActionDefinition, ObjectActionDefinition
 from bloomerp.actions.registry import (
     DATAVIEW_ACTION_REGISTRY,
@@ -40,9 +45,6 @@ from bloomerp.form_behaviors.definition import (
 from bloomerp.form_behaviors.registry import ACTION_REGISTRY
 from bloomerp.router import RouteType
 from bloomerp.utils.registry import BaseRegistry, RegistryDefinition
-from django.apps import apps
-from django.db.models import Model
-from django.test import SimpleTestCase
 
 
 class ConfiguredPortsExecutor(BaseExecutor):
@@ -82,14 +84,16 @@ class GenerateDeveloperDocsTests(SimpleTestCase):
                 pages = generate_registry_docs(registry)
                 (guide_path,) = pages.keys() - {Path("builtins.md")}
                 guide = pages[guide_path]
+                reference = pages[Path("builtins.md")]
                 self.assertTrue(guide_path.name.startswith("create-a-custom-"))
                 self.assertNotIn("**Usage example**", guide)
-                self.assertNotIn("**Extension example**", pages[Path("builtins.md")])
+                self.assertEqual(reference.count(f"]({guide_path})"), 1)
                 namespace: dict[str, Any] = {}
                 with patch.object(registry, "_registry", dict(registry.items())):
                     for example in examples:
                         with self.subTest(example=example.title):
                             self.assertEqual(example.kind, "extension")
+                            self.assertNotIn(example.body, reference)
                             self.assertIn(
                                 f"## {example.title}\n\n{example.body}", guide
                             )
@@ -122,6 +126,33 @@ class GenerateDeveloperDocsTests(SimpleTestCase):
         self.assertIn("Register a new entry.", guide)
         self.assertNotIn("Use the registered entry.", guide)
         self.assertIn("Use the registered entry.", pages[Path("builtins.md")])
+        self.assertNotIn("Register a new entry.", pages[Path("builtins.md")])
+
+    def test_workflow_catalog_groups_nodes_by_type(self) -> None:
+        """Check heading depth and registration order for each workflow category."""
+        folder = dict(iter_docs_folders(docs))[Path("automation")]
+        reference = generate_registry_docs(**folder.generator_kwargs)[
+            Path("builtins.md")
+        ]
+        sections = re.split(r"^## ", reference, flags=re.MULTILINE)[1:]
+        groups = dict(section.split("\n", 1) for section in sections)
+        self.assertEqual(
+            list(groups),
+            ["WorkflowNodeDefinition", "Triggers", "Actions", "Flow nodes"],
+        )
+        for node_type, heading in (
+            ("TRIGGER", "Triggers"),
+            ("ACTION", "Actions"),
+            ("FLOW", "Flow nodes"),
+        ):
+            with self.subTest(node_type=node_type):
+                self.assertEqual(
+                    re.findall(r"^### (.+)$", groups[heading], flags=re.MULTILINE),
+                    [node.name for node in WORKFLOW_NODE_REGISTRY.for_type(node_type)],
+                )
+        self.assertIn("#### Extract an order quantity", groups["Actions"])
+        ungrouped = generate_registry_docs(WORKFLOW_NODE_REGISTRY)[Path("builtins.md")]
+        self.assertNotIn("## Triggers\n", ungrouped)
 
     def test_action_catalogs_list_registered_ids_and_model_scopes(self) -> None:
         """Use the live action definitions to document IDs and model scope."""
@@ -509,6 +540,67 @@ class GenerateDeveloperDocsTests(SimpleTestCase):
             generate_developer_docs(root, check=True, stdout=stdout)
             self.assertEqual(index.read_bytes(), result)
             self.assertIn("Developer documentation is up to date.", stdout.getvalue())
+
+    def test_workflow_parameters_follow_registered_forms(self) -> None:
+        """Include inherited fields and distinguish empty forms from missing forms."""
+        reference = generate_registry_docs(WORKFLOW_NODE_REGISTRY)[Path("builtins.md")]
+        self.assertNotIn("| `icon` |", reference)
+        for entry in WORKFLOW_NODE_REGISTRY.values():
+            with self.subTest(node=entry.id):
+                node = reference.split(f"**ID** `{entry.id}`", 1)[1].split("\n## ", 1)[
+                    0
+                ]
+                self.assertIn(f"**Type** `{entry.type}`", node)
+                form = entry.executor_cls.config_form if entry.executor_cls else None
+                if form is None:
+                    self.assertIn("No configuration form is declared.", node)
+                elif not form.base_fields:
+                    self.assertIn("No parameters are declared.", node)
+                else:
+                    for name, field in form.base_fields.items():
+                        self.assertIn(f"| `{name}` | `{type(field).__name__}` |", node)
+
+    def test_workflow_parameter_reference_uses_static_metadata(self) -> None:
+        """Document custom fields without executing providers or leaking secrets."""
+
+        def dynamic_initial() -> str:
+            """Fail if documentation evaluates the callable initial value."""
+            raise AssertionError("Unexpected initial value evaluation")
+
+        class ExampleForm(forms.Form):
+            """Declare custom fields for the generated reference."""
+
+            count = forms.IntegerField(initial=0, min_value=0, help_text="Rows | items")
+            mode = forms.ChoiceField(
+                choices=[("all", "All"), ("one", "One")], required=False
+            )
+            dynamic = forms.CharField(initial=dynamic_initial)
+            secret = forms.CharField(
+                initial="private-value", widget=forms.PasswordInput
+            )
+
+        entry = WorkflowNodeDefinition(
+            "DOCS_TEST",
+            "FLOW",
+            "Sample",
+            "Sample node",
+            ConfiguredPortsExecutor,
+            "test-icon",
+        )
+        registry = BaseRegistry(WorkflowNodeDefinition)
+        registry.register(entry)
+        with patch.object(ConfiguredPortsExecutor, "config_form", ExampleForm):
+            page = generate_registry_docs(registry)[Path("builtins.md")]
+        self.assertIn(
+            r"| `count` | `IntegerField` | Yes | `0` | Rows \| items<br>Minimum: `0` |",
+            page,
+        )
+        self.assertIn(
+            "| `mode` | `ChoiceField` | No | — | Mode<br>Choices: `all`, `one` |", page
+        )
+        self.assertIn("| `dynamic` | `CharField` | Yes | Dynamic |", page)
+        self.assertNotIn("private-value", page)
+        self.assertNotIn("test-icon", page)
 
     def test_workflow_reference_marks_configuration_dependent_ports(self) -> None:
         """Describe dynamic ports without calling the hook or listing an implicit port."""

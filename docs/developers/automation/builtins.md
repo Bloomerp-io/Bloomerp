@@ -4,304 +4,263 @@
 
 ## WorkflowNodeDefinition
 
-Connect a workflow-builder entry to the executor that runs it.
+A `WorkflowNodeDefinition` describes a reusable trigger, action, or flow node.
 
-Use the node ID as the stable subtype stored by workflows. The executor
-supplies the node's configuration form, input and output contracts, and
-ports.
+Register the definition once in `WORKFLOW_NODE_REGISTRY`. Each
+`WorkflowNode` stores the definition's `id` in `sub_type` and keeps its
+own `parameters`. For example, two **Send Email** nodes can use the same
+definition with different recipients and subjects.
+
+The definition identifies the executor class that implements the node's
+behavior. The executor also defines its configuration form, input
+requirements, output schema, and output ports.
 
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
-| `id` | `str` | Required | Stable node ID stored in workflows. |
+| `id` | `str` | Required | Stable identifier stored in WorkflowNode.sub_type. |
 | `documentation` | `str` | `''` | Markdown and tagged examples included in the generated developer reference. |
 | `type` | `Literal['ACTION', 'FLOW', 'TRIGGER']` | Required | Category for the editor and execution engine, validated during registration. |
 | `name` | `str` | Required | Name shown in the workflow editor. |
 | `description` | `str` | Required | Summary of the node's behavior. |
 | `executor_cls` | `Optional[Type[BaseExecutor]]` | `None` | Executor class that provides configuration, data contracts, ports, and execution. |
-| `icon` | `Optional[str]` | `None` | Icon shown beside the node. |
-| `output_port_keys_parameter` | `str \| None` | `None` | Configuration mapping whose keys identify the node's output ports. |
+| `output_port_keys_parameter` | `str \| None` | `None` | Name of the parameter that maps output port IDs to values. When saving, the builder keeps only edges whose port IDs are keys in this mapping. |
 
-### Register an action that extracts a title
+The parameter tables list fields declared on each executor's configuration form. Initial values are editor suggestions and may differ from runtime defaults. Fields added at runtime and dynamic choices are omitted.
 
-An action consumes the incoming payload and returns its output for the
-next node.
+[Create a custom workflow node](create-a-custom-workflow-node.md)
 
-```python
-from typing import Any
+## Triggers
 
-from bloomerp.automation.base_executor import BaseExecutor
-from bloomerp.automation.registry import WORKFLOW_NODE_REGISTRY, WorkflowNodeDefinition
+### On Object Create
 
-
-class ExtractTitleExecutor(BaseExecutor):
-    '''Project the incoming title into a small output object.'''
-
-    def execute(self, trigger_data: dict[str, Any]) -> dict[str, str]:
-        '''Return the incoming title as text.'''
-        return {"title": str(trigger_data.get("title", ""))}
-
-
-extract_title = WorkflowNodeDefinition(
-    id="EXAMPLE_EXTRACT_TITLE",
-    type="ACTION",
-    name="Extract title",
-    description="Copy the incoming title into the output.",
-    executor_cls=ExtractTitleExecutor,
-)
-WORKFLOW_NODE_REGISTRY.register(extract_title.id, extract_title)
-```
-
-### Give a workflow action a configuration form
-
-The workflow editor uses the executor’s form to collect the amount. The
-executor resolves it against the current input.
-
-```python
-from typing import Any
-
-from django import forms
-
-from bloomerp.automation.base_executor import BaseExecutor
-from bloomerp.automation.registry import WORKFLOW_NODE_REGISTRY, WorkflowNodeDefinition
-
-
-class AddDaysConfig(forms.Form):
-    '''Collect the number of days to add to a numeric input.'''
-
-    days = forms.IntegerField(min_value=0, initial=1)
-
-
-class AddDaysExecutor(BaseExecutor):
-    '''Add a configured number of days to an incoming day count.'''
-
-    config_form = AddDaysConfig
-
-    def execute(self, trigger_data: dict[str, Any]) -> dict[str, int]:
-        '''Return the adjusted day count.'''
-        config = self.resolve_config(trigger_data)
-        return {"days": int(trigger_data["days"]) + int(config["days"])}
-
-
-add_days = WorkflowNodeDefinition(
-    id="EXAMPLE_ADD_DAYS",
-    type="ACTION",
-    name="Add days",
-    description="Add a configurable amount to a day count.",
-    executor_cls=AddDaysExecutor,
-)
-WORKFLOW_NODE_REGISTRY.register(add_days.id, add_days)
-```
-
-## On Object Create
-
-**ID** `ON_OBJECT_CREATE`
+**ID** `ON_OBJECT_CREATE` · **Type** `TRIGGER`
 
 Triggered when a new object is created
 
-| Field | Value |
-| --- | --- |
-| `type` | `TRIGGER` |
-| `icon` | `fa-solid fa-circle-plus` |
+| Parameter | Form field | Required | Initial value | Description |
+| --- | --- | --- | --- | --- |
+| `content_type_id` | `IntegerField` | Yes | — | Model |
 
-## On Object Update
+### On Object Update
 
-**ID** `ON_OBJECT_UPDATE`
+**ID** `ON_OBJECT_UPDATE` · **Type** `TRIGGER`
 
 Triggered when an object is updated
 
-| Field | Value |
-| --- | --- |
-| `type` | `TRIGGER` |
-| `icon` | `fa-solid fa-pen-to-square` |
+| Parameter | Form field | Required | Initial value | Description |
+| --- | --- | --- | --- | --- |
+| `content_type_id` | `IntegerField` | Yes | — | Model |
 
-## On Object Create or Update
+### On Object Create or Update
 
-**ID** `ON_OBJECT_CREATE_OR_UPDATE`
+**ID** `ON_OBJECT_CREATE_OR_UPDATE` · **Type** `TRIGGER`
 
 Triggered when an object is created or updated
 
-| Field | Value |
-| --- | --- |
-| `type` | `TRIGGER` |
-| `icon` | `fa-solid fa-arrows-rotate` |
+| Parameter | Form field | Required | Initial value | Description |
+| --- | --- | --- | --- | --- |
+| `content_type_id` | `IntegerField` | Yes | — | Model |
 
-## On Object Deletion
+### On Object Deletion
 
-**ID** `ON_OBJECT_DELETE`
+**ID** `ON_OBJECT_DELETE` · **Type** `TRIGGER`
 
 Triggered when an object is deleted
 
-| Field | Value |
-| --- | --- |
-| `type` | `TRIGGER` |
-| `icon` | `fa-solid fa-trash-can` |
+| Parameter | Form field | Required | Initial value | Description |
+| --- | --- | --- | --- | --- |
+| `content_type_id` | `IntegerField` | Yes | — | Model |
 
-## On Schedule
+### On Schedule
 
-**ID** `SCHEDULE`
+**ID** `SCHEDULE` · **Type** `TRIGGER`
 
 Triggered on a defined schedule
 
-| Field | Value |
-| --- | --- |
-| `type` | `TRIGGER` |
-| `icon` | `fa-solid fa-clock` |
+| Parameter | Form field | Required | Initial value | Description |
+| --- | --- | --- | --- | --- |
+| `schedule` | `CharField` | Yes | — | Enter a cron expression to define the schedule for this trigger. For example, '0 9 * * *' to run every day at 9 AM. |
+| `timezone` | `CharField` | No | — | Optional timezone for this schedule. Leave blank to use the project timezone. |
+| `data` | `JSONField` | No | Dynamic | Data |
 
-## Human Trigger
+### Human Trigger
 
-**ID** `HUMAN_TRIGGER`
+**ID** `HUMAN_TRIGGER` · **Type** `TRIGGER`
 
 Starts a workflow manually with optional input fields.
 
-| Field | Value |
-| --- | --- |
-| `type` | `TRIGGER` |
-| `icon` | `fa-solid fa-hand-pointer` |
+| Parameter | Form field | Required | Initial value | Description |
+| --- | --- | --- | --- | --- |
+| `input_schema` | `JSONField` | No | Dynamic | Add the fields to show when running this workflow. Use underscore-separated field names. |
+| `data` | `JSONField` | No | Dynamic | Applied when running this trigger with raw JSON. |
 
-## Send Email
+### Object Action Trigger
 
-**ID** `SEND_EMAIL`
+**ID** `OBJECT_ACTION` · **Type** `TRIGGER`
+
+Triggers a workflow when a user clicks a button on a particular object.
+
+| Parameter | Form field | Required | Initial value | Description |
+| --- | --- | --- | --- | --- |
+| `content_type_id` | `IntegerField` | Yes | — | Model |
+| `label` | `CharField` | No | — | Text to display on the object action button. |
+| `filters` | `JSONField` | No | Dynamic | Limit the action to records that match these filters. |
+| `required_policy` | `PolicyContentField` | No | Dynamic | Required policy |
+
+## Actions
+
+### Send Email
+
+**ID** `SEND_EMAIL` · **Type** `ACTION`
 
 Sends an email to specified recipients
 
-| Field | Value |
-| --- | --- |
-| `type` | `ACTION` |
-| `icon` | `fa-solid fa-envelope` |
+| Parameter | Form field | Required | Initial value | Description |
+| --- | --- | --- | --- | --- |
+| `from_account` | `CharField` | Yes | — | From Account |
+| `recipient` | `CharField` | Yes | — | Use a literal email or a value reference like {{ input.instance.email }}. |
+| `subject` | `CharField` | Yes | — | Email Subject<br>Maximum length: `255` |
+| `body` | `CharField` | Yes | — | Email Body |
+| `body_format` | `CharField` | Yes | `'html'` | Body Format |
 
-## Get Object
+### Get Object
 
-**ID** `GET_OBJECT`
+**ID** `GET_OBJECT` · **Type** `ACTION`
 
 Get a specific object by ID
 
-| Field | Value |
-| --- | --- |
-| `type` | `ACTION` |
-| `icon` | `fa-solid fa-database` |
+| Parameter | Form field | Required | Initial value | Description |
+| --- | --- | --- | --- | --- |
+| `content_type_id` | `IntegerField` | Yes | — | Model |
+| `object_id` | `CharField` | Yes | — | Object ID |
 
-## Create Object
+### Create Object
 
-**ID** `CREATE_OBJECT`
+**ID** `CREATE_OBJECT` · **Type** `ACTION`
 
 Creates a new object in the database
 
-| Field | Value |
-| --- | --- |
-| `type` | `ACTION` |
-| `icon` | `fa-solid fa-database` |
+| Parameter | Form field | Required | Initial value | Description |
+| --- | --- | --- | --- | --- |
+| `content_type_id` | `IntegerField` | Yes | — | Model |
+| `data` | `JSONField` | Yes | Dynamic | Data |
 
-## Update Object
+### Update Object
 
-**ID** `UPDATE_OBJECT`
+**ID** `UPDATE_OBJECT` · **Type** `ACTION`
 
 Updates an existing object in the database
 
-| Field | Value |
-| --- | --- |
-| `type` | `ACTION` |
-| `icon` | `fa-solid fa-pen` |
+| Parameter | Form field | Required | Initial value | Description |
+| --- | --- | --- | --- | --- |
+| `content_type_id` | `IntegerField` | Yes | — | Model |
+| `object_id` | `CharField` | Yes | — | The ID of the object to update. |
+| `data` | `JSONField` | Yes | Dynamic | Data |
 
-## Delete Object
+### Delete Object
 
-**ID** `DELETE_OBJECT`
+**ID** `DELETE_OBJECT` · **Type** `ACTION`
 
 Delete an existing object in the database
 
-| Field | Value |
-| --- | --- |
-| `type` | `ACTION` |
-| `icon` | `fa-solid fa-trash` |
+| Parameter | Form field | Required | Initial value | Description |
+| --- | --- | --- | --- | --- |
+| `content_type_id` | `IntegerField` | Yes | — | Model |
+| `object_id` | `CharField` | Yes | — | The ID of the object to delete. |
 
-## Enrich Data
+### Enrich Data
 
-**ID** `ENRICH_DATA`
+**ID** `ENRICH_DATA` · **Type** `ACTION`
 
 Enriches the input data with additional fields
 
-| Field | Value |
-| --- | --- |
-| `type` | `ACTION` |
-| `icon` | `fa-solid fa-magic` |
+| Parameter | Form field | Required | Initial value | Description |
+| --- | --- | --- | --- | --- |
+| `data` | `JSONField` | Yes | — | Enrichment Data |
 
-## Extract Field
+### Extract Field
 
-**ID** `EXTRACT_FIELD`
+**ID** `EXTRACT_FIELD` · **Type** `ACTION`
 
 Extracts a field from the incoming value
 
-| Field | Value |
-| --- | --- |
-| `type` | `ACTION` |
-| `icon` | `fa-solid fa-code` |
+| Parameter | Form field | Required | Initial value | Description |
+| --- | --- | --- | --- | --- |
+| `field_path` | `CharField` | Yes | — | The dot-separated path to the field to extract from the input object. For example: 'customer.name' or 'order.items.0.product_name'. |
 
-## Call API
+### Call API
 
-**ID** `CALL_API`
+**ID** `CALL_API` · **Type** `ACTION`
 
 Makes an external API call
 
-| Field | Value |
-| --- | --- |
-| `type` | `ACTION` |
-| `icon` | `fa-solid fa-cloud-arrow-up` |
+| Parameter | Form field | Required | Initial value | Description |
+| --- | --- | --- | --- | --- |
+| `endpoint` | `CharField` | Yes | — | Endpoint<br>Maximum length: `1000` |
+| `method` | `CharField` | Yes | `'GET'` | Method<br>Choices: `GET`, `POST`, `PUT`, `DELETE` |
+| `headers` | `JSONField` | Yes | — | Headers |
+| `payload` | `JSONField` | Yes | — | Payload |
 
-## List Objects
+### List Objects
 
-**ID** `LIST_OBJECTS`
+**ID** `LIST_OBJECTS` · **Type** `ACTION`
 
 List different objects
 
-| Field | Value |
-| --- | --- |
-| `type` | `ACTION` |
-| `icon` | `fa-solid fa-list` |
+| Parameter | Form field | Required | Initial value | Description |
+| --- | --- | --- | --- | --- |
+| `content_type_id` | `IntegerField` | Yes | — | Model |
+| `filters` | `JSONField` | No | Dynamic | Optional filters to apply to the queryset. Should be a JSON object where keys are field names and values are the values to filter by. For example: {"status": "active"} would filter the queryset to only include objects where the 'status' field is 'active'. You can also use Django's double underscore notation for related fields, e.g. {"user__username": "john"} would filter by the username of a related user object. |
 
-## Send User Message
+### Send User Message
 
-**ID** `SEND_USER_MESSAGE`
+**ID** `SEND_USER_MESSAGE` · **Type** `ACTION`
 
 Send a message to a user
 
-| Field | Value |
-| --- | --- |
-| `type` | `ACTION` |
-| `icon` | `fa-solid fa-message` |
+| Parameter | Form field | Required | Initial value | Description |
+| --- | --- | --- | --- | --- |
+| `users` | `ModelMultipleChoiceField` | Yes | — | Use a literal user id or a value reference like {{ input.id }}. |
+| `message` | `CharField` | Yes | — | Message |
+| `message_type` | `ChoiceField` | Yes | — | Message Type<br>Choices: `success`, `info`, `warning`, `error` |
 
-## Generate PDF
+### Generate PDF
 
-**ID** `GENERATE_PDF`
+**ID** `GENERATE_PDF` · **Type** `ACTION`
 
 Generate a pdf from a document template
 
-| Field | Value |
-| --- | --- |
-| `type` | `ACTION` |
-| `icon` | `fa fa-file-pdf` |
+| Parameter | Form field | Required | Initial value | Description |
+| --- | --- | --- | --- | --- |
+| `document_template` | `ModelChoiceField` | Yes | — | Document Template |
+| `data` | `JSONField` | Yes | — | Enrichment Data |
 
-## Generate Text
+### Generate Text
 
-**ID** `GENERATE_TEXT`
+**ID** `GENERATE_TEXT` · **Type** `ACTION`
 
 Generate text with a configured AI model.
 
-| Field | Value |
-| --- | --- |
-| `type` | `ACTION` |
-| `icon` | `fa-solid fa-wand-magic-sparkles` |
+| Parameter | Form field | Required | Initial value | Description |
+| --- | --- | --- | --- | --- |
+| `agent_id` | `ModelChoiceField` | Yes | — | AI model |
+| `prompt` | `CharField` | Yes | — | Enter a prompt such as “Summarize {{ input.message }}”. Use {{ input }} for an incoming text value. |
+| `system_context` | `CharField` | No | — | Additional instructions for this node. Leave blank to use the agent’s defaults. |
 
-## Generate Structured Output
+### Generate Structured Output
 
-**ID** `GENERATE_STRUCTURED_OUTPUT`
+**ID** `GENERATE_STRUCTURED_OUTPUT` · **Type** `ACTION`
 
 Generate a validated object with a configured AI model.
 
-| Field | Value |
-| --- | --- |
-| `type` | `ACTION` |
-| `icon` | `fa-solid fa-wand-magic-sparkles` |
+| Parameter | Form field | Required | Initial value | Description |
+| --- | --- | --- | --- | --- |
+| `agent_id` | `ModelChoiceField` | Yes | — | AI model |
+| `prompt` | `CharField` | Yes | — | Enter a prompt such as “Summarize {{ input.message }}”. Use {{ input }} for an incoming text value. |
+| `system_context` | `CharField` | No | — | Additional instructions for this node. Leave blank to use the agent’s defaults. |
+| `output_schema` | `JSONField` | Yes | — | Define the fields the AI model should return. |
 
-### Extract an order quantity
+#### Extract an order quantity
 
 **Usage example**
 
@@ -316,157 +275,146 @@ to `Extract the order quantity from {{ input.message }}`. Given
 `{"quantity": 4}`. A downstream node can read `{{ input.quantity }}`.
 Use `{{ input }}` when the entire incoming value is the prompt text.
 
-## SQL Query
+### SQL Query
 
-**ID** `SQL_QUERY`
+**ID** `SQL_QUERY` · **Type** `ACTION`
 
 Execute a raw SQL query against the database
 
-| Field | Value |
-| --- | --- |
-| `type` | `ACTION` |
-| `icon` | `fa-solid fa-database` |
+| Parameter | Form field | Required | Initial value | Description |
+| --- | --- | --- | --- | --- |
+| `query` | `CharField` | Yes | — | SQL Query |
+| `page_size` | `IntegerField` | No | `100` | Optional: Limit the number of rows returned by the query. |
 
-## Compute
+### Compute
 
-**ID** `COMPUTE`
+**ID** `COMPUTE` · **Type** `ACTION`
 
 Compute a value using a custom Python function
 
-| Field | Value |
-| --- | --- |
-| `type` | `ACTION` |
-| `icon` | `fa-solid fa-calculator` |
+The executor requires an `expression` parameter containing a Python expression.
 
-## Human in the Loop
+No configuration form is declared.
 
-**ID** `HUMAN_IN_THE_LOOP`
+### Human in the Loop
+
+**ID** `HUMAN_IN_THE_LOOP` · **Type** `ACTION`
 
 Pauses the workflow and waits for a human to provide input
 
-| Field | Value |
-| --- | --- |
-| `type` | `ACTION` |
-| `icon` | `fa-solid fa-hand-paper` |
+| Parameter | Form field | Required | Initial value | Description |
+| --- | --- | --- | --- | --- |
+| `message` | `CharField` | Yes | — | The message that will be displayed to the user when the workflow is paused. |
+| `prompt_initiator` | `BooleanField` | No | — | Open the review in their originating tab and send it to their inbox. Runs without an initiating user use the configured approvers. |
+| `approver_users` | `MultipleChoiceField` | No | — | Users that can approve this workflow |
+| `approver_groups` | `MultipleChoiceField` | No | — | Users belonging to groups that can approve this workflow |
 
-## Wait
+### Wait
 
-**ID** `WAIT`
+**ID** `WAIT` · **Type** `ACTION`
 
 Pauses the workflow for a certain amount of seconds
 
-| Field | Value |
-| --- | --- |
-| `type` | `ACTION` |
-| `icon` | `fa-solid fa-clock` |
+| Parameter | Form field | Required | Initial value | Description |
+| --- | --- | --- | --- | --- |
+| `wait_time` | `IntegerField` | Yes | — | The time in seconds to wait |
 
-## AI Decision
+### Run workflow
 
-**ID** `AI_DECISION`
-
-Choose a branch using the configured prompt and choices.
-
-| Field | Value |
-| --- | --- |
-| `type` | `FLOW` |
-| `icon` | `fa-solid fa-code-branch` |
-| `output_port_keys_parameter` | `choices` |
-
-## If Condition
-
-**ID** `IF_CONDITION`
-
-Routes input through a true or false output
-
-| Field | Value |
-| --- | --- |
-| `type` | `FLOW` |
-| `icon` | `fa-solid fa-code-branch` |
-
-## Filter Objects
-
-**ID** `FILTER_OBJECTS`
-
-Filters a collection of objects based on field values
-
-| Field | Value |
-| --- | --- |
-| `type` | `FLOW` |
-| `icon` | `fa-solid fa-filter` |
-
-## For Each
-
-**ID** `FOR_EACH`
-
-Runs the downstream branch once for each item in a collection
-
-| Field | Value |
-| --- | --- |
-| `type` | `FLOW` |
-| `icon` | `fa-solid fa-repeat` |
-
-## Collect
-
-**ID** `COLLECT`
-
-Collects all results from a For Each into one ordered list
-
-| Field | Value |
-| --- | --- |
-| `type` | `FLOW` |
-| `icon` | `fa-solid fa-layer-group` |
-
-## Merge Branches
-
-**ID** `MERGE_BRANCHES`
-
-Waits for all upstream branches, then passes their outputs downstream as one object
-
-| Field | Value |
-| --- | --- |
-| `type` | `FLOW` |
-| `icon` | `fa-solid fa-code-merge` |
-
-## Object If Condition
-
-**ID** `OBJECT_IF_CONDITION`
-
-Routes an object through a true or false output
-
-| Field | Value |
-| --- | --- |
-| `type` | `FLOW` |
-| `icon` | `fa-solid fa-code-branch` |
-
-## Run workflow
-
-**ID** `RUN_WORKFLOW`
+**ID** `RUN_WORKFLOW` · **Type** `ACTION`
 
 Run's another workflow with this workflow's input data
 
-| Field | Value |
-| --- | --- |
-| `type` | `ACTION` |
-| `icon` | `fa-solid fa-code-branch` |
+| Parameter | Form field | Required | Initial value | Description |
+| --- | --- | --- | --- | --- |
+| `workflow_id` | `IntegerField` | Yes | — | Workflow Id |
+| `execution` | `ChoiceField` | Yes | `'USE_WORKFLOW'` | Execution<br>Choices: `USE_WORKFLOW`, `ASYNC`, `SYNC` |
 
-## List count condition
+## Flow nodes
 
-**ID** `LIST_COUNT_CONDITION`
+### AI Decision
+
+**ID** `AI_DECISION` · **Type** `FLOW`
+
+Choose a branch using the configured prompt and choices.
+
+| Parameter | Form field | Required | Initial value | Description |
+| --- | --- | --- | --- | --- |
+| `agent_id` | `ModelChoiceField` | Yes | — | AI model |
+| `prompt` | `CharField` | Yes | — | Enter a prompt such as “Classify {{ input.message }}”. Use {{ input }} for an incoming text value. |
+| `criteria` | `CharField` | No | — | Tell the agent how to choose a branch, for example which choice to prefer when several fit. Leave blank if the choice descriptions are enough. |
+| `choices` | `MappingField` | Yes | Dynamic | Each key becomes a branch. Describe when the AI should choose it. |
+
+Each key in `choices` defines an output port.
+
+### If Condition
+
+**ID** `IF_CONDITION` · **Type** `FLOW`
+
+Routes input through a true or false output
+
+| Parameter | Form field | Required | Initial value | Description |
+| --- | --- | --- | --- | --- |
+| `field` | `CharField` | Yes | — | Use a field path from the upstream node's output structure, as shown in node context. Start with input for the whole incoming value, then follow its nested fields. For example, use input.item.active when active belongs to item; use input.active only when active is a top-level field. Enter the path without template braces. |
+| `operator` | `ChoiceField` | Yes | `'exact'` | Operator<br>Choices: `exact`, `not_exact`, `contains`, `truthy`, `falsy`, `greater_than`, `less_than`, `greater_than_or_equal`, `less_than_or_equal` |
+| `value` | `CharField` | No | — | The value to compare against. Leave empty for truthy/falsy checks. |
+
+### Filter Objects
+
+**ID** `FILTER_OBJECTS` · **Type** `FLOW`
+
+Filters a collection of objects based on field values
+
+| Parameter | Form field | Required | Initial value | Description |
+| --- | --- | --- | --- | --- |
+| `field` | `CharField` | Yes | — | Field name on each item, for example status. |
+| `operator` | `ChoiceField` | Yes | `'exact'` | Operator<br>Choices: `exact`, `not_exact`, `contains`, `truthy`, `falsy` |
+| `value` | `CharField` | No | — | Use a literal value or a reference such as {{ input.status }}. |
+| `continue_on_empty` | `BooleanField` | No | `True` | When disabled, an empty filtered result stops this workflow branch. |
+
+### For Each
+
+**ID** `FOR_EACH` · **Type** `FLOW`
+
+Runs the downstream branch once for each item in a collection
+
+No parameters are declared.
+
+### Collect
+
+**ID** `COLLECT` · **Type** `FLOW`
+
+Collects all results from a For Each into one ordered list
+
+No parameters are declared.
+
+### Merge Branches
+
+**ID** `MERGE_BRANCHES` · **Type** `FLOW`
+
+Waits for all upstream branches, then passes their outputs downstream as one object
+
+No parameters are declared.
+
+### Object If Condition
+
+**ID** `OBJECT_IF_CONDITION` · **Type** `FLOW`
+
+Routes an object through a true or false output
+
+| Parameter | Form field | Required | Initial value | Description |
+| --- | --- | --- | --- | --- |
+| `content_type_id` | `IntegerField` | Yes | — | Model |
+| `filters` | `JSONField` | No | Dynamic | Filters |
+
+### List count condition
+
+**ID** `LIST_COUNT_CONDITION` · **Type** `FLOW`
 
 Check whether the number of elements in a list satisfies a condition
 
-| Field | Value |
-| --- | --- |
-| `type` | `FLOW` |
-| `icon` | `fa-solid fa-code-branch` |
-
-## Object Action Trigger
-
-**ID** `OBJECT_ACTION`
-
-Triggers a workflow when a user clicks a button on a particular object.
-
-| Field | Value |
-| --- | --- |
-| `type` | `TRIGGER` |
-| `icon` | `fa-solid fa-bolt` |
+| Parameter | Form field | Required | Initial value | Description |
+| --- | --- | --- | --- | --- |
+| `field` | `CharField` | Yes | — | Use a path on the incoming data, for example status or input.item.list. |
+| `operator` | `ChoiceField` | Yes | `'exact'` | Operator<br>Choices: `exact`, `not_exact`, `greater_than`, `less_than`, `greater_than_or_equal`, `less_than_or_equal` |
+| `value` | `IntegerField` | Yes | — | The value to compare against. |
