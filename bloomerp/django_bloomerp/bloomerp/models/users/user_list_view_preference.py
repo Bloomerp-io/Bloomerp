@@ -18,15 +18,9 @@ from bloomerp.permissions.manager import UserPolicyManager
 if TYPE_CHECKING:
     from bloomerp.models.users.user import AbstractBloomerpUser
 
-def get_default_display_fields() -> dict:
-    """Returns the default display_fields structure for the UserListViewPreference model.
-
-    Returns:
-        dict: A dictionary with view types as keys and empty lists as values.
-              Structure: {"table": [], "kanban": [], "calendar": []}
-              Each list contains ApplicationField IDs in display order.
-    """
-    return {view_type.id: [] for view_type in DATAVIEW_REGISTRY.values()}
+def get_default_display_fields() -> dict[str, list[int]]:
+    """Leave new view types unconfigured until they receive their first field selection."""
+    return {}
 
 
 class UserListViewPreference(DefaultFiltersMixin, BaseViewPreference):
@@ -153,11 +147,12 @@ class UserListViewPreference(DefaultFiltersMixin, BaseViewPreference):
         with transaction.atomic():
             for data_view in default_dataviews:
                 display_fields = get_default_display_fields()
-                display_fields[data_view.view_type] = cls._resolve_field_ids(
-                    data_view.display_fields,
-                    fields_by_name=fields_by_name,
-                    accessible_field_ids=accessible_field_ids,
-                )
+                if data_view.display_fields or "display_fields" in data_view.model_fields_set:
+                    display_fields[data_view.view_type] = cls._resolve_field_ids(
+                        data_view.display_fields,
+                        fields_by_name=fields_by_name,
+                        accessible_field_ids=accessible_field_ids,
+                    )
                 options = {
                     data_view.view_type: cls._resolve_data_view_options(
                         data_view,
