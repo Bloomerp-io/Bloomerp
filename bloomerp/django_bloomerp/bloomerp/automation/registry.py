@@ -66,11 +66,16 @@ WORKFLOW_NODE_TYPE_METADATA = {
 
 
 class WorkflowNodeDefinition(RegistryDefinition):
-    """Connect a workflow-builder entry to the executor that runs it.
+    """A `WorkflowNodeDefinition` describes a reusable trigger, action, or flow node.
 
-    Use the node ID as the stable subtype stored by workflows. The executor
-    supplies the node's configuration form, input and output contracts, and
-    ports.
+    Register the definition once in `WORKFLOW_NODE_REGISTRY`. Each
+    `WorkflowNode` stores the definition's `id` in `sub_type` and keeps its
+    own `parameters`. For example, two **Send Email** nodes can use the same
+    definition with different recipients and subjects.
+
+    The definition identifies the executor class that implements the node's
+    behavior. The executor also defines its configuration form, input
+    requirements, output schema, and output ports.
 
     <!--START_BLOOMERP_EXAMPLE title="Register an action that extracts a title" kind="extension"-->
     An action consumes the incoming payload and returns its output for the
@@ -142,12 +147,94 @@ class WorkflowNodeDefinition(RegistryDefinition):
     WORKFLOW_NODE_REGISTRY.register(add_days.id, add_days)
     ```
     <!--END_BLOOMERP_EXAMPLE-->
+
+    <!--START_BLOOMERP_EXAMPLE title="Define output ports from a configuration mapping" kind="extension"-->
+    Suppose a workflow routes tickets by team. Each workflow can configure
+    its own teams, so the node needs one output port per configured team.
+
+    Set `output_port_keys_parameter="teams"` to name the form field that
+    holds the mapping. In `{"teams": {"sales": "Sales", "support": "Technical support"}}`,
+    the keys `sales` and `support` are port IDs. This executor uses the
+    values as display labels.
+
+    - `get_output_ports()` creates the ports from the configured teams.
+    - `output_port_keys_parameter` tells the builder which keys to check
+      when saving edges. Removing `support` from `teams` also removes its
+      outgoing connections from the next save. Changing only its label
+      preserves those connections.
+    - `execute()` returns a `RouteResult` with the matching port ID and
+      the original ticket.
+
+    ```python
+    from typing import Any
+
+    from django import forms
+
+    from bloomerp.automation.base_executor import BaseExecutor, NodeExecutionError
+    from bloomerp.automation.ports import WorkflowNodeOutputPort
+    from bloomerp.automation.registry import WORKFLOW_NODE_REGISTRY, WorkflowNodeDefinition
+    from bloomerp.automation.results import RouteResult
+    from bloomerp.form_fields.mapping_field import MappingField
+
+
+    class TeamConfig(forms.Form):
+        '''Map stable team IDs to the labels shown in the builder.'''
+
+        teams = MappingField(
+            left_field=forms.RegexField(r"^[A-Za-z0-9][A-Za-z0-9_-]*$", max_length=100),
+        )
+
+
+    class RouteByTeamExecutor(BaseExecutor):
+        '''Route a ticket to the team identified by its team field.'''
+
+        config_form = TeamConfig
+
+        @classmethod
+        def get_output_ports(
+            cls, config: dict[str, Any] | None = None
+        ) -> tuple[WorkflowNodeOutputPort, ...]:
+            '''Expose one port per team, or no ports for an empty draft.'''
+            teams = (config or {}).get("teams", {})
+            return tuple(
+                WorkflowNodeOutputPort(id=key, label=label)
+                for key, label in teams.items()
+            )
+
+        def execute(self, trigger_data: dict[str, Any]) -> RouteResult:
+            '''Forward the ticket through the matching team port.'''
+            team = trigger_data.get("team")
+            if not isinstance(team, str) or team not in self.config.get("teams", {}):
+                raise NodeExecutionError("The ticket has no configured team.")
+            return RouteResult(port_id=team, output=trigger_data)
+
+
+    route_by_team = WorkflowNodeDefinition(
+        id="EXAMPLE_ROUTE_BY_TEAM",
+        type="FLOW",
+        name="Route by team",
+        description="Send a ticket to the branch for its assigned team.",
+        executor_cls=RouteByTeamExecutor,
+        output_port_keys_parameter="teams",
+    )
+    WORKFLOW_NODE_REGISTRY.register(route_by_team.id, route_by_team)
+
+    config = {"teams": {"sales": "Sales", "support": "Technical support"}}
+    ticket = {"id": 42, "team": "support"}
+    ports = route_by_team.get_output_ports(config)
+    assert [port.id for port in ports] == ["sales", "support"]
+    assert RouteByTeamExecutor(config).execute(ticket) == RouteResult("support", ticket)
+    ```
+
+    For a node with fixed ports, such as **If Condition**, declare
+    `output_ports` on the executor and leave `output_port_keys_parameter` unset.
+    <!--END_BLOOMERP_EXAMPLE-->
     """
 
     model_config = ConfigDict(frozen=True)
     _positional_fields = ("id", "type", "name", "description", "executor_cls", "icon")
 
-    id: str = Field(description="Stable node ID stored in workflows.")
+    id: str = Field(description="Stable identifier stored in WorkflowNode.sub_type.")
     type: SkipValidation[WorkflowNodeType] = Field(
         description="Category for the editor and execution engine, validated during registration."
     )
@@ -160,7 +247,11 @@ class WorkflowNodeDefinition(RegistryDefinition):
     icon: Optional[str] = Field(default=None, description="Icon shown beside the node.")
 
     output_port_keys_parameter: str | None = Field(
-        default=None, description="Configuration mapping whose keys identify the node's output ports."
+        default=None,
+        description=(
+            "Name of the parameter that maps output port IDs to values. "
+            "When saving, the builder keeps only edges whose port IDs are keys in this mapping."
+        ),
     )
 
     def get_output_ports(
@@ -278,7 +369,15 @@ WORKFLOW_NODES = [
         """,
     ),
     WorkflowNodeDefinition("SQL_QUERY", "ACTION", "SQL Query", "Execute a raw SQL query against the database", SqlQueryActionExecutor, "fa-solid fa-database"),
-    WorkflowNodeDefinition("COMPUTE", "ACTION", "Compute", "Compute a value using a custom Python function", ComputeExecutor, "fa-solid fa-calculator"),
+    WorkflowNodeDefinition(
+        "COMPUTE",
+        "ACTION",
+        "Compute",
+        "Compute a value using a custom Python function",
+        ComputeExecutor,
+        "fa-solid fa-calculator",
+        documentation="The executor requires an `expression` parameter containing a Python expression.",
+    ),
     WorkflowNodeDefinition("HUMAN_IN_THE_LOOP", "ACTION", "Human in the Loop", "Pauses the workflow and waits for a human to provide input", HumanInTheLoopExecutor, "fa-solid fa-hand-paper"),
     WorkflowNodeDefinition("WAIT", "ACTION", "Wait", "Pauses the workflow for a certain amount of seconds", WaitExecutor, "fa-solid fa-clock"),
     WorkflowNodeDefinition(

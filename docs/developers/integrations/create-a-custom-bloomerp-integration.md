@@ -102,14 +102,18 @@ The connection model resolves ownership and prepares the context. The same metho
 runs a collection operation for the store or a record operation for a single product.
 
 ```python
+from typing import TYPE_CHECKING
+
 from django.contrib.auth.base_user import AbstractBaseUser
 
-from apps.shopify.models import ShopifyProduct
 from bloomerp.integrations.definition import INTEGRATION_REGISTRY
 from bloomerp.models.integrations import BloomerpIntegrationConnection
 
+if TYPE_CHECKING:
+    from apps.shopify.models import ShopifyProduct
 
-def publish_product(product: ShopifyProduct, actor: AbstractBaseUser) -> None:
+
+def publish_product(product: "ShopifyProduct", actor: AbstractBaseUser) -> None:
     '''Push a product through its store connection using the acting user's grant.'''
     definition = INTEGRATION_REGISTRY.get("shopify")
     if definition is None:

@@ -33,72 +33,7 @@ account and determines which features are available for that connection.
 | `transport_ready` | `bool` | `False` | Whether the provider transport is ready to connect. |
 | `config_schema` | `type[IMConnectionConfiguration]` | `IMConnectionConfiguration` | Pydantic model used to validate provider connection settings. |
 
-### Register a draft messaging provider
-
-Reuse the existing draft Slack adapter as a scaffold. The definition stays
-unavailable for transport while connection validation is being
-implemented.
-
-```python
-from bloomerp.communication.builtins.instant_messaging.builtins.slack import SlackAdapter, SlackConnectionConfiguration
-from bloomerp.communication.builtins.instant_messaging.definition import IMProviderDefinition
-from bloomerp.communication.builtins.instant_messaging.registry import IM_PROVIDER_REGISTRY
-
-
-class ReviewChatAdapter(SlackAdapter):
-    '''Identify the draft adapter for the review chat integration.'''
-
-    provider_key = "example_review_chat"
-
-
-review_chat = IMProviderDefinition(
-    id=ReviewChatAdapter.provider_key,
-    display_name="Review chat",
-    icon="fa-solid fa-comments",
-    address_field="id",
-    adapter_class=ReviewChatAdapter,
-    config_schema=SlackConnectionConfiguration,
-    transport_ready=False,
-)
-IM_PROVIDER_REGISTRY.register("EXAMPLE_REVIEW_CHAT", review_chat)
-```
-
-### Add a field to the messaging setup form
-
-Use a connection schema subclass to collect an extra setting. The adapter
-can read it from the validated connection configuration.
-
-```python
-from pydantic import Field
-
-from bloomerp.communication.builtins.instant_messaging.builtins.slack import SlackAdapter, SlackConnectionConfiguration
-from bloomerp.communication.builtins.instant_messaging.definition import IMProviderDefinition
-from bloomerp.communication.builtins.instant_messaging.registry import IM_PROVIDER_REGISTRY
-
-
-class SupportChatSettings(SlackConnectionConfiguration):
-    '''Collect the channel that belongs to the support team.'''
-
-    support_channel: str = Field(min_length=1, title="Support channel")
-
-
-class SupportChatAdapter(SlackAdapter):
-    '''Identify the draft adapter for support chat connections.'''
-
-    provider_key = "example_support_chat"
-
-
-support_chat = IMProviderDefinition(
-    id=SupportChatAdapter.provider_key,
-    display_name="Support chat",
-    icon="fa-solid fa-headset",
-    address_field="id",
-    adapter_class=SupportChatAdapter,
-    config_schema=SupportChatSettings,
-    transport_ready=False,
-)
-IM_PROVIDER_REGISTRY.register("EXAMPLE_SUPPORT_CHAT", support_chat)
-```
+[Create a custom IM provider](create-a-custom-im-provider.md)
 
 ## Bloomerp
 

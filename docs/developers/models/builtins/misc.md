@@ -373,6 +373,7 @@ Store a short-lived, single-use authorization code for PKCE exchange.
 | `resource` | `TextField` | `resource` | No | — |
 | `scope` | `CharField` | `scope` | No | — |
 | `code_challenge` | `CharField` | `code_challenge` | No | — |
+| `access_duration_days` | `PositiveSmallIntegerField` | `access_duration_days` | No | — |
 | `expires_at` | `DateTimeField` | `expires_at` | No | — |
 
 ## Policy
