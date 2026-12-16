@@ -1,11 +1,15 @@
 from datetime import date
 
+from django.core.exceptions import ValidationError
 from django.db.models import Q
 
 from bloomerp.field_types.builtins.relations import REL_NOT_IN_LOOKUP
-from bloomerp.lookups.builtins.not_in import NOT_IN
+from bloomerp.filters.compiler import compile_condition, resolve_condition
+from bloomerp.filters.definition import FilterCondition
+from bloomerp.lookups.builtins.not_in import CHOICE_NOT_IN, NOT_IN
 from bloomerp.lookups.definition import CompiledLookup, CompiledSQL, SQLLookupContext
 from bloomerp.models.document_templates.document_template import DocumentTemplate
+from bloomerp.models.project_management.todo import Todo, TodoStatus
 from bloomerp.tests.base import (
     BloomerpLookupTestCase,
     LookupScenario,
@@ -143,3 +147,88 @@ class TestRelationNotInLookup(BloomerpLookupTestCase):
                 python_evaluations=[PythonEvaluation(actual=country_ids[0], expected=True)],
             ),
         ]
+
+
+
+class TestChoiceNotInLookup(BloomerpLookupTestCase):
+    """Cover native choice values on the actual To-do fields."""
+
+    lookup = CHOICE_NOT_IN
+
+    def get_test_scenarios(self) -> list[LookupScenario]:
+        """Run form cleaning and the usual predicate checks on status and effort."""
+        statuses = ("completed", "duplicate", "cancelled")
+        return [
+            LookupScenario(
+                name="To-do status excludes every selected status",
+                application_field=lambda: self.get_application_field("status", Todo),
+                field_path="status",
+                expression="not_in",
+                form_value=list(statuses),
+                expected_cleaned_form_value=list(statuses),
+                value=statuses,
+                expected_lookup=CompiledLookup(predicate=~Q(status__in=statuses)),
+                python_evaluations=[
+                    PythonEvaluation(actual="completed", expected=False),
+                    PythonEvaluation(actual="scoped", expected=True),
+                ],
+            ),
+            LookupScenario(
+                name="To-do effort preserves integers and does not exclude null",
+                application_field=lambda: self.get_application_field("effort", Todo),
+                field_path="effort",
+                expression="not_in",
+                form_value=["1", "4"],
+                expected_cleaned_form_value=[1, 4],
+                value=[1, 4],
+                expected_lookup=CompiledLookup(predicate=~Q(effort__in=(1, 4))),
+                python_evaluations=[
+                    PythonEvaluation(actual=1, expected=False),
+                    PythonEvaluation(actual=2, expected=True),
+                    PythonEvaluation(actual=None, expected=True),
+                ],
+            ),
+            LookupScenario(
+                name="No choice selected is not restrictive",
+                application_field=lambda: self.get_application_field("effort", Todo),
+                field_path="effort",
+                expression="nin",
+                form_value=[],
+                expected_cleaned_form_value=[],
+                value=[],
+                expected_lookup=CompiledLookup(predicate=~Q(effort__in=())),
+            ),
+        ]
+
+    def test_choice_binding_uses_the_same_editor_and_compiler(self) -> None:
+        """Resolve the real choice fields and reject undeclared choices and plain text."""
+        condition = FilterCondition(field_path="effort", lookup_id="not_in", value=["1", "4"])
+        field, _, lookup, value = resolve_condition(condition, model=Todo)
+        editor = lookup.get_form_factory()(field.context)
+        self.assertTrue(editor.widget.allow_multiple_selected)
+        self.assertEqual(value, [1, 4])
+        self.assertEqual(
+            compile_condition(condition, model=Todo).predicate,
+            ~Q(effort__in=(1, 4)),
+        )
+        with self.assertRaises(ValidationError):
+            resolve_condition(condition.model_copy(update={"value": ["bogus"]}), model=Todo)
+        with self.assertRaises(ValidationError):
+            resolve_condition(condition.model_copy(update={"field_path": "title"}), model=Todo)
+
+
+    def test_choice_filters_return_the_expected_todos(self) -> None:
+        """Exercise status and nullable integer exclusions against saved records."""
+        kept = Todo.objects.create(title="Kept", status=TodoStatus.SCOPED, effort=None)
+        larger = Todo.objects.create(title="Larger", status=TodoStatus.SCOPED, effort=4)
+        excluded = Todo.objects.create(title="Excluded", status=TodoStatus.CANCELLED, effort=2)
+        queryset = Todo.objects.filter(pk__in=[kept.pk, larger.pk, excluded.pk])
+        for path, values, expected in (
+            ("status", ["completed", "duplicate", "cancelled"], {kept.pk, larger.pk}),
+            ("effort", ["2", "4"], {kept.pk}),
+            ("effort", [], {kept.pk, larger.pk, excluded.pk}),
+        ):
+            with self.subTest(path=path, values=values):
+                condition = FilterCondition(field_path=path, lookup_id="not_in", value=values)
+                predicate = compile_condition(condition, model=Todo).predicate
+                self.assertEqual(set(queryset.filter(predicate).values_list("pk", flat=True)), expected)
