@@ -31,6 +31,7 @@ if TYPE_CHECKING:
     from bloomerp.models.users.user_list_view_preference import UserListViewPreference
 
 CALENDAR_PAGE_SIZE = 5
+CALENDAR_COLOUR_OPTION_LIMIT = 200
 CALENDAR_VIEW_MODES = {"day", "week", "month", "year", "list"}
 from .grouping import CALENDAR_COLORS, calendar_group_color, readable_calendar_groups
 
@@ -679,6 +680,43 @@ class CalendarDataviewRenderer(UnscheduledDataviewMixin, BaseDataviewRenderer):
             return None
         return model_field if model_field.is_relation else None
 
+    def colour_mapping_choices(self) -> dict[str, str]:
+        """Offer readable grouping values without constructing calendar events."""
+        field = self.get_color_field(self.state.fields, self.options)
+        if field is None:
+            return {}
+        try:
+            model_field = self.state.model._meta.get_field(field.field)
+        except FieldDoesNotExist:
+            return {}
+        manager = UserPolicyManager(self.state.request.user)
+        queryset = manager.annotate_field_permissions(
+            self.state.queryset, [field], BloomerpPermission.VIEW,
+        ).filter(**{field_access_annotation_name(field): True})
+        if model_field.is_relation:
+            if model_field.related_model is None:
+                return {}
+            pks = queryset.order_by().values(field.field)
+            related = readable_calendar_groups(self.state.request.user, model_field.related_model)
+            return {
+                str(row.pk): str(row)
+                for row in related.filter(pk__in=pks).order_by("pk")[:CALENDAR_COLOUR_OPTION_LIMIT]
+            }
+        if not model_field.concrete:
+            return {}
+        values = queryset.order_by(field.field).values_list(field.field, flat=True).distinct()
+        choices = dict(model_field.flatchoices)
+        labels = {self._colour_key(value): str(label) for value, label in choices.items()}
+        for value in values[:CALENDAR_COLOUR_OPTION_LIMIT]:
+            label = _("Unassigned") if value in (None, "") else value
+            labels.setdefault(self._colour_key(value), str(label))
+        return labels
+
+    @staticmethod
+    def _colour_key(value: Any) -> str:
+        """Use persisted scalar values rather than translated choice labels."""
+        return "value:" + ("" if value in (None, "") else str(value))
+
     def _color_groups(self, obj: Model, field: ApplicationField | None) -> list[dict[str, str]]:
         """Return readable scalar or relation memberships, optionally narrowed to selected values."""
         if field is None:
@@ -693,6 +731,7 @@ class CalendarDataviewRenderer(UnscheduledDataviewMixin, BaseDataviewRenderer):
             label = self._display_value(obj, field)
             groups = [{
                 "value": label, "label": label,
+                "colour_key": self._colour_key(getattr(obj, field.field, None)),
                 "color_classes": calendar_group_color(label),
             }]
         else:
@@ -712,9 +751,14 @@ class CalendarDataviewRenderer(UnscheduledDataviewMixin, BaseDataviewRenderer):
                     .filter(pk=value.pk).exists() else []
                 )
             groups = [{
-                "value": str(item.pk), "label": str(item),
+                "value": str(item.pk), "label": str(item), "colour_key": str(item.pk),
                 "color_classes": calendar_group_color(str(item.pk), relation=True),
             } for item in members]
+        if field.field == getattr(self.options, "color_grouping_field", None):
+            colours = getattr(self.options, "event_colouring", {})
+            for group in groups:
+                if colour := colours.get(group["colour_key"]):
+                    group["colour"] = colour
         groups = [group for group in groups if allowed is None or group["value"] in allowed]
         preferred = self.state.request.GET.get("calendar_color_preferred")
         return sorted(groups, key=partial(calendar_group_order, preferred=preferred))
@@ -769,7 +813,7 @@ class CalendarDataviewRenderer(UnscheduledDataviewMixin, BaseDataviewRenderer):
                 end_value = timezone.localtime(end_value)
             groups = self._color_groups(obj, color_field)
             for group in groups:
-                legend_groups[group["value"]] = group
+                legend_groups[group["colour_key"]] = group
             raw_events.append((obj, start_value, end_value, has_end_time, groups, event_start, event_end))
 
         events = []
@@ -802,6 +846,7 @@ class CalendarDataviewRenderer(UnscheduledDataviewMixin, BaseDataviewRenderer):
                 "all_day": not isinstance(start_value, datetime),
                 "color_group": groups[0]["label"] if groups else "",
                 "color_classes": groups[0]["color_classes"] if groups else CALENDAR_COLORS[0],
+                "colour": groups[0].get("colour", "") if groups else "",
                 "color_groups": groups,
                 "additional_color_groups": groups[1:],
                 "start_ms": GanttDataviewRenderer._to_milliseconds(start_datetime),
