@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from django import forms
 from django.db.models import Q
 
 from bloomerp.lookups.builtins.utils import (
@@ -9,8 +10,10 @@ from bloomerp.lookups.builtins.utils import (
     normalize_list_value,
 )
 from bloomerp.lookups.definition import (
+    BoundLookup,
     CompiledLookup,
     CompiledSQL,
+    FilterFieldContext,
     LookupDefinition,
     SQLLookupContext,
 )
@@ -62,3 +65,20 @@ NOT_IN = LookupDefinition(
     sql_factory=not_in_sql_factory,
     python_evaluator=not_in,
 )
+
+
+
+def choice_not_in_form_factory(context: FilterFieldContext) -> forms.Field:
+    """Render the declared choices and restore their native Django value types."""
+    if context.application_field is None:
+        raise ValueError("A choice lookup requires an application field")
+    model_field = context.application_field._get_model_field()
+    return forms.TypedMultipleChoiceField(
+        required=False,
+        choices=model_field.choices,
+        coerce=model_field.to_python,
+        widget=forms.SelectMultiple(attrs={"class": "input w-full"}),
+    )
+
+
+CHOICE_NOT_IN = BoundLookup(NOT_IN, form_factory=choice_not_in_form_factory)
