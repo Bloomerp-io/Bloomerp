@@ -68,7 +68,7 @@ Permission-filtered calendar dataview with day, week, month, year, and list mode
                 <div class="absolute right-0 z-30 mt-1 min-w-44 space-y-1 rounded-xl border border-gray-200 bg-white p-2 shadow-xs">
                     {% for legend_item in calendar_legend %}
                     <div class="flex items-center gap-2 text-xs text-dark">
-                        <span class="h-3 w-3 rounded border {{ legend_item.color_classes }}"></span>
+                        <span class="h-3 w-3 rounded border {{ legend_item.color_classes }}"{% if legend_item.colour %} style="background-color: {{ legend_item.colour }}; border-color: {{ legend_item.colour }};"{% endif %}></span>
                         <span class="truncate">{{ legend_item.label }}</span>
                     </div>
                     {% endfor %}

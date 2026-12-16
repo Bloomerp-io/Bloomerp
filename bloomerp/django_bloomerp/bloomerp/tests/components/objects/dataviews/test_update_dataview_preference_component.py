@@ -142,6 +142,18 @@ class TestUpdateDataviewPreferenceComponent(BloomerpComponentTestCase):
             "lane_colouring__value_0": "#123456",
         })
 
+    def _prepare_calendar_colouring(self, scenario: RequestScenario) -> None:
+        """Save a grouping and submit a custom color using indexed mapping rows."""
+        self._select_view("calendar")(scenario)
+        preference = self._preference()
+        preference.options = {"calendar": {"start_field": "date_joined", "color_grouping_field": "age"}}
+        preference.save(update_fields=["options"])
+        scenario.data.update({
+            "event_colouring__rows": ["0"],
+            "event_colouring__key_0": "value:20",
+            "event_colouring__value_0": "#123456",
+        })
+
     def _mapping_options_saved(self, _response: HttpResponse) -> bool:
         """Check that indexed mapping rows reach persisted typed options."""
         options = self._preference().options["kanban"]
@@ -401,7 +413,27 @@ class TestUpdateDataviewPreferenceComponent(BloomerpComponentTestCase):
                             "start_date_field": None,
                             "end_date_field": None,
                             "color_grouping_field": "age",
+                            "event_colouring": {},
                         }
+                    )
+                ),
+            ),
+            RequestScenario(
+                name="Persist a custom Calendar event color",
+                method="POST",
+                user=self.admin_user,
+                view_kwargs=self.view_kwargs,
+                prepare=self._prepare_calendar_colouring,
+                data={
+                    "dataview_options_view_type": "calendar",
+                    "start_field": "date_joined",
+                    "calendar_view_mode": "month",
+                    "color_grouping_field": "age",
+                },
+                expected=ExpectedResult(
+                    response_validators=self._preference_matches(
+                        lambda preference: preference.options["calendar"]["event_colouring"]
+                        == {"value:20": "#123456"}
                     )
                 ),
             ),

@@ -1258,12 +1258,17 @@ class TestCalendarDataView(BaseBloomerpTestCaseWithModels):
             UserListViewPreference,
             scope={"content_type_id": content_type.id},
         )
+        preference.options["calendar"]["event_colouring"] = {"value:alpha": "#123456"}
         preference.options["calendar"]["view_mode"] = "year"
         preference.save(update_fields=["options"])
         year_response = self.client.get(url, HTTP_HX_REQUEST="true")
         preference.options["calendar"]["view_mode"] = "list"
         preference.save(update_fields=["options"])
         list_response = self.client.get(url, HTTP_HX_REQUEST="true")
+        for coloured_response in (year_response, list_response):
+            soup = BeautifulSoup(coloured_response.content, "html.parser")
+            self.assertIn("border-color: #123456", soup.select_one("[data-calendar-event]")["style"])
+            self.assertIsNotNone(soup.select_one('details span[style*="background-color: #123456"]'))
         self.assertContains(year_response, today.strftime("%Y"), html=False)
         self.assertContains(list_response, "Conference", html=False)
 
