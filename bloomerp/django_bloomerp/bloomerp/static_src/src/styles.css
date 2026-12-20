@@ -115,6 +115,44 @@
   --border-strong: var(--color-secondary-300);
 }
 
+/* Christmas is opt-in and uses the light color scheme for existing widgets. */
+html[data-theme-preference="christmas"] {
+  --color-base: #f0f3ec;
+  --color-primary-50: #edf5ef;
+  --color-primary-100: #dfede3;
+  --color-primary-200: #bedcc7;
+  --color-primary-300: #98c4a6;
+  --color-primary-400: #6da883;
+  --color-primary-500: #23634b;
+  --color-primary: #23634b;
+  --color-primary-600: #1d5942;
+  --color-primary-700: #184c39;
+  --color-primary-800: #123c2d;
+  --color-primary-900: #0c2e21;
+  --color-primary-950: #081f17;
+  --christmas-cranberry: #9a3b49;
+  --christmas-gold: #c89556;
+}
+
+html[data-theme-preference="christmas"] #sidebar {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 152'%3E%3Cpath fill='%2323634b' fill-opacity='.07' d='m46 42 23 35H57l21 29H66l19 28H8l19-28H15l21-29H23zM108 8l30 45h-15l28 37h-15l24 34H56l24-34H65l28-37H78z'/%3E%3Cpath fill='%239a3b49' fill-opacity='.22' d='M108 0l1.2 4.8L114 6l-4.8 1.2L108 12l-1.2-4.8L102 6l4.8-1.2z'/%3E%3Ccircle cx='73' cy='29' r='2' fill='%23c89556' fill-opacity='.4'/%3E%3Ccircle cx='145' cy='26' r='2' fill='%23c89556' fill-opacity='.4'/%3E%3C/svg%3E"),
+    linear-gradient(165deg, #d6e8da 0%, #edf4eb 48%, #f5f0e7 100%);
+  background-position: right bottom, center;
+  background-repeat: no-repeat;
+  background-size: 10rem auto, cover;
+}
+
+html[data-theme-preference="christmas"] .workspace-main {
+  border-top: 3px solid var(--christmas-cranberry);
+}
+
+html[data-theme-preference="christmas"] [data-theme-option="christmas"][aria-checked="true"] {
+  background-color: var(--color-primary-50);
+  border-inline-start: 3px solid var(--christmas-gold);
+  color: var(--color-primary-800);
+}
+
 /* Dark-mode overrides for component classes that use @apply. */
 @layer utilities {
   .dark .card,
