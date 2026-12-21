@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+import re
+
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 from django import forms
 from django.db import models
 from django.db.models import QuerySet
 from django.utils.translation import gettext_lazy as _
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic.fields import FieldInfo
 
 from bloomerp.dataviews.definition import (
@@ -14,6 +16,8 @@ from bloomerp.dataviews.definition import (
     DataviewState,
     application_field_choices,
 )
+
+from bloomerp.form_fields.mapping_field import MappingField
 
 if TYPE_CHECKING:
     from bloomerp.models.application_field import ApplicationField
@@ -61,6 +65,9 @@ class CalendarDataView(LabeledDataview):
     color_grouping_field: str | None = Field(
         default=None, description="Field whose values determine event colors and the legend."
     )
+    event_colouring: dict[str, str] = Field(
+        default_factory=dict, description="Map calendar grouping values to six-digit hex colors."
+    )
     application_field_options: ClassVar[dict[str, Literal["single", "multiple"]]] = {
         "start_field": "single",
         "end_field": "single",
@@ -88,8 +95,52 @@ class CalendarDataView(LabeledDataview):
         return self
 
     @classmethod
+    def form_factory(cls, state: DataviewState) -> type[forms.Form]:
+        """Keep custom colors attached to the saved grouping field."""
+        base = super().form_factory(state)
+        previous = getattr(state.options, "color_grouping_field", None)
+
+        class CalendarOptionsForm(base):
+            def clean(self) -> dict[str, Any]:
+                """Reset stale colors when the grouping field changes."""
+                cleaned = super().clean()
+                if cleaned.get("color_grouping_field") != previous:
+                    cleaned["event_colouring"] = {}
+                return cleaned
+
+        return CalendarOptionsForm
+
+    @field_validator("event_colouring")
+    @classmethod
+    def validate_event_colours(cls, value: dict[str, str]) -> dict[str, str]:
+        """Accept only safe six-digit CSS hex colors for calendar items."""
+        if any(not re.fullmatch(r"#[0-9a-fA-F]{6}", colour) for colour in value.values()):
+            raise ValueError("Event colors must use six-digit hex colors, such as #336699.")
+        return value
+
+    @classmethod
     def create_form_field(cls, name: str, field_info: FieldInfo, state: DataviewState) -> forms.Field | None:
         """Offer readable temporal fields for timed and exclusive date-only ranges."""
+        if name == "event_colouring":
+            from .renderer import CalendarDataviewRenderer
+
+            renderer = CalendarDataviewRenderer(state)
+            groups = renderer.colour_mapping_choices()
+            saved = getattr(state.options, name, {})
+            for key in saved:
+                groups.setdefault(key, key)
+            return MappingField(
+                left_field=forms.CharField(
+                    strip=False, widget=forms.Select(choices=[("", _("Choose value")), *groups.items()])
+                ),
+                right_field=forms.RegexField(
+                    regex=r"\A#[0-9a-fA-F]{6}\Z",
+                    widget=forms.TextInput(attrs={"type": "color"}),
+                ),
+                required=False,
+                label=_("Event colors"),
+                help_text=_("Choose a color grouping first, then assign colors to its values."),
+            )
         application_fields = state.accessible_fields
         field_options = {
             "start_field": (
