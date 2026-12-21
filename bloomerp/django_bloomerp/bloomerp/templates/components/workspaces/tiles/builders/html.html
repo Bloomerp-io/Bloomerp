@@ -7,5 +7,6 @@
      hx-trigger="change delay:350ms"
      hx-target="#tile-preview-section"
      hx-swap="outerHTML">
+    <input type="hidden" name="_tile_form" value="1">
     {{ form.html|as_crispy_field }}
 </div>

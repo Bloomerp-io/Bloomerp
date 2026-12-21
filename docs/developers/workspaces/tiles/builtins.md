@@ -4,11 +4,25 @@
 
 ## TileTypeDefinition
 
-Connect a workspace tile’s picker entry to its configuration and renderer.
+A `TileTypeDefinition` registers a tile type in `TILE_TYPE_REGISTRY`.
+The definition supplies the picker label, icon and description. Its ID
+identifies the type. The [Data View](#data-view) entry uses `DATAVIEW_TILE`.
 
-The module or model supplies an instance of the registered configuration.
-Workspace layouts reference that instance by its tile ID. The registry
-key identifies the tile type itself.
+- `model` (`DataViewTileConfig`) validates the settings for one tile
+  and defines how to edit them. A Data View stores the chosen model's
+  content type ID in `content_type_id`.
+- `render_cls` (`DataViewTileRenderer`) uses the validated configuration
+  and the current request to generate the preview and workspace HTML.
+
+The default editor builds a Django form from the model's scalar fields.
+Data View overrides `get_form()` to offer a permission-aware model picker
+and load saved views for the selected model. See the [editor hooks](create-a-custom-tile-type.md#customize-the-form)
+for the other ways a configuration can customize the builder.
+
+A module or model can configure several tiles of the same type. The
+`Todo` model defines both **Number of todos** and **Open todos** as
+analytics tiles. A workspace layout selects one by its configuration ID,
+for example `LayoutItem(id="todos:number_of_todos")`.
 
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -16,10 +30,9 @@ key identifies the tile type itself.
 | `name` | `str` | Required | Name shown in the tile picker. |
 | `description` | `str` | Required | Summary of what the tile displays or does. |
 | `icon` | `str` | `''` | Icon shown in the tile picker. |
-| `form_cls` | `Optional[Type[Form]]` | `None` | Django form class used to edit this tile. |
 | `model` | `Optional[Type[BaseTileConfig]]` | `None` | Pydantic configuration class used to validate saved tile settings. |
 | `render_cls` | `Optional[Type[BaseTileRenderer]]` | `None` | Renderer class used to render a configured tile. |
-| `filter_fields_factory` | `Callable[[BaseTileConfig], list[FilterField]]` | `TileTypeDefinition.<lambda>` | Callback that exposes a configured tile's workspace filter fields. |
+| `filter_fields_factory` | `Callable[[BaseTileConfig], list[FilterField]]` | `TileTypeDefinition.<lambda>` | Takes a tile configuration and returns the fields available in the workspace filter editor. For example, the **Number of todos** tile declares `AnalyticsTileFilter(field="status", type="text")` in `filters`. The factory exposes `status` so a workspace filter can limit the count to completed todos. The default callback returns an empty list. |
 
 [Create a custom tile type](create-a-custom-tile-type.md)
 
@@ -180,9 +193,9 @@ Display an HTML template with optional SQL result rows.
 
 **ID** `FORM_TILE`
 
-Displays a form, containing inputs, etc.
+Select a form for the workspace.
 
-The configuration identifies an existing Bloomerp form through its string `form_id`. The current builder displays a form picker, but saving the selection and rendering the form are unimplemented.
+The builder stores the selected BloomERP form’s UUID in `form_id`. Rendering the form in the workspace is not yet implemented.
 
 | Field | Value |
 | --- | --- |
@@ -197,4 +210,4 @@ The configuration identifies an existing Bloomerp form through its string `form_
 | `description` | `str \| None` | `None` | — |
 | `icon` | `str \| None` | `None` | — |
 | `filter_shared_keys` | `dict[str, str \| None]` | `{}` | Workspace filter aliases by field name. Omitted fields share by name; null keeps a field tile-specific. |
-| `form_id` | `str` | Required | — |
+| `form_id` | `str` | Required | UUID of an existing BloomERP form as a string. For a saved `Form` instance, use `form_id=str(form.pk)`. |

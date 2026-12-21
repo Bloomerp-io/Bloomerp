@@ -12,6 +12,9 @@ below.
 
 ![Todos & Initiatives workspace with todo counts, shortcuts and charts showing work by status](../../img/workspaces/todos-and-initiatives.png)
 
+See [When to use a workspace](when-to-use-a-workspace.md) for a comparison
+with data views, detail views and custom module views.
+
 ## Layout composition
 
 A `WorkspaceLayout` contains an ordered list of `LayoutRow` objects. Each row
@@ -77,4 +80,5 @@ a filter with a compatible `owner` field on another tile. Setting
 
 - [Add a module workspace](add-a-module-workspace.md)
 - [Tiles](tiles/index.md)
+- [When to use a workspace](when-to-use-a-workspace.md)
 <!-- END GENERATED: topic-index -->

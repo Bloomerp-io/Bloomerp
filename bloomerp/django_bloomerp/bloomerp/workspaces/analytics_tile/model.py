@@ -2,16 +2,17 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Callable, Literal, Self, Optional, Type
+from typing import TYPE_CHECKING, Any, Callable, Literal, Optional, Self, Type
 
 from django.apps import apps
 from django.core.exceptions import FieldDoesNotExist
 from django.db import models
 from django.forms import BooleanField, CharField, ChoiceField, Field, Form
-from django.http import QueryDict
+from django.http import HttpRequest, HttpResponse, QueryDict
 from django.utils.translation import gettext_lazy as _
 from enum import Enum
 from pydantic import BaseModel, Field as PydanticField, GetJsonSchemaHandler, field_validator
+from pydantic.experimental.missing_sentinel import MISSING
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import CoreSchema
 
@@ -28,10 +29,11 @@ from bloomerp.workspaces.analytics_tile.utils import (
     get_formatter_choices,
     to_primitive_field_type,
 )
-from bloomerp.workspaces.base import BaseTileConfig, TileOperationDefinition, TileOperationHandler, TileOperationHandlerRespone
+from bloomerp.workspaces.base import BaseTileConfig, tile_action
 from django import forms
 
 if TYPE_CHECKING:
+    from bloomerp.views.mixins.wizard_mixin import WizardStep
     from bloomerp.models.application_field import ApplicationField
     from bloomerp.workspaces.base import BaseTileRenderer
 
@@ -505,12 +507,26 @@ class FieldConfig(BaseModel):
 
 class AnalyticsTileConfig(BaseTileConfig):
     """Session-backed configuration for an analytics tile being built."""
+    builder_template_name = "components/workspaces/tiles/builders/analytics.html"
 
     query: str = PydanticField(description="Read-only SQL query supplying the tile's data. Selected field names must match columns or aliases returned by this query.")
     type: str = PydanticField(description="Analytics subtype key. Select the matching oneOf branch for its field slots and options.")
     fields: dict[str, list[FieldConfig]] = PydanticField(default_factory=dict, description="Selected query columns grouped by the chosen subtype's field slots.")
     opts: dict = PydanticField(default_factory=dict, description="Tile-level display options for the chosen analytics subtype.")
     filters: list[AnalyticsTileFilter] = PydanticField(default_factory=list, description="Columns available to interactive tile/workspace filters, as a list of {field, type, shared_key?} registrations. These are not active conditions: do not put lookup/operator/value here or use fields.filter. Conditions are supplied by the filter UI at request time and applied to the SQL result via SELECT * FROM (query) ... WHERE ..., after SQL aggregation. For a permanent restriction or filtering rows before COUNT/GROUP BY, put the predicate in query's WHERE clause. An empty list exposes no interactive filter columns.", examples=[[{"field": "department", "type": "text"}]])
+
+    @classmethod
+    def get_builder_steps(cls) -> list[WizardStep]:
+        """Collect the required query before choosing chart fields."""
+        from bloomerp.forms.workspaces import sql_query_step
+
+        return [sql_query_step(cls, required=True, description=_("Select or enter a query for your analytics tile"))]
+
+    def get_builder_context(self, request: HttpRequest, state: dict[str, Any]) -> dict[str, Any] | HttpResponse:
+        """Prepare the analytics editor controls for the current draft."""
+        from bloomerp.workspaces.analytics_tile.render import analytics_builder_context
+
+        return analytics_builder_context(self, request, state)
 
     @classmethod
     def __get_pydantic_json_schema__(
@@ -564,269 +580,84 @@ class AnalyticsTileConfig(BaseTileConfig):
             filters=[],
         )
     
-    @classmethod
-    def get_operation(cls, operation: str):
-        """Returns the operation definition for an analytics builder action."""
+    @tile_action
+    def set_type(self, tile_type: str) -> None:
+        """Switch visualization type without clearing other settings."""
+        AnalyticsTileType.from_key(tile_type)
+        self.type = tile_type
 
-        return {
-            "set_type": TileOperationDefinition(
-                SetTypeOperation,
-                SetTypeHandler,
-            ),
-            "set_opts": TileOperationDefinition(
-                SetOptsOperation,
-                SetOptsHandler,
-            ),
-            "set_field_opts": TileOperationDefinition(
-                SetFieldOptsOperation,
-                SetFieldOptsHandler,
-            ),
-            "add_field": TileOperationDefinition(
-                AddFieldOperation,
-                AddFieldHandler,
-            ),
-            "remove_field": TileOperationDefinition(
-                RemoveFieldOperation,
-                RemoveFieldHandler,
-            ),
-            "add_filter": TileOperationDefinition(
-                AddFilterOperation,
-                AddFilterHandler,
-            ),
-            "set_filter_shared_key": TileOperationDefinition(
-                SetFilterSharedKeyOperation, SetFilterSharedKeyHandler,
-            ),
-            "remove_filter": TileOperationDefinition(
-                RemoveFilterOperation,
-                RemoveFilterHandler,
-            ),
-        }[operation]
+    @tile_action
+    def set_opts(self, opts: dict[str, str]) -> None:
+        """Replace global visualization options."""
+        self.opts = opts
 
-# -------------------------------
-# State management
-# -------------------------------
+    @tile_action
+    def set_field_opts(self, field_id: str, draggable_field_id: str, opts: dict[str, str]) -> None:
+        """Replace the options for a selected output field."""
+        for selected in self.fields.get(draggable_field_id, []):
+            if selected.name == field_id:
+                selected.opts = opts
+                return
+        raise ValueError(_("Field does not exist"))
 
-class SetTypeOperation(BaseModel):
-    """Payload for switching the analytics tile type."""
+    @tile_action
+    def add_field(self, field_id: str, draggable_field_id: str) -> None:
+        """Add a query output column to a slot, respecting its selection limit."""
+        slots = AnalyticsTileType.from_key(self.type).fields
+        slot = next((item for item in slots if item.key == draggable_field_id), None)
+        if slot is None:
+            raise ValueError(_("Field slot does not exist"))
+        previous = self.fields.get(slot.key, []) if slot.allow_multiple else []
+        selected = [item for item in previous if item.name != field_id]
+        selected.append(FieldConfig(name=field_id, opts={}))
+        self.fields[slot.key] = selected
 
-    tile_type: str
-
-class SetTypeHandler(TileOperationHandler):
-    """Updates the selected analytics tile type without clearing configuration."""
-
-    @staticmethod
-    def handle(config: AnalyticsTileConfig, data: SetTypeOperation):
-        AnalyticsTileType.from_key(data.tile_type)
-        config.type = data.tile_type
-
-        return TileOperationHandlerRespone(
-            config,
-            _("Tile type updated"),
-        )
-
-class SetOptsOperation(BaseModel):
-    """Payload for updating global analytics tile options."""
-
-    opts: dict[str, str]
-
-class SetOptsHandler(TileOperationHandler):
-    """Persists global analytics tile option values."""
-
-    @staticmethod
-    def handle(config: AnalyticsTileConfig, data: SetOptsOperation):
-        config.opts = data.opts or {}
-
-        return TileOperationHandlerRespone(
-            config,
-            _("Options updated"),
-        )
-
-class SetFieldOptsOperation(BaseModel):
-    """Payload for updating options on a selected analytics field."""
-
-    field_id: str
-    draggable_field_id: str
-    opts: dict[str, str]
-
-class SetFieldOptsHandler(TileOperationHandler):
-    """Persists option values for one selected analytics field."""
-
-    @staticmethod
-    def handle(config: AnalyticsTileConfig, data: SetFieldOptsOperation):
-        fields = dict(config.fields or {})
-        existing_fields = list(fields.get(data.draggable_field_id) or [])
-
-        for field in existing_fields:
-            if field.name == data.field_id:
-                field.opts = data.opts or {}
-                config.fields = fields
-                return TileOperationHandlerRespone(
-                    config,
-                    _("Field options updated"),
-                )
-
-        return TileOperationHandlerRespone(
-            config,
-            _("Field does not exist"),
-            "error",
-        )
-
-class AddFieldOperation(BaseModel):
-    """Payload for attaching one output field to a tile field slot."""
-
-    field_id: str
-    draggable_field_id: str
-
-class AddFieldHandler(TileOperationHandler):
-    """Adds or replaces a selected output field on a tile field slot."""
-
-    @staticmethod
-    def handle(config: AnalyticsTileConfig, data: AddFieldOperation):
-        fields = dict(config.fields or {})
-        tile_type_definition = AnalyticsTileType.from_key(config.type)
-        draggable_field_definition = next(
-            (field for field in tile_type_definition.fields if field.key == data.draggable_field_id),
-            None,
-        )
-
-        if draggable_field_definition is None:
-            return TileOperationHandlerRespone(
-                config,
-                _("Field slot does not exist"),
-                "error",
-            )
-
-        field_config = FieldConfig(
-            name=data.field_id,
-            opts={},
-        )
-
-        existing_fields = list(fields.get(data.draggable_field_id) or [])
-        existing_fields = [field for field in existing_fields if field.name != data.field_id]
-
-        if draggable_field_definition.allow_multiple:
-            existing_fields.append(field_config)
-            fields[data.draggable_field_id] = existing_fields
+    @tile_action
+    def remove_field(self, field_id: str, draggable_field_id: str) -> None:
+        """Remove a column and drop its slot when empty."""
+        selected = [item for item in self.fields.get(draggable_field_id, []) if item.name != field_id]
+        if selected:
+            self.fields[draggable_field_id] = selected
         else:
-            fields[data.draggable_field_id] = [field_config]
+            self.fields.pop(draggable_field_id, None)
 
-        config.fields = fields
+    @tile_action
+    def add_filter(self, field: str, type: AnalyticsFilterType) -> None:
+        """Expose a query column as a filter once."""
+        if any(item.field == field for item in self.filters):
+            raise ValueError(_("Filter already exists"))
+        self.filters.append(AnalyticsTileFilter(field=field, type=type))
 
-        return TileOperationHandlerRespone(
-            config,
-            _("Field updated"),
-        )
-
-class RemoveFieldOperation(BaseModel):
-    """Payload for removing one selected output field from a tile field slot."""
-
-    field_id: str
-    draggable_field_id: str
-
-class RemoveFieldHandler(TileOperationHandler):
-    """Removes a selected output field from a tile field slot."""
-
-    @staticmethod
-    def handle(config: AnalyticsTileConfig, data: RemoveFieldOperation):
-        fields = dict(config.fields or {})
-        existing_fields = list(fields.get(data.draggable_field_id) or [])
-        next_fields = [field for field in existing_fields if field.name != data.field_id]
-
-        if next_fields:
-            fields[data.draggable_field_id] = next_fields
-        else:
-            fields.pop(data.draggable_field_id, None)
-
-        config.fields = fields
-
-        return TileOperationHandlerRespone(
-            config,
-            _("Field removed"),
-        )
-
-# Filters
-class AddFilterOperation(BaseModel):
-    """Payload for adding a filter to the analytics tile."""
-    field:str
-    type: AnalyticsFilterType
-    
-class AddFilterHandler(TileOperationHandler):
-    """Adds a filter to the analytics tile."""
-
-    @staticmethod
-    def handle(config: AnalyticsTileConfig, data: AddFilterOperation):
-        filters = list(config.filters or [])
-        if any(filter_config.field == data.field for filter_config in filters):
-            return TileOperationHandlerRespone(
-                config,
-                _("Filter already exists"),
-                "warning"
-            )
-        
-        filters.append(
-            AnalyticsTileFilter(
-                field=data.field,
-                type=data.type,
-            )
-        )
-        config.filters = filters
-
-        return TileOperationHandlerRespone(
-            config,
-            _("Filter added"),
-        )
-
-class SetFilterSharedKeyOperation(BaseModel):
-    choice_source: str | None = None
-    field: str
-    shared_key: str | None = None
-
-
-class SetFilterSharedKeyHandler(TileOperationHandler):
-    @staticmethod
-    def handle(config: AnalyticsTileConfig, data: SetFilterSharedKeyOperation) -> TileOperationHandlerRespone:
-        """Update the shared identity and, when supplied, validate the column's choice source."""
+    @tile_action
+    def set_filter_shared_key(
+        self, field: str, shared_key: str | None = None, choice_source: str | None | MISSING = MISSING,
+    ) -> None:
+        """Preserve omitted choice sources and check access before changing one."""
         from bloomerp.middleware import current_request
         from bloomerp.permissions.definition import BloomerpPermission
         from bloomerp.permissions.manager import UserPolicyManager
 
-        for index, field in enumerate(config.filters):
-            if field.field != data.field:
+        for index, item in enumerate(self.filters):
+            if item.field != field:
                 continue
-            changes = {"shared_key": data.shared_key}
-            if "choice_source" in data.model_fields_set:
-                changes["choice_source"] = (data.choice_source or "").strip() or None
-            validated = AnalyticsTileFilter.model_validate({**field.model_dump(), **changes})
+            changes = {"shared_key": shared_key}
+            if choice_source is not MISSING:
+                changes["choice_source"] = (choice_source or "").strip() or None
+            validated = AnalyticsTileFilter.model_validate({**item.model_dump(), **changes})
             if changes.get("choice_source"):
                 source = validated.resolve_choice_source()
                 request = current_request()
                 if source is None or (request and not UserPolicyManager(request.user).has_field_permission(source, BloomerpPermission.VIEW)):
                     raise ValueError("Choose an accessible text field with predefined choices.")
-            config.filters[index] = validated
-            return TileOperationHandlerRespone(config, _("Filter settings updated"))
+            self.filters[index] = validated
+            return
         raise ValueError("Unknown filter field")
 
+    @tile_action
+    def remove_filter(self, field: str) -> None:
+        """Stop exposing the selected column to the filter editor."""
+        self.filters = [item for item in self.filters if item.field != field]
 
-class RemoveFilterOperation(BaseModel):
-    """Payload for removing a filter from the analytics tile."""
-
-    field:str
-        
-class RemoveFilterHandler(TileOperationHandler):
-    """Removes a filter from the analytics tile."""
-
-    @staticmethod
-    def handle(config: AnalyticsTileConfig, data: RemoveFilterOperation):
-        config.filters = [
-            filter_config
-            for filter_config in config.filters
-            if filter_config.field != data.field
-        ]
-
-        return TileOperationHandlerRespone(
-            config,
-            _("Filter removed"),
-        )
 
 # -------------------------------
 # Utility functions
