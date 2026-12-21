@@ -14,7 +14,8 @@
     class="min-h-0 shrink-0 [&:has(>[inert])>[data-resizable-div-handle]]:hidden"
     data-unscheduled-panel
 >
-    <aside class="flex h-full min-h-0 flex-col overflow-hidden bg-base" aria-label="{% translate 'Unscheduled records' %}" data-resizable-div-panel data-unschedule-url="{{ unscheduled_search_url }}" inert>
+    {% comment %}Match the stretched sidebar height without letting its records size the dataview.{% endcomment %}
+    <aside class="absolute inset-0 flex min-h-0 flex-col overflow-hidden bg-base" aria-label="{% translate 'Unscheduled records' %}" data-resizable-div-panel data-unschedule-url="{{ unscheduled_search_url }}" inert>
         <div class="shrink-0 space-y-2 border-b border-gray-200 p-3">
             <h3 class="truncate text-sm font-semibold text-dark">{% translate "Unscheduled records" %}</h3>
             <input
