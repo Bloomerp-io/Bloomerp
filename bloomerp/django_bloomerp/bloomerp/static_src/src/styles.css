@@ -630,6 +630,10 @@ html[data-theme-preference="christmas"] [data-theme-option="christmas"][aria-che
 
     .btn {
         @apply inline-flex cursor-default items-center justify-center gap-2 rounded-xl border px-4 py-2 font-semibold shadow-xs;
+
+        @variant motion-safe {
+            @apply transition-colors duration-250 ease-in-out;
+        }
     }
 
     .btn:focus-visible:not(:active) {
@@ -709,19 +713,19 @@ html[data-theme-preference="christmas"] [data-theme-option="christmas"][aria-che
     }
 
     .btn-secondary {
-        @apply bg-secondary-100 text-[var(--foreground-strong)] border-[var(--color-gray-200)] ring-[var(--color-secondary-500)];
+        @apply bg-secondary-100 text-[var(--foreground-strong)] border-transparent ring-[var(--color-secondary-500)];
     }
 
     .dark .btn-secondary {
-        @apply bg-secondary-900 text-secondary-100 border-secondary-700;
+        @apply bg-secondary-900 text-secondary-100;
     }
 
     .btn-secondary:hover:not(:disabled) {
-        @apply bg-[var(--color-secondary-200)] border-[var(--color-gray-300)];
+        @apply bg-[var(--color-secondary-200)];
     }
 
     .dark .btn-secondary:hover:not(:disabled) {
-        @apply bg-secondary-800 border-secondary-600;
+        @apply bg-secondary-800;
     }
 
     .btn-success {
@@ -876,12 +880,16 @@ html[data-theme-preference="christmas"] [data-theme-option="christmas"][aria-che
     }
 
     /* Button sizes */
+    .btn:not(:where(.btn-xs, .btn-sm, .btn-lg, .btn-xl)) {
+        @apply rounded-2xl;
+    }
+
     .btn-xs {
         @apply px-2 py-1 text-xs leading-4;
     }
 
     .btn-sm {
-        @apply px-3 py-1.5 text-[0.75rem] leading-4;
+        @apply rounded-2xl px-3 py-1.5 text-[0.75rem] leading-4;
     }
 
     .btn-lg {

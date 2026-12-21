@@ -13,7 +13,6 @@ and synchronization capabilities.
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `id` | `str` | Required | Stable ID stored on email accounts that use this provider. |
-| `documentation` | `str` | `''` | Markdown and tagged examples included in the generated developer reference. |
 | `name` | `str` | Required | Name shown when adding an email account. |
 | `description` | `str \| Promise` | Required | Summary of the provider's supported transport. |
 | `icon` | `str` | Required | Icon shown for this provider. |
@@ -26,49 +25,7 @@ and synchronization capabilities.
 | `authorization` | `Optional[Annotated[EmailAuthorizationDefinition, SkipValidation()]]` | `None` | OAuth setup metadata when the provider uses authorization. |
 | `mailbox_defaults` | `Callable[[BaseEmailAdapter], dict[str, dict[str, Any]]] \| None` | `None` | Callback that supplies initial folder settings for a connected mailbox. |
 
-### Add an account preset for a known mail server
-
-Reuse the IMAP and SMTP adapter. Use the example hosts as placeholders for
-your organization’s servers.
-
-```python
-from bloomerp.communication.builtins.emails.email_providers import EmailProvider
-from bloomerp.communication.builtins.emails.provider_definition import EmailProviderDefinition
-from bloomerp.communication.builtins.emails.registry import EMAIL_PROVIDER_REGISTRY
-
-imap = EmailProvider.IMAP.value
-operations = EmailProviderDefinition(
-    id="example_operations_mail",
-    name="Operations mail",
-    description="IMAP and SMTP setup for operations mailboxes.",
-    icon=imap.icon,
-    adapter_class=imap.adapter_class,
-    fields=imap.fields,
-    required_fields=imap.required_fields,
-    initial={"imap_host": "imap.example.com", "smtp_host": "smtp.example.com"},
-)
-EMAIL_PROVIDER_REGISTRY.register("EXAMPLE_OPERATIONS_MAIL", operations)
-```
-
-### Set the polling interval for a provider preset
-
-Keep the original transport and account fields while publishing a
-different polling default.
-
-```python
-from bloomerp.communication.builtins.emails.email_providers import EmailProvider
-from bloomerp.communication.builtins.emails.provider_definition import EmailSyncCapability
-from bloomerp.communication.builtins.emails.registry import EMAIL_PROVIDER_REGISTRY
-
-archive_mail = EmailProvider.IMAP.value.model_copy(
-    update={
-        "id": "example_archive_mail",
-        "name": "Archive mail",
-        "sync_capabilities": EmailSyncCapability(default_poll_interval_minutes=15),
-    },
-)
-EMAIL_PROVIDER_REGISTRY.register("EXAMPLE_ARCHIVE_MAIL", archive_mail)
-```
+[Create a custom email provider](create-a-custom-email-provider.md)
 
 ## Microsoft 365 / Outlook
 

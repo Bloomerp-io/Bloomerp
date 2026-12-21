@@ -43,6 +43,11 @@ DOCS_ROOT = Path(__file__).resolve().parents[5] / "docs" / "developers"
 INDEX_SECTION = "topic-index"
 INDEX_BEGIN = f"<!-- BEGIN GENERATED: {INDEX_SECTION} -->"
 INDEX_END = f"<!-- END GENERATED: {INDEX_SECTION} -->"
+WORKFLOW_NODE_HEADINGS = {
+    "TRIGGER": "Triggers",
+    "ACTION": "Actions",
+    "FLOW": "Flow nodes",
+}
 
 
 @dataclass
@@ -190,13 +195,14 @@ def registry_folder[DefinitionT: RegistryDefinition](
     registry: BaseRegistry[DefinitionT],
     *,
     allow_manual: bool = False,
+    group_by: Callable[[DefinitionT], str] | None = None,
 ) -> BloomerpDocsFolder:
-    """Declare a folder whose built-ins come from the shared registry generator."""
+    """Declare a registry reference and optionally group its entries under headings."""
     return BloomerpDocsFolder(
         functionality=functionality,
         title=title,
         auto_generator=generate_registry_docs,
-        generator_kwargs={"registry": registry},
+        generator_kwargs={"registry": registry, "group_by": group_by},
         allow_manual=allow_manual,
     )
 
@@ -241,7 +247,11 @@ docs = BloomerpDocsFolder(
             ),
         ),
         registry_folder(
-            "automation", "Automation", WORKFLOW_NODE_REGISTRY, allow_manual=True
+            "automation",
+            "Automation",
+            WORKFLOW_NODE_REGISTRY,
+            allow_manual=True,
+            group_by=lambda node: WORKFLOW_NODE_HEADINGS[node.type],
         ),
         BloomerpDocsFolder("cli", "CLI"),
         BloomerpDocsFolder(

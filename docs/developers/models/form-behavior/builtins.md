@@ -14,7 +14,6 @@ draft values and presentation state or show messages.
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `id` | `str` | Required | Stable ID stored in the layout's action declaration. |
-| `documentation` | `str` | `''` | Markdown and tagged examples included in the generated developer reference. |
 | `label` | `str \| Promise` | Required | Name shown when choosing the action in the form editor. |
 | `description` | `str \| Promise` | Required | Short explanation of what the action does. |
 | `requires_target_field` | `bool` | Required | Whether the rule author must select a target field. |
@@ -25,84 +24,7 @@ draft values and presentation state or show messages.
 | `get_target_fields` | `Callable[[QuerySet, ApplicationField \| None], QuerySet]` | `all_target_fields` | Narrows the caller's queryset to suitable targets for the selected listener. |
 | `group` | `str \| Promise` | `'Default'` | Category used to group the action in the form editor. |
 
-### Add an action that trims a draft value
-
-Use the selected listener’s string value to update a text target. The
-layout supplies the listener and target fields.
-
-```python
-from bloomerp.form_behaviors.definition import (
-    BehaviorActionDefinition,
-    BehaviorContext,
-    BehaviorResult,
-    BehaviorUser,
-    CleanedConfigData,
-    FieldValueUpdate,
-)
-from bloomerp.form_behaviors.registry import ACTION_REGISTRY
-
-
-def trim_text(
-    context: BehaviorContext,
-    config: CleanedConfigData,
-    user: BehaviorUser,
-) -> BehaviorResult:
-    '''Copy the trimmed listener value to the target field.'''
-    value = context.listener_value
-    if not isinstance(value, str):
-        return BehaviorResult()
-    return BehaviorResult(
-        values=(FieldValueUpdate(field=context.target_field, value=value.strip()),)
-    )
-
-
-trim_action = BehaviorActionDefinition(
-    id="example_trim_draft_text",
-    label="Trim draft text",
-    description="Copy text to another field and trim surrounding whitespace.",
-    requires_target_field=True,
-    execute=trim_text,
-)
-ACTION_REGISTRY.register(trim_action.id, trim_action)
-```
-
-### Add an action that only shows a message
-
-A message action can run when a rule matches without a separate target
-field.
-
-```python
-from bloomerp.form_behaviors.definition import (
-    BehaviorActionDefinition,
-    BehaviorContext,
-    BehaviorMessage,
-    BehaviorResult,
-    BehaviorUser,
-    CleanedConfigData,
-)
-from bloomerp.form_behaviors.registry import ACTION_REGISTRY
-
-
-def show_review_note(
-    context: BehaviorContext,
-    config: CleanedConfigData,
-    user: BehaviorUser,
-) -> BehaviorResult:
-    '''Return a reminder for the user reviewing the draft.'''
-    return BehaviorResult(
-        messages=(BehaviorMessage(type="info", message="Review the details before saving."),)
-    )
-
-
-review_note = BehaviorActionDefinition(
-    id="example_review_note",
-    label="Show review note",
-    description="Show a review reminder on the form.",
-    requires_target_field=False,
-    execute=show_review_note,
-)
-ACTION_REGISTRY.register(review_note.id, review_note)
-```
+[Create a custom behavior action](create-a-custom-behavior-action.md)
 
 ## Set field visibility
 

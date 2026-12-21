@@ -13,7 +13,6 @@ the originating dataview. Register the definition using its ID as the key.
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `id` | `str` | Required | Stable ID used in action configuration.<br>Minimum length: `1` |
-| `documentation` | `str` | `''` | Markdown and tagged examples included in the generated developer reference. |
 | `models` | `ModelSelector` | `'__all__'` | Model scope. Use a Django model class, a list of classes, '__all__', or a zero-argument callable returning one of those selectors. Use None or an empty list for no models. |
 | `methods` | `tuple[Literal['GET', 'POST'], ...]` | `('GET', 'POST')` | Allowed HTTP methods. The first is used by the action button.<br>Minimum length: `1` |
 | `method` | `Optional[Literal['GET', 'POST']]` | `None` | Legacy single-method override for existing action definitions. |
@@ -29,56 +28,7 @@ the originating dataview. Register the definition using its ID as the key.
 | `refresh_on_success` | `Optional[Literal['item', 'dataview']]` | `None` | Refresh the originating record or dataview when the handler returns no response. |
 | `render` | `Callable[[ObjectActionContext, Mapping[str, Any]], str] \| None` | `None` | Return an HTML fragment using the action context and surrounding template context. The template context includes the current definition under 'action'. |
 
-### Show the record ID
-
-Models with an unset action layout include matching registered actions automatically.
-
-```python
-from django.http import HttpResponse
-
-from bloomerp.actions import OBJECT_ACTION_REGISTRY
-from bloomerp.actions.definition import ObjectActionContext, ObjectActionDefinition
-from bloomerp.utils.requests import render_message
-
-
-def show_record_id(context: ObjectActionContext) -> HttpResponse:
-    '''Show the primary key of the current record.'''
-    return render_message(context.request, f"Record ID: {context.object.pk}", "info")
-
-
-show_id = ObjectActionDefinition(
-    id="example-show-record-id",
-    label="Show record ID",
-    description="Display the primary key of the current record.",
-    execute=show_record_id,
-)
-OBJECT_ACTION_REGISTRY.register(show_id.id, show_id)
-```
-
-### Open a workspace in a new tab
-
-Set `models` to the model that supplies the destination URL.
-
-```python
-from bloomerp.actions import OBJECT_ACTION_REGISTRY
-from bloomerp.actions.definition import ObjectActionContext, ObjectActionDefinition
-from bloomerp.models.workspaces import Workspace
-
-
-def workspace_link(context: ObjectActionContext) -> dict[str, str]:
-    '''Return the attributes for an ordinary link to the workspace.'''
-    return {"href": context.object.get_absolute_url(), "target": "_blank", "rel": "noopener"}
-
-
-open_workspace = ObjectActionDefinition(
-    id="example-open-workspace-tab",
-    label="Open in new tab",
-    description="Open this workspace in a new browser tab.",
-    models=Workspace,
-    get_button_attrs=workspace_link,
-)
-OBJECT_ACTION_REGISTRY.register(open_workspace.id, open_workspace)
-```
+[Create a custom object action](create-a-custom-object-action.md)
 
 ## Activity
 

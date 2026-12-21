@@ -13,7 +13,6 @@ renderer can reuse an existing renderer or provide its own templates.
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `id` | `str` | Required | Stable ID stored in the dataview configuration. |
-| `documentation` | `str` | `''` | Markdown and tagged examples included in the generated developer reference. |
 | `label` | `str \| Promise` | Required | Name shown in the dataview picker. |
 | `description` | `str \| Promise` | Required | Summary shown when choosing a dataview. |
 | `icon` | `str` | Required | Icon shown for this dataview type. |
@@ -23,80 +22,7 @@ renderer can reuse an existing renderer or provide its own templates.
 | `available_for_model` | `Callable[[type[Model]], bool]` | `_available_for_any_model` | Callback that decides whether a model can use this dataview. |
 | `record_based` | `bool` | `True` | Whether the dataview renders individual records. |
 
-### Register a compact table view
-
-Give the variant its own configuration type and reuse the standard table
-renderer.
-
-```python
-from typing import Literal
-
-from pydantic import Field
-
-from bloomerp.dataviews.definition import DataviewTypeDefinition
-from bloomerp.dataviews.registry import register_dataview
-from bloomerp.dataviews.table.config import TableDataView
-from bloomerp.dataviews.table.renderer import TableDataviewRenderer
-
-
-class CompactTable(TableDataView):
-    '''Start with ten rows per page.'''
-
-    view_type: Literal["example_compact_table"] = "example_compact_table"
-    page_size: Literal[10, 25, 50, 100] = Field(default=10)
-
-
-register_dataview(
-    DataviewTypeDefinition(
-        id="example_compact_table",
-        label="Compact table",
-        description="A table that starts with ten rows per page.",
-        icon="fa-solid fa-table",
-        config_cls=CompactTable,
-        renderer_cls=TableDataviewRenderer,
-    )
-)
-```
-
-### Offer a dataview on one model
-
-Use an availability callback to offer a view only on the To-do model.
-
-```python
-from typing import Literal
-
-from django.db.models import Model
-
-from bloomerp.dataviews.definition import DataviewTypeDefinition
-from bloomerp.dataviews.registry import register_dataview
-from bloomerp.dataviews.table.config import TableDataView
-from bloomerp.dataviews.table.renderer import TableDataviewRenderer
-from bloomerp.models.project_management.todo import Todo
-
-
-def is_todo_model(model: type[Model]) -> bool:
-    '''Offer this view on To-do records.'''
-    return model is Todo
-
-
-class TodoReviewTable(TableDataView):
-    '''Identify the table variant for reviewing To-dos.'''
-
-    view_type: Literal["example_todo_review"] = "example_todo_review"
-
-
-register_dataview(
-    DataviewTypeDefinition(
-        id="example_todo_review",
-        label="To-do review table",
-        description="A table available on the To-do model.",
-        icon="fa-solid fa-list-check",
-        config_cls=TodoReviewTable,
-        renderer_cls=TableDataviewRenderer,
-        available_for_model=is_todo_model,
-    )
-)
-```
+[Create a custom dataview type](create-a-custom-dataview-type.md)
 
 ## Table
 
@@ -167,7 +93,9 @@ where work is queued, in progress, or ready for review.
 | `component_args` | `dict[str, str]` | `{}` | Arguments passed to the dataview component. |
 | `container_component_id` | `str` | `'dataview-container'` | Registered component for the dataview container. |
 | `dataview_component_id` | `str \| None` | `'kanban-board'` | Registered component that renders the Kanban board. |
+| `show_labels` | `bool` | `True` | Show field names beside values. |
 | `view_type` | `Literal['kanban']` | `'kanban'` | Select the Kanban board. |
+| `lane_width` | `Literal['S', 'M', 'LG']` | `'M'` | Width of each lane on the board. |
 | `group_by_field` | `str \| None` | `None` | Field whose values determine which lane each card belongs to. |
 | `custom_groupings` | `dict[str, list[str]]` | `{}` | Map custom lane names to grouping values to combine in each lane. |
 | `custom_group_order` | `list[str]` | `[]` | Custom lane names in display order. |
@@ -208,6 +136,7 @@ as a unit, such as browsing contacts or a product catalog.
 | `component_args` | `dict[str, str]` | `{}` | Arguments passed to the dataview component. |
 | `container_component_id` | `str` | `'dataview-container'` | Registered component for the dataview container. |
 | `dataview_component_id` | `str \| None` | `'card-view'` | Registered component that renders the card grid. |
+| `show_labels` | `bool` | `True` | Show field names beside values. |
 | `view_type` | `Literal['card']` | `'card'` | Select the card grid. |
 | `page_size` | `Literal[10, 25, 50, 100]` | `25` | The number of cards shown on each page. |
 
@@ -243,6 +172,7 @@ deadlines, or other records you want to find by date.
 | `component_args` | `dict[str, str]` | `{}` | Arguments passed to the dataview component. |
 | `container_component_id` | `str` | `'dataview-container'` | Registered component for the dataview container. |
 | `dataview_component_id` | `str \| None` | `'calendar'` | Registered component that renders the calendar body. |
+| `show_labels` | `bool` | `True` | Show field names beside values. |
 | `view_type` | `Literal['calendar']` | `'calendar'` | Select the calendar view. |
 | `start_field` | `str \| None` | `None` | Date or date-time field that places the start of each event. |
 | `end_field` | `str \| None` | `None` | Date or date-time field that sets the end of each event range. |
@@ -282,6 +212,7 @@ the scheduling fields are editable, move or resize bars.
 | `component_args` | `dict[str, str]` | `{}` | Arguments passed to the dataview component. |
 | `container_component_id` | `str` | `'dataview-container'` | Registered component for the dataview container. |
 | `dataview_component_id` | `str \| None` | `'gant-chart'` | Registered component that renders the Gantt timeline. |
+| `show_labels` | `bool` | `True` | Show field names beside values. |
 | `view_type` | `Literal['gantt']` | `'gantt'` | Select the Gantt chart. |
 | `start_field` | `str` | Required | Field that sets the beginning of a timeline bar. |
 | `end_field` | `str` | Required | Field that sets the end of a timeline bar. |
@@ -365,6 +296,7 @@ relations, such as documents attached to a project's tasks.
 | `component_args` | `dict[str, str]` | `{}` | Arguments passed to the dataview component. |
 | `container_component_id` | `str` | `'dataview-container'` | Registered component for the dataview container. |
 | `dataview_component_id` | `str \| None` | `'file-browser'` | Registered component that renders the file browser. |
+| `show_labels` | `bool` | `True` | Show field names beside values. |
 | `view_type` | `Literal['file_browser']` | `'file_browser'` | Select the file browser. |
 | `related_fields` | `dict[int, list[str]]` | `{}` | Map host model content type IDs to relation names whose attached files should be included. |
 | `folder_type` | `Literal['virtual', 'physical']` | `'virtual'` | Browse files by their linked records or by stored folders. |
