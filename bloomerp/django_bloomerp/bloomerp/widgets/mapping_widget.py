@@ -34,6 +34,7 @@ class MappingWidget(forms.Widget):
     """Render arbitrary Django widgets on either side of an editable mapping."""
 
     template_name = "widgets/mapping_widget.html"
+    display_options_layout = "stacked"
 
     def __init__(
         self,

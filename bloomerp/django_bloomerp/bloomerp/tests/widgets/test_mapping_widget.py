@@ -1,7 +1,9 @@
 from typing import Any
 
+from bs4 import BeautifulSoup
 from django import forms
 from django.http import QueryDict
+from django.template.loader import render_to_string
 
 from bloomerp.tests.base import BloomerpWidgetTestCase, WidgetOperation, WidgetScenario
 from bloomerp.widgets.mapping_widget import MappingWidget
@@ -46,9 +48,37 @@ class TestMappingWidget(BloomerpWidgetTestCase[MappingWidget]):
             ]
         )
 
+    def render_display_options(self, widget: MappingWidget) -> str:
+        """Render a custom mapping and a plain input through the shared display options."""
+        form = forms.Form()
+        form.fields["aliases"] = forms.Field(widget=widget)
+        form.fields["title"] = forms.CharField()
+        return render_to_string(
+            "cotton/features/dataviews/display_options.html",
+            {"content_type_id": 1, "dataview_options_form": form},
+        )
+
+    def validates_display_layout(self, html: str) -> bool:
+        """Check that the mapping stacks below its label and the text field stays inline."""
+        soup = BeautifulSoup(html, "html.parser")
+        return (
+            soup.select_one(".space-y-2 > #id_aliases") is not None
+            and soup.select_one(".flex > #id_title") is not None
+        )
+
     def get_test_scenarios(self) -> list[WidgetScenario[MappingWidget]]:
         """Cover composable widgets through extraction and rendering scenarios."""
         return [
+            WidgetScenario(
+                name="Display options use the widget layout regardless of the field name",
+                operations=[
+                    WidgetOperation(
+                        name="Render custom display options",
+                        execute=self.render_display_options,
+                        result_validators=self.validates_display_layout,
+                    ),
+                ],
+            ),
             WidgetScenario(
                 name="One-to-many mapping",
                 constructor_kwargs={
