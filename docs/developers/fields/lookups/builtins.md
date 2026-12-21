@@ -14,7 +14,6 @@ needs to match unsaved form values.
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `id` | `str` | Required | Stable operator ID stored in filter conditions. |
-| `documentation` | `str` | `''` | Markdown and tagged examples included in the generated developer reference. |
 | `label` | `str` | Required | Label shown for this operator in the filter editor. |
 | `expressions` | `tuple[str, ...]` | Required | Django lookup expressions accepted by this operator. |
 | `description` | `str \| None` | `None` | Summary of which values the operator matches. |

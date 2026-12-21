@@ -13,7 +13,6 @@ provider options in the settings schema.
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `id` | `str` | Required | Stable ID stored on the provider configuration.<br>Minimum length: `1` |
-| `documentation` | `str` | `''` | Markdown and tagged examples included in the generated developer reference. |
 | `name` | `str` | Required | Provider name shown when setting up a connection.<br>Minimum length: `1` |
 | `description` | `str` | `''` | User-facing explanation shown when choosing this provider. |
 | `runtime` | `str` | `'pydantic_ai'` | Identifier of the runtime implementation. |

@@ -13,7 +13,6 @@ key identifies the tile type itself.
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `id` | `str` | Required | Stable identifier used by this definition.<br>Minimum length: `1` |
-| `documentation` | `str` | `''` | Markdown and tagged examples included in the generated developer reference. |
 | `name` | `str` | Required | Name shown in the tile picker. |
 | `description` | `str` | Required | Summary of what the tile displays or does. |
 | `icon` | `str` | `''` | Icon shown in the tile picker. |

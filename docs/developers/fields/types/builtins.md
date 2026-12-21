@@ -12,7 +12,6 @@ lookup alias lets Python code retrieve the same registered definition.
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `id` | `str` | Required | Stable field type ID stored in application field metadata. |
-| `documentation` | `str` | `''` | Markdown and tagged examples included in the generated developer reference. |
 | `label` | `str` | Required | Display name of the field type. |
 | `description` | `str \| None` | `None` | Summary of the values this field type represents. |
 | `icon` | `str` | `'fa-solid fa-table-columns'` | Icon used in the field picker. |

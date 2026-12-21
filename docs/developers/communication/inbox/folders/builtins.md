@@ -13,7 +13,6 @@ registering a source for it.
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `id` | `str` | Required | Stable ID identifying this folder type. |
-| `documentation` | `str` | `''` | Markdown and tagged examples included in the generated developer reference. |
 | `name` | `str` | Required | Folder type name shown to users. |
 | `description` | `Optional[str]` | `None` | Summary of the folder type's purpose. |
 | `item_type` | `Optional[InboxItemTypeDefinition]` | `None` | Definition used to render and act on items in the folder. |

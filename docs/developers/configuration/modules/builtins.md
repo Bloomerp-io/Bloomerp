@@ -13,7 +13,6 @@ and resolves its full ID, parent and route.
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `id` | `str` | Required | Local identifier used to build a module's full ID. |
-| `documentation` | `str` | `''` | Markdown and tagged examples included in the generated developer reference. |
 | `name` | `str` | Required | Name shown for the module. |
 | `description` | `str \| None` | `None` | Summary shown for the module. |
 | `enabled` | `bool` | `True` | Whether this module is enabled. |

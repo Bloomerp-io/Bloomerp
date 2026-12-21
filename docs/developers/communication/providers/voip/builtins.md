@@ -13,7 +13,6 @@ definition can advertise number selection, callbacks, and calling support.
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `id` | `str` | Required | Stable ID for the phone provider. |
-| `documentation` | `str` | `''` | Markdown and tagged examples included in the generated developer reference. |
 | `display_name` | `str \| Promise` | Required | Provider name in the connection editor. |
 | `icon` | `str` | Required | Icon shown for this provider. |
 | `description` | `str \| Promise` | Required | Summary of the supported calling and messaging transport. |

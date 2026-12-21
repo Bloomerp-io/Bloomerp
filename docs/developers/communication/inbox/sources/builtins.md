@@ -13,7 +13,6 @@ delivery handler.
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `id` | `str` | Required | Stable identifier used by this definition.<br>Minimum length: `1` |
-| `documentation` | `str` | `''` | Markdown and tagged examples included in the generated developer reference. |
 | `folder_type` | `str` | Required | ID of the inbox folder type the source supplies. |
 | `source` | `BaseInboxSource` | Required | Job, event, or signal configuration for the source. |
 | `origin` | `str` | Required | Name of the registration that contributed the source. |

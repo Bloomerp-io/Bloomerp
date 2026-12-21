@@ -14,7 +14,6 @@ still use them.
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `id` | `str` | Required | Stable ID shared by all schema versions of an artifact type.<br>Pattern: `'^[a-z][a-z0-9_.-]*$'` |
-| `documentation` | `str` | `''` | Markdown and tagged examples included in the generated developer reference. |
 | `schema_version` | `int` | `1` | Version used to resolve the exact stored payload schema.<br>At least: `1` |
 | `label` | `str` | Required | Name shown for this artifact type. |
 | `model` | `type[ArtifactPayloadT]` | Required | Pydantic model for the artifact payload. |

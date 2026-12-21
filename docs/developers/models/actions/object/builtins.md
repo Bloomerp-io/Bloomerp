@@ -13,7 +13,6 @@ the originating dataview. Register the definition using its ID as the key.
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `id` | `str` | Required | Stable ID used in action configuration.<br>Minimum length: `1` |
-| `documentation` | `str` | `''` | Markdown and tagged examples included in the generated developer reference. |
 | `models` | `ModelSelector` | `'__all__'` | Model scope. Use a Django model class, a list of classes, '__all__', or a zero-argument callable returning one of those selectors. Use None or an empty list for no models. |
 | `methods` | `tuple[Literal['GET', 'POST'], ...]` | `('GET', 'POST')` | Allowed HTTP methods. The first is used by the action button.<br>Minimum length: `1` |
 | `method` | `Optional[Literal['GET', 'POST']]` | `None` | Legacy single-method override for existing action definitions. |

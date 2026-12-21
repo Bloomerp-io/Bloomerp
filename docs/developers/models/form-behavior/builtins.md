@@ -14,7 +14,6 @@ draft values and presentation state or show messages.
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `id` | `str` | Required | Stable ID stored in the layout's action declaration. |
-| `documentation` | `str` | `''` | Markdown and tagged examples included in the generated developer reference. |
 | `label` | `str \| Promise` | Required | Name shown when choosing the action in the form editor. |
 | `description` | `str \| Promise` | Required | Short explanation of what the action does. |
 | `requires_target_field` | `bool` | Required | Whether the rule author must select a target field. |

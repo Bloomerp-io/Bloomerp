@@ -13,7 +13,6 @@ account and determines which features are available for that connection.
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `id` | `str` | Required | Stable ID used in connection and conversation records. |
-| `documentation` | `str` | `''` | Markdown and tagged examples included in the generated developer reference. |
 | `display_name` | `str \| Promise` | Required | Name shown in the connection editor. |
 | `icon` | `str` | Required | Icon shown for this provider. |
 | `address_field` | `str` | Required | Identity field holding the provider address. |

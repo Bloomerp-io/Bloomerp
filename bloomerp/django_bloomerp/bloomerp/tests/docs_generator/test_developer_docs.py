@@ -217,11 +217,14 @@ class GenerateDeveloperDocsTests(SimpleTestCase):
                 )
 
     def test_form_behavior_action_definition_fields_are_documented(self) -> None:
-        """Require a source description and generated row for each definition field."""
+        """Check source descriptions for all fields and rows for public settings."""
         reference = generate_registry_docs(ACTION_REGISTRY)[Path("builtins.md")]
         for name, field in BehaviorActionDefinition.model_fields.items():
             with self.subTest(field=name):
                 self.assertTrue(field.description and field.description.strip())
+                if name == "documentation":
+                    self.assertNotIn(field.description, reference)
+                    continue
                 self.assertIn(f"| `{name}` |", reference)
                 self.assertIn(field.description, reference)
 
@@ -489,6 +492,7 @@ class GenerateDeveloperDocsTests(SimpleTestCase):
                         )
                         self.assertIn(registry.registry_item_class.__name__, catalog)
                         self.assertIn("| `id` |", catalog)
+                        self.assertNotIn("| `documentation` |", catalog)
             self.assertIn(
                 "**ID** `file` · **Lookup ID** `file@1`",
                 (root / "agent/artifacts/builtins.md").read_text(encoding="utf-8"),

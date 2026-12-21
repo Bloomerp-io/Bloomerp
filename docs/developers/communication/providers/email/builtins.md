@@ -13,7 +13,6 @@ and synchronization capabilities.
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `id` | `str` | Required | Stable ID stored on email accounts that use this provider. |
-| `documentation` | `str` | `''` | Markdown and tagged examples included in the generated developer reference. |
 | `name` | `str` | Required | Name shown when adding an email account. |
 | `description` | `str \| Promise` | Required | Summary of the provider's supported transport. |
 | `icon` | `str` | Required | Icon shown for this provider. |

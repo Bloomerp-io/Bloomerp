@@ -13,7 +13,6 @@ renderer can reuse an existing renderer or provide its own templates.
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `id` | `str` | Required | Stable ID stored in the dataview configuration. |
-| `documentation` | `str` | `''` | Markdown and tagged examples included in the generated developer reference. |
 | `label` | `str \| Promise` | Required | Name shown in the dataview picker. |
 | `description` | `str \| Promise` | Required | Summary shown when choosing a dataview. |
 | `icon` | `str` | Required | Icon shown for this dataview type. |

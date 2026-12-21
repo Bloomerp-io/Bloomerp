@@ -84,7 +84,7 @@ def _definition_sections(
     sections = [f"{'#' * level} {definition.__name__}"]
     if prose:
         sections.append(prose)
-    fields = list(definition.model_fields)
+    fields = [name for name in definition.model_fields if name != "documentation"]
     if issubclass(definition, WorkflowNodeDefinition):
         fields.remove("icon")
     sections.append(render_model_fields(definition, fields))

@@ -18,7 +18,6 @@ requirements, output schema, and output ports.
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `id` | `str` | Required | Stable identifier stored in WorkflowNode.sub_type. |
-| `documentation` | `str` | `''` | Markdown and tagged examples included in the generated developer reference. |
 | `type` | `Literal['ACTION', 'FLOW', 'TRIGGER']` | Required | Category for the editor and execution engine, validated during registration. |
 | `name` | `str` | Required | Name shown in the workflow editor. |
 | `description` | `str` | Required | Summary of the node's behavior. |

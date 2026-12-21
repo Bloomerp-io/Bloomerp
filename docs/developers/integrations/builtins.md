@@ -34,7 +34,6 @@ with local writes. Provider-side effects should use the provider's idempotency m
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `id` | `str` | Required | Stable registry ID used to resolve the provider for saved connections and callbacks.<br>Minimum length: `1` |
-| `documentation` | `str` | `''` | Markdown and tagged examples included in the generated developer reference. |
 | `name` | `str` | Required | Provider name shown when users choose an integration to connect.<br>Minimum length: `1` |
 | `model` | `type[Model]` | Required | Concrete Django model whose records represent connected external resources. |
 | `connection_mode` | `Literal['shared', 'personal']` | `'shared'` | Shared connections serve authorized users of the target record. Personal connections use the acting user's own grant for that record. |
