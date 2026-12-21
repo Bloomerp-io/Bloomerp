@@ -4,9 +4,11 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any
 
+from django.core.exceptions import FieldDoesNotExist
 from django.db.models import Model
 
 from bloomerp.filters.definition import Filter, FilterField, FilterFieldGroup
+from bloomerp.lookups.builtins.not_in import CHOICE_NOT_IN
 from bloomerp.lookups.definition import FilterFieldContext
 
 if TYPE_CHECKING:
@@ -14,11 +16,24 @@ if TYPE_CHECKING:
 
 
 def application_field_to_filter_field(application_field: ApplicationField) -> FilterField:
-    """Expose the field's standard lookups and any model-specific additions."""
+    """Expose standard, model-specific, and concrete choice lookups."""
     field_type = application_field.get_field_type()
     extra_lookups = getattr(application_field.get_model(), "filter_lookups", {})
-    if lookups := extra_lookups.get(application_field.field):
-        field_type = field_type.model_copy(update={"lookups": (*field_type.lookups, *lookups)})
+    configured = extra_lookups.get(application_field.field) or ()
+    lookups = (*field_type.lookups, *configured)
+    try:
+        model_field = application_field._get_model_field()
+    except FieldDoesNotExist:
+        model_field = None
+    if (
+        model_field is not None
+        and not model_field.is_relation
+        and model_field.choices
+        and not any(lookup.id == CHOICE_NOT_IN.id for lookup in lookups)
+    ):
+        lookups = (*lookups, CHOICE_NOT_IN)
+    if lookups != field_type.lookups:
+        field_type = field_type.model_copy(update={"lookups": lookups})
     return FilterField(
         field=application_field.field,
         label=str(application_field.title),
