@@ -959,6 +959,54 @@ class TestDataView(BaseBloomerpTestCaseWithModels):
         selected.refresh_from_db()
         self.assertEqual(selected.options["table"]["page_size"], 50)
 
+    def test_kanban_keeps_only_the_title_after_the_last_field_is_hidden(self) -> None:
+        """Toggle the last field off, then render the saved board in a new request."""
+        self.client.force_login(self.admin_user)
+        todo = Todo.objects.create(title="Title-only Kanban regression")
+        content_type = ContentType.objects.get_for_model(Todo)
+        status_field = ApplicationField.get_by_field(Todo, "status")
+        scope = {"content_type_id": content_type.pk}
+        preference = PreferenceManager(self.admin_user).get_or_create_selected(
+            UserListViewPreference, scope=scope,
+        )
+        preference.view_type = "kanban"
+        preference.set_visible_field_ids("kanban", [status_field.id])
+        preference.save(update_fields=["view_type", "display_fields"])
+
+        response = self.client.post(
+            reverse("components_update_dataview_preference", kwargs=scope),
+            {"toggle_field_id": status_field.id, "toggle_view_type": "kanban"},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(response.status_code, 200)
+        preference.refresh_from_db()
+        self.assertEqual(preference.display_fields["kanban"], [])
+
+        board = self.client.get(reverse("components_dataview", kwargs=scope), HTTP_HX_REQUEST="true")
+        self.assertEqual(board.status_code, 200)
+        card = BeautifulSoup(board.content, "html.parser").select_one(
+            f'.kanban-card[data-object-id="{todo.pk}"]'
+        )
+        self.assertIsNotNone(card)
+        self.assertEqual(card.get_text(strip=True), todo.title)
+        preference.refresh_from_db()
+        self.assertEqual(preference.display_fields["kanban"], [])
+
+    def test_new_view_type_retains_its_initial_columns(self) -> None:
+        """Populate first-use table defaults without re-adding a saved empty selection."""
+        preference = UserListViewPreference.objects.create(
+            user=self.admin_user,
+            content_type=ContentType.objects.get_for_model(self.CustomerModel),
+        )
+        self.assertNotIn("table", preference.display_fields)
+        initial = get_data_view_fields(preference, "table").visible_fields
+        self.assertTrue(initial)
+        preference.refresh_from_db()
+        self.assertEqual(preference.display_fields["table"], [field.id for field in initial])
+        preference.set_visible_field_ids("table", [])
+        preference.save(update_fields=["display_fields"])
+        self.assertEqual(get_data_view_fields(preference, "table").visible_fields, [])
+
     def test_change_field_visibility_response_uses_updated_preference(self):
         """
         Use case: A user hides a currently visible dataview field.

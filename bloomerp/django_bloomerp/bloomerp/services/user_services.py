@@ -85,6 +85,7 @@ def get_data_view_fields(
     permission_user = user or preference.user
     is_preference_owner = permission_user.pk == preference.user_id
     configured_visible_field_ids = preference.get_visible_field_ids(view_type)
+    has_saved_selection = view_type in (preference.display_fields or {})
 
     # Get all accessible fields for this user and content type
     manager = UserPolicyManager(permission_user)
@@ -117,11 +118,8 @@ def get_data_view_fields(
             if field_id in accessible_field_ids
         ]
 
-    # If no visible fields are set, prefer business fields before audit/system fields.
-    should_apply_defaults = not visible_field_ids and (
-        is_preference_owner or not configured_visible_field_ids
-    )
-    if should_apply_defaults:
+    # Initialize a new view once. An empty saved list is a valid layout.
+    if not has_saved_selection:
         preferred_fields = accessible_fields_qs.exclude(field__in=AUTO_MANAGED_FIELD_NAMES | {"object_labels", "avatar"})
         default_fields = list(preferred_fields[:5].values_list('id', flat=True))
         if not default_fields:
