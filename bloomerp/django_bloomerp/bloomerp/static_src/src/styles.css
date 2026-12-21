@@ -893,7 +893,7 @@ html[data-theme-preference="christmas"] [data-theme-option="christmas"][aria-che
     }
 
     .btn-lg {
-        @apply px-6 py-3 text-base leading-6;
+        @apply rounded-2xl px-6 py-3 text-base leading-6;
     }
 
     .btn-xl {
