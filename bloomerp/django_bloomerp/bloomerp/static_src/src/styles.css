@@ -165,6 +165,7 @@ html[data-theme-preference="christmas"] #main-content:has(
   [data-view-type="table"]
 ) {
   background-color: var(--christmas-red);
+  --christmas-pagination-ink: var(--christmas-cream);
 }
 
 html[data-theme-preference="christmas"] #main-content:has([data-view-type="kanban"], [data-view-type="table"]) {
@@ -259,7 +260,7 @@ html[data-theme-preference="christmas"] #main-content [data-split-view-detail-pa
 }
 
 html[data-theme-preference="christmas"] #main-content [data-testid="data-view-pagination"] > p {
-  color: var(--christmas-cream);
+  color: var(--christmas-pagination-ink, var(--christmas-green-ink));
 }
 
 html[data-theme-preference="christmas"] #sidebar {
