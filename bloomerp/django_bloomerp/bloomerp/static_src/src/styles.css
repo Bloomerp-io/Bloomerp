@@ -117,42 +117,75 @@
 
 /* Christmas is opt-in and uses the light color scheme for existing widgets. */
 html[data-theme-preference="christmas"] {
-  --color-base: #f7e3e1;
-  --color-primary-50: #fff0ef;
-  --color-primary-100: #fcdedb;
-  --color-primary-200: #fabfbb;
-  --color-primary-300: #f49392;
-  --color-primary-400: #e85f65;
-  --color-primary-500: #aa203b;
-  --color-primary: #aa203b;
-  --color-primary-600: #991b34;
-  --color-primary-700: #7e152c;
-  --color-primary-800: #641124;
-  --color-primary-900: #4d0d1d;
-  --color-primary-950: #340814;
-  --christmas-cranberry: #aa203b;
-  --christmas-gold: #b9853e;
+  --color-primary-50: #eef7ef;
+  --color-primary-100: #fce1e4;
+  --color-primary-200: #fac1c8;
+  --color-primary-300: #f5919e;
+  --color-primary-400: #ea5c6e;
+  --color-primary-500: #c72439;
+  --color-primary: #c72439;
+  --color-primary-600: #b51e33;
+  --color-primary-700: #941b2e;
+  --color-primary-800: #781729;
+  --color-primary-900: #571321;
+  --color-primary-950: #410c16;
+  --christmas-red: #d32b3c;
+  --christmas-evergreen: #165a3c;
+  --christmas-gold: #edbe64;
+  --christmas-cream: #fffaf0;
+}
+
+html[data-theme-preference="christmas"] #bloomerpBody,
+html[data-theme-preference="christmas"] #main-content:has(> #htmx-addendum[data-tutorial-route="bloomerp_home_view"]) {
+  background-color: var(--christmas-red);
+}
+
+html[data-theme-preference="christmas"] #main-content > #htmx-addendum[data-tutorial-route="bloomerp_home_view"] {
+  background-color: var(--color-white);
 }
 
 html[data-theme-preference="christmas"] #sidebar {
-  /* Trees, ornaments and berries are ornamental; the navigation stays on a light surface. */
+  background-color: var(--christmas-evergreen);
   background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 220 174'%3E%3Cpath fill='%231f634b' fill-opacity='.67' d='m163 20 24 33h-11l22 30h-12l25 34h-96l25-34h-12l22-30h-11z'/%3E%3Cpath fill='%233f805d' fill-opacity='.6' d='m103 57 17 25h-8l17 25h-8l19 27H65l19-27h-8l17-25h-8z'/%3E%3Cpath fill='%23c58d3f' d='m163 6 2 6 6 2-6 2-2 6-2-6-6-2 6-2z'/%3E%3Cpath fill='%23b43b50' fill-opacity='.27' d='M15 136q19-19 48-15-13 11-27 16 15-3 32 2-31 13-54 4zm190 1q-12-19-33-20 8 11 19 18-11-3-24-1 20 11 39 10z'/%3E%3Cg fill='%23aa203b'%3E%3Ccircle cx='12' cy='138' r='4'/%3E%3Ccircle cx='21' cy='130' r='3'/%3E%3Ccircle cx='212' cy='142' r='4'/%3E%3Ccircle cx='203' cy='130' r='3'/%3E%3C/g%3E%3Cg fill='%23e9bd73'%3E%3Ccircle cx='156' cy='55' r='2.5'/%3E%3Ccircle cx='177' cy='73' r='2.5'/%3E%3Ccircle cx='147' cy='91' r='3'/%3E%3Ccircle cx='186' cy='104' r='2.5'/%3E%3Ccircle cx='110' cy='103' r='2.5'/%3E%3C/g%3E%3C/svg%3E"),
-    linear-gradient(160deg, #efb6bd 0%, #f8d7d8 42%, #fff0e2 100%);
-  background-position: right 0.75rem bottom 4rem, center;
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 220 174'%3E%3Cpath fill='%2376b795' d='m163 20 24 33h-11l22 30h-12l25 34h-96l25-34h-12l22-30h-11z'/%3E%3Cpath fill='%234b946e' d='m103 57 17 25h-8l17 25h-8l19 27H65l19-27h-8l17-25h-8z'/%3E%3Cpath fill='%23edbe64' d='m163 6 2 6 6 2-6 2-2 6-2-6-6-2 6-2z'/%3E%3Cpath fill='%2376b795' d='M15 136q19-19 48-15-13 11-27 16 15-3 32 2-31 13-54 4zm190 1q-12-19-33-20 8 11 19 18-11-3-24-1 20 11 39 10z'/%3E%3Cg fill='%23ff8391'%3E%3Ccircle cx='12' cy='138' r='4'/%3E%3Ccircle cx='21' cy='130' r='3'/%3E%3Ccircle cx='212' cy='142' r='4'/%3E%3Ccircle cx='203' cy='130' r='3'/%3E%3C/g%3E%3Cg fill='%23edbe64'%3E%3Ccircle cx='156' cy='55' r='2.5'/%3E%3Ccircle cx='177' cy='73' r='2.5'/%3E%3Ccircle cx='147' cy='91' r='3'/%3E%3Ccircle cx='186' cy='104' r='2.5'/%3E%3Ccircle cx='110' cy='103' r='2.5'/%3E%3C/g%3E%3C/svg%3E");
+  background-position: right 0.75rem bottom 4rem;
   background-repeat: no-repeat;
-  background-size: min(13.75rem, 90%) auto, cover;
-  box-shadow: inset 0 0.375rem var(--christmas-cranberry);
+  background-size: min(13.75rem, 90%) auto;
 }
 
-html[data-theme-preference="christmas"] .workspace-main {
-  border-top: 6px solid var(--christmas-cranberry);
+html[data-theme-preference="christmas"] #sidebar :is(
+  [data-sidebar-close],
+  [data-preference-refresh="sidebar"] > div:first-child > span,
+  [data-preference-refresh="sidebar"] > div:first-child button[aria-label],
+  [data-sidebar-content] > ul > li.text-gray-500,
+  [data-sidebar-item-draggable] > :is(a, div.text-gray-700),
+  [data-sidebar-folder-caret],
+  #sidebar-account-trigger,
+  #sidebar-account-trigger > span.text-gray-700
+) {
+  color: var(--christmas-cream);
+}
+
+html[data-theme-preference="christmas"] #sidebar :is([data-sidebar-close], #sidebar-account-trigger):hover {
+  background-color: #20734e;
+}
+
+html[data-theme-preference="christmas"] #sidebar [data-sidebar-brand] span > img:first-child {
+  display: none;
+}
+
+html[data-theme-preference="christmas"] #sidebar [data-sidebar-brand] span > img:last-child {
+  display: block;
+}
+
+html[data-theme-preference="christmas"] .workspace-tool:not(:hover, [aria-expanded="true"]) {
+  color: var(--christmas-cream);
 }
 
 html[data-theme-preference="christmas"] [data-theme-option="christmas"][aria-checked="true"] {
   background-color: var(--color-primary-50);
   border-inline-start: 3px solid var(--christmas-gold);
-  color: var(--color-primary-800);
+  color: var(--christmas-evergreen);
 }
 
 /* Dark-mode overrides for component classes that use @apply. */
