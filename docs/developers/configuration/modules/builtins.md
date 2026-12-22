@@ -13,7 +13,6 @@ and resolves its full ID, parent and route.
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `id` | `str` | Required | Local identifier used to build a module's full ID. |
-| `documentation` | `str` | `''` | Markdown and tagged examples included in the generated developer reference. |
 | `name` | `str` | Required | Name shown for the module. |
 | `description` | `str \| None` | `None` | Summary shown for the module. |
 | `enabled` | `bool` | `True` | Whether this module is enabled. |
@@ -29,42 +28,7 @@ and resolves its full ID, parent and route.
 | `tiles` | `list[Annotated[BaseTileConfig, SerializeAsAny()]]` | `[]` | Reusable tiles declared by this module. |
 | `workspaces` | `list[WorkspaceLayout]` | `[]` | Workspace layouts available in this module. |
 
-### Declare a top-level module
-
-Expose this class from your app’s modules package so Bloomerp discovers it
-on startup.
-
-```python
-from bloomerp.modules.definition import BloomerpModule
-
-
-class DispatchModule(BloomerpModule):
-    '''Group dispatch models and workspace layouts.'''
-
-    id = "dispatch"
-    code = "DSP"
-    name = "Dispatch"
-    description = "Manage outgoing deliveries."
-```
-
-### Nest a module under File Management
-
-Set the parent to the built-in file module’s registered ID. The registry
-resolves the child’s full ID from the parent and local ID.
-
-```python
-from bloomerp.modules.definition import BloomerpModule
-
-
-class ArchiveModule(BloomerpModule):
-    '''Organize archival tools under File Management.'''
-
-    id = "archive"
-    code = "ARC"
-    name = "Archive"
-    description = "Work with archived files."
-    parent_module_id = "files"
-```
+[Create a custom module](create-a-custom-module.md)
 
 ## Automation
 

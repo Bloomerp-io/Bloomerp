@@ -1602,14 +1602,8 @@
   .min-h-\[72vh\] {
     min-height: 72vh;
   }
-  .min-h-\[100px\] {
-    min-height: 100px;
-  }
   .min-h-\[120px\] {
     min-height: 120px;
-  }
-  .min-h-\[400px\] {
-    min-height: 400px;
   }
   .min-h-dvh {
     min-height: 100dvh;
@@ -4098,16 +4092,6 @@
       }
     }
   }
-  .hover\:bg-primary\/90 {
-    &:hover {
-      @media (hover: hover) {
-        background-color: color-mix(in srgb, #4154f1 90%, transparent);
-        @supports (color: color-mix(in lab, red, red)) {
-          background-color: color-mix(in oklab, var(--color-primary) 90%, transparent);
-        }
-      }
-    }
-  }
   .hover\:bg-red-50 {
     &:hover {
       @media (hover: hover) {
@@ -4361,12 +4345,6 @@
       --tw-ring-color: var(--color-primary-500);
     }
   }
-  .focus\:ring-offset-2 {
-    &:focus {
-      --tw-ring-offset-width: 2px;
-      --tw-ring-offset-shadow: var(--tw-ring-inset,) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);
-    }
-  }
   .focus\:outline-none {
     &:focus {
       --tw-outline-style: none;
@@ -4402,11 +4380,6 @@
   .focus-visible\:text-red-900 {
     &:focus-visible {
       color: var(--color-red-900);
-    }
-  }
-  .focus-visible\:underline {
-    &:focus-visible {
-      text-decoration-line: underline;
     }
   }
   .focus-visible\:outline {
@@ -5407,6 +5380,162 @@
   --border-soft: var(--color-secondary-200);
   --border-strong: var(--color-secondary-300);
 }
+html[data-theme-preference="christmas"] {
+  --color-primary-50: #eef7ef;
+  --color-primary-100: #fce1e4;
+  --color-primary-200: #fac1c8;
+  --color-primary-300: #f5919e;
+  --color-primary-400: #ea5c6e;
+  --color-primary-500: #c72439;
+  --color-primary: #c72439;
+  --color-primary-600: #b51e33;
+  --color-primary-700: #941b2e;
+  --color-primary-800: #781729;
+  --color-primary-900: #571321;
+  --color-primary-950: #410c16;
+  --christmas-red: #d32b3c;
+  --christmas-evergreen: #165a3c;
+  --christmas-gold: #edbe64;
+  --christmas-cream: #fffaf0;
+  --christmas-ivory: #fff3dc;
+  --christmas-sage: #dceade;
+  --christmas-green-ink: #254c39;
+  --christmas-sage-edge: #b6d0bc;
+  --christmas-ivory-edge: #edcc91;
+  --christmas-sprig: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 148 76' fill='none'%3E%3Cpath d='M30 54c26-3 40-15 62-34m-34 25c-8-4-10-12-12-19 9 2 17 7 20 12m2-1c1-8 9-16 17-22 1 11-2 17-10 21m8-9c9 2 15 1 24-3-7-4-11-3-16-2m-43 27c-7-5-12-5-23-4 5 5 11 8 20 7m7-5c8 2 17 2 24-1-6-5-12-5-17-2' stroke='%2389ca9f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cg fill='%23ffe2b3'%3E%3Ccircle cx='94' cy='37' r='3'/%3E%3Ccircle cx='101' cy='40' r='3'/%3E%3Ccircle cx='99' cy='32' r='2.5'/%3E%3C/g%3E%3Cpath d='m122 9 1.1 3.9L127 14l-3.9 1.1L122 19l-1.1-3.9L117 14l3.9-1.1zM15 22l1 3 3 1-3 1-1 3-1-3-3-1 3-1zM43 9l1 3 3 1-3 1-1 3-1-3-3-1 3-1z' fill='%23ffe2b3'/%3E%3C/svg%3E");
+}
+html[data-theme-preference="christmas"] #bloomerpBody {
+  background-color: var(--christmas-evergreen);
+}
+html[data-theme-preference="christmas"] #main.workspace-main {
+  background-color: var(--christmas-cream);
+  border-color: var(--christmas-sage-edge);
+  border-radius: 1.25rem;
+}
+@media (width >= 64rem) {
+  html[data-theme-preference="christmas"] #main[class~="lg:ml-64"] {
+    margin-left: calc(16rem + 0.875rem);
+  }
+}
+html[data-theme-preference="christmas"] #main-content:has( > #htmx-addendum[data-tutorial-route="bloomerp_home_view"], [data-view-type="kanban"], [data-view-type="table"] ) {
+  background-color: var(--christmas-red);
+  --christmas-pagination-ink: var(--christmas-cream);
+}
+html[data-theme-preference="christmas"] #main-content:has([data-view-type="kanban"], [data-view-type="table"]) {
+  background-image: var(--christmas-sprig);
+  background-position: bottom 0.125rem right 0.875rem;
+  background-repeat: no-repeat;
+  background-size: 7rem auto;
+}
+html[data-theme-preference="christmas"] #main-content:has([data-workspace-module-card]) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 174 51' fill='none'%3E%3Cg stroke='%23ffe2b3' stroke-opacity='.74' stroke-width='1.5' stroke-linecap='round'%3E%3Cpath d='M9 29h14m-7-7v14m-5-12 10 10m0-10-10 10M145 18h18m-9-9v18m-6-15 12 12m0-12-12 12M68 4v11m28-11v20'/%3E%3C/g%3E%3Ccircle cx='68' cy='25' r='8' fill='%23f8c874'/%3E%3Ccircle cx='96' cy='36' r='9' fill='%2374be95'/%3E%3Cpath d='M61 25h14m13 11h16' stroke='%23fff4d8' stroke-opacity='.8' stroke-width='2'/%3E%3Cpath d='m126 34 1.2 4.8 4.8 1.2-4.8 1.2-1.2 4.8-1.2-4.8-4.8-1.2 4.8-1.2z' fill='%23ffe2b3'/%3E%3C/svg%3E"), var(--christmas-sprig);
+  background-position: top 3.1rem right 1.25rem, bottom 0.75rem right 1rem;
+  background-repeat: no-repeat;
+  background-size: 9.5rem auto, 9.25rem auto;
+}
+html[data-theme-preference="christmas"] #main-content > #htmx-addendum {
+  background-color: var(--christmas-sage);
+}
+html[data-theme-preference="christmas"] #main-content > #htmx-addendum > div:first-child {
+  border-color: var(--christmas-sage-edge);
+}
+html[data-theme-preference="christmas"] #htmx-addendum :is( [bloomerp-component="breadcrumb"] :is(a, button, svg), #sidebar-toggle, #tutorial-launcher-trigger ) {
+  color: var(--christmas-green-ink);
+}
+html[data-theme-preference="christmas"] #htmx-addendum [bloomerp-component="breadcrumb"] [aria-current="page"] {
+  color: #436553;
+}
+html[data-theme-preference="christmas"] :is([data-workspace-module-card], #main-content .kanban-card) {
+  background-color: var(--christmas-ivory);
+  border-color: var(--christmas-ivory-edge);
+}
+html[data-theme-preference="christmas"] #main-content .kanban-column {
+  background-color: transparent;
+  border-color: #ed9e8e;
+}
+html[data-theme-preference="christmas"] #main-content :is( .kanban-column-header, table[id^="data-table-"] thead, [bloomerp-component="dataview-action-list"] .btn-secondary ) {
+  background-color: var(--christmas-sage);
+  border-color: var(--christmas-sage-edge);
+  color: var(--christmas-green-ink);
+}
+html[data-theme-preference="christmas"] #main-content :is( .kanban-column-header h3.text-gray-900, .kanban-column-header [data-kanban-count], table[id^="data-table-"] th ) {
+  color: var(--christmas-green-ink);
+}
+html[data-theme-preference="christmas"] #main-content .kanban-column-header [data-kanban-count] {
+  background-color: #c4dbc9;
+}
+html[data-theme-preference="christmas"] #main-content .kanban-card .text-gray-400 {
+  color: #5b6d60;
+}
+html[data-theme-preference="christmas"] #main-content table[id^="data-table-"] {
+  background-color: var(--christmas-ivory);
+  border-radius: 0.875rem;
+  overflow: hidden;
+}
+html[data-theme-preference="christmas"] #main-content table[id^="data-table-"] :is(th, td) {
+  border-color: #e8d6b7;
+}
+html[data-theme-preference="christmas"] #main-content table[id^="data-table-"] tbody tr:hover {
+  background-color: #f8e5c4;
+}
+html[data-theme-preference="christmas"] #main-content [data-split-view-detail-pane] {
+  background-color: var(--christmas-cream);
+}
+html[data-theme-preference="christmas"] #main-content [data-testid="data-view-pagination"] > p {
+  color: var(--christmas-pagination-ink, var(--christmas-green-ink));
+}
+html[data-theme-preference="christmas"] #sidebar {
+  background-color: var(--christmas-evergreen);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 220 174'%3E%3Cpath fill='%2376b795' d='m163 20 24 33h-11l22 30h-12l25 34h-96l25-34h-12l22-30h-11z'/%3E%3Cpath fill='%234b946e' d='m103 57 17 25h-8l17 25h-8l19 27H65l19-27h-8l17-25h-8z'/%3E%3Cpath fill='%23edbe64' d='m163 6 2 6 6 2-6 2-2 6-2-6-6-2 6-2z'/%3E%3Cpath fill='%2376b795' d='M15 136q19-19 48-15-13 11-27 16 15-3 32 2-31 13-54 4zm190 1q-12-19-33-20 8 11 19 18-11-3-24-1 20 11 39 10z'/%3E%3Cg fill='%23ff8391'%3E%3Ccircle cx='12' cy='138' r='4'/%3E%3Ccircle cx='21' cy='130' r='3'/%3E%3Ccircle cx='212' cy='142' r='4'/%3E%3Ccircle cx='203' cy='130' r='3'/%3E%3C/g%3E%3Cg fill='%23edbe64'%3E%3Ccircle cx='156' cy='55' r='2.5'/%3E%3Ccircle cx='177' cy='73' r='2.5'/%3E%3Ccircle cx='147' cy='91' r='3'/%3E%3Ccircle cx='186' cy='104' r='2.5'/%3E%3Ccircle cx='110' cy='103' r='2.5'/%3E%3C/g%3E%3C/svg%3E"), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 208 242'%3E%3Cg fill='none' stroke='%23d1e8da' stroke-opacity='.81' stroke-width='1.25' stroke-linecap='round'%3E%3Cpath d='M29 40h14m-7-7v14m-5-12 10 10m0-10-10 10M152 63h19m-9.5-9.5v19m-7-16.5 14 14m0-14-14 14M72 120h14m-7-7v14m-5-12 10 10m0-10-10 10M120 159h18m-9-9v18m-6-15 12 12m0-12-12 12M28 202h12m-6-6v12m-4-10 8 8m0-8-8 8M184 197h10m-5-5v10'/%3E%3C/g%3E%3Cg fill='%23f8efd9' fill-opacity='.67'%3E%3Ccircle cx='96' cy='24' r='1.8'/%3E%3Ccircle cx='126' cy='85' r='1.5'/%3E%3Ccircle cx='8' cy='105' r='1.6'/%3E%3Ccircle cx='49' cy='141' r='2'/%3E%3Ccircle cx='198' cy='116' r='2'/%3E%3Ccircle cx='19' cy='169' r='1.7'/%3E%3Ccircle cx='166' cy='153' r='1.6'/%3E%3Ccircle cx='91' cy='184' r='2'/%3E%3Ccircle cx='69' cy='222' r='1.7'/%3E%3C/g%3E%3C/svg%3E");
+  background-position: right 0.75rem bottom 4rem, left 1.5rem bottom 14rem;
+  background-repeat: no-repeat;
+  background-size: min(13.75rem, 90%) auto, min(13rem, 86%) auto;
+}
+html[data-theme-preference="christmas"] #sidebar :is(#global-search-btn, #inbox-btn), html[data-theme-preference="christmas"] #main-content div:has(> input[id^="data-view-search-input-"]) {
+  background-color: var(--christmas-cream);
+  border-color: var(--christmas-ivory-edge);
+}
+html[data-theme-preference="christmas"] #sidebar :is(#global-search-btn, #inbox-btn):hover {
+  background-color: var(--christmas-sage);
+}
+html[data-theme-preference="christmas"] #sidebar :is(#global-search-btn, #inbox-btn) :is(span, i), html[data-theme-preference="christmas"] #main-content div:has(> input[id^="data-view-search-input-"]) > :is(span, input), html[data-theme-preference="christmas"] #main-content input[id^="data-view-search-input-"]::placeholder {
+  color: #526657;
+}
+html[data-theme-preference="christmas"] #main-content div:has(> input[id^="data-view-search-input-"]):focus-within {
+  outline: 2px solid var(--christmas-sage);
+  outline-offset: 2px;
+  --tw-ring-color: transparent;
+}
+html[data-theme-preference="christmas"] #sidebar [data-sidebar-item-draggable] > :is(a, div.text-gray-700) > span > .bg-gray-100 {
+  background-color: var(--christmas-sage);
+}
+html[data-theme-preference="christmas"] #sidebar [data-sidebar-item-draggable] > :is(a, div.text-gray-700) > span > .bg-gray-100 > i.text-gray-700 {
+  color: var(--christmas-green-ink);
+}
+html[data-theme-preference="christmas"] #sidebar :is( [data-sidebar-close], [data-preference-refresh="sidebar"] > div:first-child > span, [data-preference-refresh="sidebar"] > div:first-child button[aria-label], [data-sidebar-content] > ul > li.text-gray-500, [data-sidebar-item-draggable] > :is(a, div.text-gray-700), [data-sidebar-folder-caret], #sidebar-account-trigger, #sidebar-account-trigger > span.text-gray-700 ) {
+  color: var(--christmas-cream);
+}
+html[data-theme-preference="christmas"] #sidebar :is([data-sidebar-close], #sidebar-account-trigger):hover {
+  background-color: #20734e;
+}
+html[data-theme-preference="christmas"] #sidebar [data-sidebar-brand] span > img:first-child {
+  display: none;
+}
+html[data-theme-preference="christmas"] #sidebar [data-sidebar-brand] span > img:last-child {
+  display: block;
+}
+html[data-theme-preference="christmas"] .workspace-tool:not(:hover, [aria-expanded="true"]) {
+  color: var(--christmas-cream);
+}
+html[data-theme-preference="christmas"] .workspace-tool:is(:hover, [aria-expanded="true"]) {
+  background-color: var(--christmas-sage);
+  color: var(--christmas-green-ink);
+}
+html[data-theme-preference="christmas"] [data-theme-option="christmas"][aria-checked="true"] {
+  background-color: var(--color-primary-50);
+  border-inline-start: 3px solid var(--christmas-gold);
+  color: var(--christmas-evergreen);
+}
 @layer utilities {
   .dark .card, .dark .workspace-edit-mode .workspace-row, .dark .workspace-row__controls, .dark .layout-item--bordered, .dark .layout-item--editing {
     background-color: var(--color-zinc-800);
@@ -5724,6 +5853,15 @@
     font-weight: var(--font-weight-semibold);
     --tw-shadow: 0 1px 2px 0 var(--tw-shadow-color, rgb(0 0 0 / 0.05));
     box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+    @media (prefers-reduced-motion: no-preference) {
+      transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, --tw-gradient-from, --tw-gradient-via, --tw-gradient-to;
+      transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
+      transition-duration: var(--tw-duration, var(--default-transition-duration));
+      --tw-duration: 250ms;
+      transition-duration: 250ms;
+      --tw-ease: var(--ease-in-out);
+      transition-timing-function: var(--ease-in-out);
+    }
   }
   .btn:focus-visible:not(:active) {
     outline-style: var(--tw-outline-style);
@@ -5865,22 +6003,19 @@
     color: var(--color-white);
   }
   .btn-secondary {
-    border-color: var(--color-gray-200);
+    border-color: transparent;
     background-color: var(--color-secondary-100);
     color: var(--foreground-strong);
     --tw-ring-color: var(--color-secondary-500);
   }
   .dark .btn-secondary {
-    border-color: var(--color-secondary-700);
     background-color: var(--color-secondary-900);
     color: var(--color-secondary-100);
   }
   .btn-secondary:hover:not(:disabled) {
-    border-color: var(--color-gray-300);
     background-color: var(--color-secondary-200);
   }
   .dark .btn-secondary:hover:not(:disabled) {
-    border-color: var(--color-secondary-600);
     background-color: var(--color-secondary-800);
   }
   .btn-success {
@@ -6109,6 +6244,9 @@
     background-color: var(--color-secondary-600);
     color: var(--color-white);
   }
+  .btn:not(:where(.btn-xs, .btn-sm, .btn-lg, .btn-xl)) {
+    border-radius: var(--radius-2xl);
+  }
   .btn-xs {
     padding-inline: calc(var(--spacing) * 2);
     padding-block: calc(var(--spacing) * 1);
@@ -6118,6 +6256,7 @@
     line-height: calc(var(--spacing) * 4);
   }
   .btn-sm {
+    border-radius: var(--radius-2xl);
     padding-inline: calc(var(--spacing) * 3);
     padding-block: calc(var(--spacing) * 1.5);
     font-size: 0.75rem;
@@ -6125,6 +6264,7 @@
     line-height: calc(var(--spacing) * 4);
   }
   .btn-lg {
+    border-radius: var(--radius-2xl);
     padding-inline: calc(var(--spacing) * 6);
     padding-block: calc(var(--spacing) * 3);
     --tw-leading: calc(var(--spacing) * 6);

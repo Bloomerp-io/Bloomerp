@@ -45,7 +45,7 @@
             <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
             {% for field in dataview_options_form.visible_fields %}
             <div class="space-y-1">
-                <div class="{% if field.name == 'custom_groupings' or field.name == 'lane_colouring' %}space-y-2{% else %}flex items-center justify-between gap-3{% endif %}">
+                <div class="{% if field.field.widget.display_options_layout == 'stacked' %}space-y-2{% else %}flex items-center justify-between gap-3{% endif %}">
                     <div class="text-sm text-gray-600 shrink-0">
                         <span>{{ field.label }}</span>
                     </div>

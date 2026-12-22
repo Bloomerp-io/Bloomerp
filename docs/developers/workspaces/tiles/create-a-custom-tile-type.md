@@ -4,36 +4,49 @@
 
 See the [built-in reference](builtins.md) for the definition fields and available built-ins.
 
-## Register a tile with typed settings and a renderer
+## Define the settings
 
-Define a small configuration model and render the message using Django’s
-HTML escaping.
+A notice tile displays one message. Give the setting a default so the
+builder can render a preview as soon as the editor opens.
 
 ```python
-from typing import Self
-
-from django.http import HttpRequest
-from django.utils.html import format_html
 from pydantic import Field
 
-from bloomerp.workspaces.base import BaseTileConfig, BaseTileRenderer, TileOperationDefinition, TileTypeDefinition
-from bloomerp.workspaces.registry import TILE_TYPE_REGISTRY
+from bloomerp.workspaces.base import BaseTileConfig
 
 
 class NoticeTileConfig(BaseTileConfig):
-    '''Store the text displayed in a notice tile.'''
+    '''Store the message displayed in the workspace.'''
 
-    message: str = Field(default="Dispatch is open.", description="Text shown to users.")
+    message: str = Field(
+        default="Dispatch is open.",
+        title="Notice text",
+        min_length=1,
+        max_length=200,
+    )
+```
 
-    @classmethod
-    def get_default(cls) -> Self:
-        '''Build a notice with the default message.'''
-        return cls()
+BloomERP generates a text input with the label **Notice text** and
+validates its length. Integers and floats use number inputs, booleans
+use checkboxes, dates use date inputs, and `Literal` and `Enum` fields
+use selects. Nullable fields allow an empty value.
 
-    @classmethod
-    def get_operation(cls, operation: str) -> TileOperationDefinition:
-        '''Reject operations because the notice has no interactive controls.'''
-        raise KeyError(operation)
+The automatic form skips metadata inherited from `BaseTileConfig`,
+frozen and excluded fields, and unsupported types such as lists and
+nested models. Provide defaults for required settings or override
+`get_default()` to return a valid starting configuration.
+
+## Render and register the tile
+
+Register the type once when your app starts. The renderer receives the
+current draft during preview and the saved configuration on a workspace.
+
+```python
+from django.http import HttpRequest
+from django.utils.html import format_html
+
+from bloomerp.workspaces.base import BaseTileRenderer, TileTypeDefinition
+from bloomerp.workspaces.registry import TILE_TYPE_REGISTRY
 
 
 class NoticeTileRenderer(BaseTileRenderer):
@@ -56,27 +69,164 @@ TILE_TYPE_REGISTRY.register(
 )
 ```
 
-## Place the new tile on a module workspace
+This completes the notice tile. Each edit updates the session draft
+only after both Django and Pydantic validate it. Invalid edits keep
+the last valid preview. Saving writes the configuration to `Tile.schema`.
 
-Use the notice configuration from the previous example. Match the layout
-item ID to the configured tile ID.
+To place a notice in a module's default layout, see
+[Add a module workspace](../add-a-module-workspace.md).
+
+## Customize the form
+
+Override `get_form_fields(request)` to adjust the generated controls
+or return an explicit set of editable fields. For example, use the
+following configuration in place of `NoticeTileConfig` in the registration
+to display a multiline input.
 
 ```python
-from bloomerp.models.definition import LayoutItem, LayoutRow, WorkspaceLayout
-from bloomerp.modules.definition import BloomerpModule
+from django import forms
 
 
-class DispatchWorkspaceModule(BloomerpModule):
-    '''Publish a dispatch workspace with a notice tile.'''
+class MultilineNoticeConfig(NoticeTileConfig):
+    '''Edit longer messages with the same renderer and validation.'''
 
-    id = "dispatch_board"
-    name = "Dispatch board"
-    tiles = [
-        NoticeTileConfig(id="dispatch-notice", message="Review today's deliveries."),
-    ]
-    workspaces = [
-        WorkspaceLayout(
-            rows=[LayoutRow(columns=1, items=[LayoutItem(id="dispatch-notice")])],
-        ),
-    ]
+    def get_form_fields(self, request: HttpRequest) -> dict[str, forms.Field]:
+        '''Keep the generated field and replace its widget.'''
+        fields = super().get_form_fields(request)
+        fields["message"].widget = forms.Textarea(attrs={"rows": 4})
+        return fields
 ```
+
+| Hook on `BaseTileConfig` | When to override it |
+|---|---|
+| `get_form_fields(request)` | Choose editable settings, widgets or request-specific choices. |
+| `get_form(request, *, bound=False)` | Supply a complete Django form with its own validation. Pass the current configuration as `initial` and bind `request.POST` and `request.FILES` only when `bound` is true. |
+| `apply_form(form)` | Convert cleaned values and return a validated configuration. For example, the Form tile stores a selected object's UUID as a string. |
+
+By default, `apply_form` merges cleaned fields with matching names into
+the draft. Settings omitted from the form retain their values. If an
+existing extension registered `form_cls`, move form construction into
+`get_form` or use the generated fields.
+
+## Use a custom editor template
+
+Set `builder_template_name` on the configuration to replace the settings
+panel. This disables automatic field generation. Return the fields you
+want in `get_form_fields` if the template uses a form.
+
+```python
+class CustomNoticeConfig(NoticeTileConfig):
+    '''Use a custom editor while keeping the notice renderer.'''
+
+    builder_template_name = "dispatch/notice_editor.html"
+
+    def get_form_fields(self, request: HttpRequest) -> dict[str, forms.Field]:
+        '''Expose only the message in the settings panel.'''
+        return {"message": forms.CharField(max_length=200)}
+```
+
+Save this template as `templates/dispatch/notice_editor.html` in your
+app. `config` holds the last valid draft. `form` holds the current
+controls, including any validation errors. The `set_form` request uses
+the same validation as the default editor.
+
+```html
+<div hx-post="{% url 'preview_workspace_tile' %}"
+     hx-trigger="change" hx-target="#tile-preview-section"
+     hx-vals='{"operation": "set_form"}'>
+    {% csrf_token %}
+    <p>Current notice: {{ config.message }}</p>
+    {{ form.message.as_field_group }}
+</div>
+```
+
+Override `get_builder_context(request, state)` to supply additional
+template variables. The Links editor builds its folder choices here.
+The hook can also return an `HttpResponse` for a partial update, as
+the Analytics editor does for dependent dropdowns.
+
+## Add a wizard step
+
+`get_builder_steps()` returns a list of `WizardStep` objects that run
+between type selection and the settings editor. Editing a saved tile
+starts at the first of these steps. The default list is empty.
+
+The HTML tile uses `sql_query_step` for an optional query. The simplified
+example below uses the default editor for the HTML source. Keeping
+`query` out of the form prevents a settings edit from changing the SQL.
+
+```python
+from django import forms
+from django.http import HttpRequest
+
+from bloomerp.forms.workspaces import sql_query_step
+from bloomerp.views.mixins.wizard_mixin import WizardStep
+from bloomerp.workspaces.base import BaseTileConfig
+
+
+class ReportConfig(BaseTileConfig):
+    '''Store an HTML template and an optional query for its rows.'''
+
+    html: str = ""
+    query: str | None = None
+
+    @classmethod
+    def get_builder_steps(cls) -> list[WizardStep]:
+        '''Ask for a query before editing the report.'''
+        return [sql_query_step(cls, required=False, description="Leave blank for static HTML.")]
+
+    def get_form_fields(self, request: HttpRequest) -> dict[str, forms.Field]:
+        '''Edit the HTML while preserving the validated query.'''
+        return {"html": forms.CharField(widget=forms.Textarea, required=False, strip=False)}
+```
+
+The SQL step runs the query with the current user's permissions and
+stores its column metadata in `state["output_table"]` for the editor.
+Analytics sets `required=True` because chart fields depend on those
+columns. For other workflows, return your own `WizardStep` with a
+template, a `context_func` and a `process_func`. Return a `WizardError`
+from the processing callback to keep the wizard on the current step.
+
+## Add a custom editor action
+
+For buttons or drag-and-drop controls, expose a method on the
+configuration with `@tile_action`.
+For example, the Canvas tile changes its height independently of its
+drawing.
+
+```python
+from pydantic import Field
+
+from bloomerp.workspaces.base import BaseTileConfig, tile_action
+
+
+class CanvasSettings(BaseTileConfig):
+    '''Keep the canvas height within the supported range.'''
+
+    builder_template_name = "dispatch/canvas_editor.html"
+    height: int = Field(default=384, ge=256, le=1600)
+
+    @tile_action
+    def set_height(self, height: int) -> None:
+        '''Resize the canvas when the editor changes the height.'''
+        self.height = height
+```
+
+A custom control posts the method name in `operation` and its arguments
+as JSON in `data`. In `templates/dispatch/canvas_editor.html`, this
+button sets the height to 512 pixels.
+
+```html
+<button type="button"
+        hx-post="{% url 'preview_workspace_tile' %}"
+        hx-target="#tile-preview-section"
+        hx-vals='{"csrfmiddlewaretoken": "{{ csrf_token }}", "operation": "set_height", "data": {"height": 512}}'>
+    Set height to 512 px
+</button>
+```
+
+BloomERP validates the arguments, runs the decorated method on a copy
+and checks the updated configuration before saving the draft. Raise
+`ValueError` to reject an edit with a message. When migrating a tile,
+replace each operation handler with a decorated method and move its
+payload fields into the method signature.

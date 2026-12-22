@@ -24,14 +24,6 @@ from bloomerp.workspaces.registry import TILE_TYPE_REGISTRY
 class ExternalTileConfig(BaseTileConfig):
     content: str = "Extension content"
 
-    @classmethod
-    def get_default(cls, *args, **kwargs):
-        return cls()
-
-    @classmethod
-    def get_operation(cls, operation):
-        raise KeyError(operation)
-
 
 class ExternalTileRenderer(BaseTileRenderer):
     @classmethod

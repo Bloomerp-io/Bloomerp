@@ -1,53 +1,30 @@
-from pydantic import BaseModel
-from typing import Optional, Self
+from typing import Self
+
+from django import forms
+from django.http import HttpRequest
+from pydantic import Field
 
 from bloomerp.models.forms.form import Form
-from bloomerp.models.workspaces.sidebar_item import is_internal_sidebar_url
-from bloomerp.workspaces.base import BaseTileConfig, TileOperationDefinition, TileOperationHandler, TileOperationHandlerRespone
-from django.utils.translation import gettext_lazy as _
-from django import forms
+from bloomerp.workspaces.base import BaseTileConfig
+
 
 class FormTileConfig(BaseTileConfig):
-    form_id:str
+    form_id: str = Field(
+        description=(
+            "UUID of an existing BloomERP form as a string. "
+            "For a saved `Form` instance, use `form_id=str(form.pk)`."
+        ),
+    )
 
     @classmethod
     def get_default(cls) -> Self:
-        return cls(
-            form_id="123"
-        )
-    
-    @classmethod
-    def get_operation(cls, operation):
-        return {
-            "set_form" : TileOperationDefinition(
-                FormTileForm, 
-                SetFormHandler
-            ),
-        }[operation]
+        """Start the editor without a selected form."""
+        return cls(form_id="")
 
-class FormTileForm(forms.Form):
-    form = forms.ModelChoiceField(
-        queryset=Form.objects.all()
-    )
+    def get_form_fields(self, request: HttpRequest) -> dict[str, forms.Field]:
+        """Offer a form picker in place of a raw UUID."""
+        return {"form_id": forms.ModelChoiceField(queryset=Form.objects.all(), label=Form._meta.verbose_name)}
 
-
-class SetFormHandler(TileOperationHandler):
-    @staticmethod
-    def handle(config:"FormTileConfig", data:FormTileForm):
-        
-        
-        if data.is_valid():
-            form = data.cleaned_data["form"]
-            
-            
-            return TileOperationHandlerRespone(
-                config,
-                "Hello",
-                "success"
-            )
-        
-        return TileOperationHandlerRespone(
-            config,
-            "Error occured",
-            "warning",
-        )
+    def apply_form(self, form: forms.Form) -> Self:
+        """Store the selected form's UUID alongside the existing settings."""
+        return type(self).model_validate({**self.model_dump(), "form_id": str(form.cleaned_data["form_id"].pk)})

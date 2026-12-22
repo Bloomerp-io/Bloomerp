@@ -13,7 +13,6 @@ definition can advertise number selection, callbacks, and calling support.
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `id` | `str` | Required | Stable ID for the phone provider. |
-| `documentation` | `str` | `''` | Markdown and tagged examples included in the generated developer reference. |
 | `display_name` | `str \| Promise` | Required | Provider name in the connection editor. |
 | `icon` | `str` | Required | Icon shown for this provider. |
 | `description` | `str \| Promise` | Required | Summary of the supported calling and messaging transport. |
@@ -34,58 +33,7 @@ definition can advertise number selection, callbacks, and calling support.
 | `max_sms_length` | `int` | `1600` | Maximum number of characters for an SMS submission. |
 | `max_assigned_users` | `int \| None` | `None` | Maximum number of users assignable to a phone line, when limited. |
 
-### Register a project carrier using an existing adapter
-
-Give the variant a unique adapter key and keep the existing connection
-schema and capability declarations.
-
-```python
-from bloomerp.communication.builtins.voip.builtins.telnyx import TELNYX_PROVIDER, TelnyxAdapter
-from bloomerp.communication.builtins.voip.registry import VOIP_PROVIDER_REGISTRY
-
-
-class DispatchCarrierAdapter(TelnyxAdapter):
-    '''Identify the Telnyx-backed carrier for dispatch.'''
-
-    provider_key = "example_dispatch_carrier"
-
-
-dispatch_carrier = TELNYX_PROVIDER.model_copy(
-    update={
-        "id": DispatchCarrierAdapter.provider_key,
-        "display_name": "Dispatch carrier",
-        "adapter_class": DispatchCarrierAdapter,
-    },
-)
-VOIP_PROVIDER_REGISTRY.register(dispatch_carrier)
-```
-
-### Limit a carrier preset to one user per number
-
-Use the carrier’s existing number setup and configure the assignment limit
-on the new provider entry.
-
-```python
-from bloomerp.communication.builtins.voip.builtins.twilio import TWILIO_PROVIDER, TwilioAdapter
-from bloomerp.communication.builtins.voip.registry import VOIP_PROVIDER_REGISTRY
-
-
-class SingleUserCarrierAdapter(TwilioAdapter):
-    '''Identify the Twilio-backed carrier for individual lines.'''
-
-    provider_key = "example_single_user_carrier"
-
-
-single_user_carrier = TWILIO_PROVIDER.model_copy(
-    update={
-        "id": SingleUserCarrierAdapter.provider_key,
-        "display_name": "Individual lines",
-        "adapter_class": SingleUserCarrierAdapter,
-        "max_assigned_users": 1,
-    },
-)
-VOIP_PROVIDER_REGISTRY.register(single_user_carrier)
-```
+[Create a custom VoIP provider](create-a-custom-voip-provider.md)
 
 ## Twilio
 

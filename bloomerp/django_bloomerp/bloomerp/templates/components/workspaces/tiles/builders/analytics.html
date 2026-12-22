@@ -305,7 +305,7 @@
                                             hx-post="{% url 'preview_workspace_tile' %}"
                                             hx-select-oob="#analytics-filters"
                                             hx-vals='{"csrfmiddlewaretoken": "{{ csrf_token }}"}'
-                                            hx-vars='js:{operation: "remove_filter", data: JSON.stringify({field: "{{ filter.field|escapejs }}", draggable_field_id: "{{ draggable_field.key|escapejs }}"})}'
+                                            hx-vars='js:{operation: "remove_filter", data: JSON.stringify({field: "{{ filter.field|escapejs }}"})}'
                                             hx-target="#tile-preview-section"
                                             hx-trigger="click"
                                             class="block w-full rounded-b-xl px-4 py-2 text-left text-sm text-red-700 transition-colors duration-150 hover:bg-red-50 hover:text-red-900 focus-visible:bg-red-50 focus-visible:text-red-900"

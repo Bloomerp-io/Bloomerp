@@ -3,7 +3,8 @@
 <div
     role="button" tabindex="0"
     class="calendar-event block w-full rounded-xl px-2 text-left text-xs shadow-xs transition-opacity hover:opacity-80 {{ event.color_classes }} {% if event.display_duration_minutes < 8 %}border-x{% elif event.display_duration_minutes < 33 %}border py-0.5{% else %}border py-1{% endif %} {% if calendar_view_mode == 'day' or calendar_view_mode == 'week' %}{% if not event.all_day %}absolute z-10 overflow-hidden{% endif %}{% endif %}"
-    {% if calendar_view_mode == 'day' or calendar_view_mode == 'week' %}{% if not event.all_day %}data-calendar-overlap-column="{{ event.timed_column }}" data-calendar-overlap-columns="{{ event.timed_columns }}" style="top: calc({{ event.start_minute|floatformat:'-6u' }} * 5rem / 60); height: calc({{ event.display_duration_minutes|floatformat:'-6u' }} * 5rem / 60); left: calc({{ event.timed_column }} * 100% / {{ event.timed_columns }} + 0.25rem); width: calc(100% / {{ event.timed_columns }} - 0.5rem);"{% endif %}{% endif %}
+    {% if calendar_view_mode == 'day' or calendar_view_mode == 'week' %}{% if not event.all_day %}data-calendar-overlap-column="{{ event.timed_column }}" data-calendar-overlap-columns="{{ event.timed_columns }}"{% endif %}{% endif %}
+    style="{% if event.colour %}background-color: color-mix(in srgb, {{ event.colour }} 18%, white); border-color: {{ event.colour }}; color: #111827;{% endif %}{% if calendar_view_mode == 'day' or calendar_view_mode == 'week' %}{% if not event.all_day %}top: calc({{ event.start_minute|floatformat:'-6u' }} * 5rem / 60); height: calc({{ event.display_duration_minutes|floatformat:'-6u' }} * 5rem / 60); left: calc({{ event.timed_column }} * 100% / {{ event.timed_columns }} + 0.25rem); width: calc(100% / {{ event.timed_columns }} - 0.5rem);{% endif %}{% endif %}"
     title="{{ event.object }}"
     data-calendar-unit="{{ calendar_unit }}"
     data-calendar-event

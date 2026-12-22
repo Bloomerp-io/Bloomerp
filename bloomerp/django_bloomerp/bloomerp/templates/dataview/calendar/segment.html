@@ -3,7 +3,7 @@
 <div
     role="button" tabindex="0"
     class="calendar-event relative z-10 mx-1 block self-start overflow-hidden rounded-xl border px-2 py-1 text-left text-xs shadow-xs {{ event.color_classes }}"
-    style="grid-column: {% if calendar_view_mode == 'week' %}{{ event.start_column|add:1 }}{% else %}{{ event.start_column }}{% endif %} / span {{ event.span }}; grid-row: 1; margin-top: calc({% if calendar_view_mode == 'week' %}0.25rem{% else %}2rem{% endif %} + {{ event.lane }} * {% if calendar_view_mode == 'month' and fields %}3.75rem{% else %}3.25rem{% endif %});"
+    style="{% if event.colour %}background-color: color-mix(in srgb, {{ event.colour }} 18%, white); border-color: {{ event.colour }}; color: #111827; {% endif %}grid-column: {% if calendar_view_mode == 'week' %}{{ event.start_column|add:1 }}{% else %}{{ event.start_column }}{% endif %} / span {{ event.span }}; grid-row: 1; margin-top: calc({% if calendar_view_mode == 'week' %}0.25rem{% else %}2rem{% endif %} + {{ event.lane }} * {% if calendar_view_mode == 'month' and fields %}3.75rem{% else %}3.25rem{% endif %});"
     data-calendar-unit="{{ event.start_date|date:'Y-m-d' }}"
     data-calendar-event
     {% dataview_record_attrs event.object dataview_action_context row_index %}

@@ -6,6 +6,19 @@ from bloomerp.tests.base import (
 )
 from playwright.sync_api import expect
 
+from bloomerp.models.workspaces.tile import Tile
+from bloomerp.workspaces.base import TileTypeDefinition
+from bloomerp.workspaces.registry import TILE_TYPE_REGISTRY
+from bloomerp.workspaces.text_tile.model import TextTileConfig
+from bloomerp.workspaces.text_tile.render import TextTileRenderer
+
+
+class PlainTextConfig(TextTileConfig):
+    """Reuse the text renderer with the automatic editor."""
+
+    builder_template_name = None
+    markdown: str = "Initial message"
+
 
 class TestCreateTileViewE2E(BloomerpE2ETestCase):
     """Tests class `CreateTileView` from `bloomerp/views/workspaces/create_tile.py`."""
@@ -27,6 +40,20 @@ class TestCreateTileViewE2E(BloomerpE2ETestCase):
                 ],
             ),
             E2ERequestScenario(
+                name="A generated editor previews and saves text",
+                user=self.admin_user,
+                url="/create-tile/?reset_wizard=true",
+                prepare=self.register_plain_text,
+                cleanup=lambda: TILE_TYPE_REGISTRY.unregister("TEST_PLAIN_TEXT"),
+                actions=[E2EAction(name="Edit and save", execute=self.save_plain_text)],
+            ),
+            E2ERequestScenario(
+                name="Static HTML skips the optional query and saves the source",
+                user=self.admin_user,
+                url="/create-tile/?reset_wizard=true",
+                actions=[E2EAction(name="Save static HTML", execute=self.save_static_html)],
+            ),
+            E2ERequestScenario(
                 name="Selecting a model refreshes the Data View builder",
                 user=self.admin_user,
                 url="/create-tile/?reset_wizard=true",
@@ -38,6 +65,53 @@ class TestCreateTileViewE2E(BloomerpE2ETestCase):
                 ],
             ),
         ]
+
+    def register_plain_text(self) -> None:
+        """Expose a third-party tile without a handwritten form."""
+        TILE_TYPE_REGISTRY.register(TileTypeDefinition(
+            id="TEST_PLAIN_TEXT", name="Plain text", description="Edit a short message.",
+            model=PlainTextConfig, render_cls=TextTileRenderer,
+        ))
+
+    def save_plain_text(self) -> None:
+        """Confirm the draft preview and the final submit use the latest input."""
+        root = self.page.locator("#wizard-root")
+        root.locator('[data-value="TEST_PLAIN_TEXT"]').click()
+        submit = root.get_by_role("button", name="Continue", exact=True)
+        submit.click()
+        message = root.locator('#tile-editor-controls [name="markdown"]')
+        expect(message).to_have_value("Initial message")
+        root.locator('#tile-builder-section [name="name"]').fill("Test notice")
+        root.locator('#tile-builder-section [name="name"]').press("Tab")
+        expect(root.locator("#tile-preview-section")).to_have_attribute("data-tile-name", "Test notice")
+        message.fill("Preview message")
+        message.press("Tab")
+        expect(root.locator("#tile-preview-section")).to_contain_text("Preview message")
+        message.fill("Final message")
+        with self.expect_response_for("/create-tile/", method="POST"):
+            submit.click()
+        tile = Tile.objects.get(type="TEST_PLAIN_TEXT")
+        self.assertEqual(tile.name, "Test notice")
+        self.assertEqual(tile.schema["markdown"], "Final message")
+
+    def save_static_html(self) -> None:
+        """Save through the HTML editor without waiting for its delayed preview."""
+        root = self.page.locator("#wizard-root")
+        root.locator('[data-value="HTML_TILE"]').click()
+        submit = root.get_by_role("button", name="Continue", exact=True)
+        submit.click()
+        expect(root.locator("[data-sql-optional]")).to_be_visible()
+        submit.click()
+        editor = root.locator("#tile-editor-controls [data-code-editor-container].ace_editor")
+        editor.click()
+        self.page.keyboard.press("ControlOrMeta+a")
+        self.page.keyboard.insert_text("<p>Dispatch</p>")
+        expect(root.locator("[data-code-editor-input]")).to_have_value("<p>Dispatch</p>")
+        with self.expect_response_for("/create-tile/", method="POST"):
+            submit.click()
+        tile = Tile.objects.get(type="HTML_TILE", created_by=self.admin_user, auto_generated=False)
+        self.assertEqual(tile.schema["html"], "<p>Dispatch</p>")
+        self.assertIsNone(tile.schema["query"])
 
     def select_dataview_model(self) -> None:
         """Verify a real picker selection updates the settings and renders the Data View."""

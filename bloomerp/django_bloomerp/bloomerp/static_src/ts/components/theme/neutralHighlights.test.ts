@@ -52,3 +52,34 @@ test('selection rules preserve ordinary base surfaces and light-mode utilities',
     });
     assert.equal(darkBase, 'var(--color-zinc-800)');
 });
+
+test('Christmas pagination uses light ink only on the red workspace canvas', function christmasPagination(): void {
+    /** Pagination is shared with Pivot, which uses the neutral workspace surface. */
+    const theme = 'html[data-theme-preference="christmas"]';
+    const pagination = `${theme} #main-content [data-testid="data-view-pagination"] > p`;
+    const inkRules: postcss.Rule[] = [];
+    let paginationColor: string | undefined;
+    stylesheet.walkRules(function inspectPaginationRule(rule: postcss.Rule): void {
+        rule.walkDecls('--christmas-pagination-ink', function inspectInk(): void {
+            inkRules.push(rule);
+        });
+        if (rule.selector === pagination) {
+            rule.walkDecls('color', function inspectColor(declaration: postcss.Declaration): void {
+                paginationColor = declaration.value;
+            });
+        }
+    });
+    assert.equal(paginationColor, 'var(--christmas-pagination-ink, var(--christmas-green-ink))');
+    assert.equal(inkRules.length, 1);
+    const redCanvas = inkRules[0];
+    assert.match(redCanvas.selector, /#main-content:has\(/);
+    assert.match(redCanvas.selector, /data-view-type="table"/);
+    assert.match(redCanvas.selector, /data-view-type="kanban"/);
+    assert.doesNotMatch(redCanvas.selector, /pivot_table/);
+    assert.equal(background(redCanvas.selector), 'var(--christmas-red)');
+    assert.ok(redCanvas.nodes.some((node) =>
+        node.type === 'decl'
+            && node.prop === '--christmas-pagination-ink'
+            && node.value === 'var(--christmas-cream)'
+    ));
+});

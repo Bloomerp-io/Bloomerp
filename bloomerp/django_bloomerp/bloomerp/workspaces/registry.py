@@ -11,13 +11,12 @@ from bloomerp.workspaces.analytics_tile.render import AnalyticsTileRenderer
 from bloomerp.workspaces.base import TileTypeDefinition
 from bloomerp.workspaces.canvas_tile.model import CanvasTileConfig
 from bloomerp.workspaces.canvas_tile.render import CanvasTileRenderer
-from bloomerp.workspaces.dataview_tile.form import DataViewTileForm
 from bloomerp.workspaces.dataview_tile.model import DataViewTileConfig, dataview_tile_filter_fields_factory
 from bloomerp.workspaces.analytics_tile.utils import analytics_tile_filter_field_factory
 from bloomerp.workspaces.dataview_tile.render import DataViewTileRenderer
-from bloomerp.workspaces.form_tile.model import FormTileConfig, FormTileForm
+from bloomerp.workspaces.form_tile.model import FormTileConfig
 from bloomerp.workspaces.form_tile.render import FormTileRenderer
-from bloomerp.workspaces.html_tile.model import HtmlTileConfig, HtmlTileForm
+from bloomerp.workspaces.html_tile.model import HtmlTileConfig
 from bloomerp.workspaces.html_tile.render import HtmlTileRenderer
 from bloomerp.workspaces.links_tile.model import LinkTileConfig
 from bloomerp.workspaces.links_tile.render import LinksTileRenderer
@@ -60,7 +59,6 @@ TILE_TYPE_REGISTRY.register(
             "place the condition in the query's `WHERE` clause."
         ),
         icon="fa-chart-line",
-        form_cls=None, # TODO: Implement form for analytics tile configuration
         model=AnalyticsTileConfig,
         filter_fields_factory=analytics_tile_filter_field_factory,
         render_cls=AnalyticsTileRenderer
@@ -125,7 +123,6 @@ TILE_TYPE_REGISTRY.register(
             "and `initial_query_params` for starting filters. Request parameters take precedence over those defaults."
         ),
         icon="fa-table",
-        form_cls=DataViewTileForm,
         model=DataViewTileConfig,
         render_cls=DataViewTileRenderer,
         filter_fields_factory=dataview_tile_filter_fields_factory,
@@ -145,7 +142,6 @@ TILE_TYPE_REGISTRY.register(
             "including standard tags, registered tag libraries, and template includes. The browser displays the result in a sandboxed frame."
         ),
         icon="fa-code",
-        form_cls=HtmlTileForm,
         model=HtmlTileConfig,
         render_cls=HtmlTileRenderer,
     )
@@ -155,13 +151,12 @@ TILE_TYPE_REGISTRY.register(
     TileTypeDefinition(
         id="FORM_TILE",
         name=str(_("Form")),
-        description=str(_("Displays a form, containing inputs, etc.")),
+        description=str(_("Select a form for the workspace.")),
         documentation=(
-            "The configuration identifies an existing Bloomerp form through its string `form_id`. "
-            "The current builder displays a form picker, but saving the selection and rendering the form are unimplemented."
+            "The builder stores the selected BloomERP form’s UUID in `form_id`. "
+            "Rendering the form in the workspace is not yet implemented."
         ),
         icon="fa-rectangle-list",
-        form_cls=FormTileForm,
         model=FormTileConfig,
         render_cls=FormTileRenderer,
     )

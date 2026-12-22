@@ -1,9 +1,7 @@
 from django.shortcuts import get_object_or_404
-from django.utils.translation import gettext_lazy as _
 
 from bloomerp.models.workspaces.tile import Tile
 from bloomerp.router import router
-from bloomerp.services.sql_services import SqlExecutor
 from bloomerp.views.workspaces.create_tile import (
     TILE_DESCRIPTION_SESSION_KEY,
     TILE_ICON_SESSION_KEY,
@@ -31,11 +29,11 @@ class UpdateTileView(CreateTileView):
         self._initialize_wizard_state()
 
     def _initialize_wizard_state(self) -> None:
+        """Restore the saved tile and open the first step after type selection."""
         if self.orchestrator.get_all_session_data():
             return
 
         schema = dict(self.object.schema or {})
-        query = (schema.get("query") or "").strip()
 
         self.orchestrator.set_session_data("tile_type", self.object.type)
         self.orchestrator.set_session_data(TILE_NAME_SESSION_KEY, self.object.name or "")
@@ -43,9 +41,6 @@ class UpdateTileView(CreateTileView):
         self.orchestrator.set_session_data(TILE_ICON_SESSION_KEY, self.object.icon or "")
         self.orchestrator.set_session_data("config", schema)
 
-        if query:
-            self.orchestrator.set_session_data("query", query)
-        
         self.set_current_step_index(1)
 
     def done(self):
