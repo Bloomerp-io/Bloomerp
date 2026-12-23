@@ -207,7 +207,8 @@ class InboxPreferenceTests(TestCase):
         response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
 
-    def test_shared_user_cannot_add_or_delete_inbox_folders(self):
+    def test_shared_user_cannot_add_or_delete_inbox_folders(self) -> None:
+        """Verify that shared readers cannot add folders or invoke the deletion POST."""
         self.inbox.shared_with_users.add(self.viewer)
         self.client.force_login(self.viewer)
 
@@ -217,7 +218,7 @@ class InboxPreferenceTests(TestCase):
                 kwargs={"inbox_id": self.inbox.pk},
             )
         )
-        delete_response = self.client.get(
+        delete_response = self.client.post(
             reverse(
                 "components_execute_inbox_action",
                 kwargs={

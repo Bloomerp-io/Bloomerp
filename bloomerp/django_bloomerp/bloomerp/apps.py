@@ -47,6 +47,7 @@ class BloomerpApp(AppConfig):
         from bloomerp.signals.automation_signals import setup_automation_signals
         from bloomerp.integrations.execution import reconcile_integration_schedules
         from bloomerp.signals.inbox_source_signals import ensure_inbox_source_schedules
+        from bloomerp.communication.common import actions as inbox_actions  # noqa: F401
         from bloomerp.communication.inbox_sources import InboxSourceRegistry
         from bloomerp.modules.definition import MODULE_REGISTRY
         from bloomerp.signals.activity_log_signals import before_save_of_object  # noqa: F401

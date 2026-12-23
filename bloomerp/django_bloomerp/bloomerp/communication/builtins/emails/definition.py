@@ -3,7 +3,6 @@
 from bloomerp.communication.builtins.emails.grouping import group_email_items
 from typing import TYPE_CHECKING
 from bloomerp.communication.definition import (
-    InboxActionDefinition,
     InboxFolderTypeDefinition,
     InboxItemTypeDefinition,
     InboxFolderTypeFilterDefinition,
@@ -17,16 +16,7 @@ from bloomerp.communication.builtins.emails.actions import (
 )
 from bloomerp.communication.builtins.emails.mailboxes import normalize_mailboxes
 from bloomerp.communication.inbox_sources import InboxEventSource, InboxJobSource
-from bloomerp.communication.common.actions import (
-    MARK_ALL_AS_READ_ACTION,
-    MARK_INBOX_ITEM_AS_READ_ACTION,
-    DELETE_INBOX_ITEM_ACTION,
-    DELETE_INBOX_FOLDER_ACTION,
-    REPLY_TO_EMAIL_ACTION,
-)
 from bloomerp.communication.common.filters import UNREAD_FILTER, IS_READ_FILTER
-from bloomerp.components.communication.emails.new_email import new_email
-from bloomerp.components.communication.emails.sync_emails import sync_emails
 from bloomerp.components.communication.emails.download_attachment import (
     download_attachment,  # noqa: F401
 )
@@ -63,25 +53,6 @@ EMAIL = InboxFolderTypeDefinition(
     source_model="bloomerp.EmailAccount",
     on_query=query_emails,
     on_group=group_email_items,
-    actions=[
-        InboxActionDefinition(
-            key="new_email",
-            name="New Email",
-            icon="fa fa-pen-to-square",
-            target="render-item",
-            execution_func=new_email,
-        ),
-        MARK_ALL_AS_READ_ACTION,
-        InboxActionDefinition(
-            key="sync_emails",
-            name="Sync Emails",
-            icon="fa fa-sync",
-            http_method="get",
-            target="modal",
-            execution_func=sync_emails,
-        ),
-        DELETE_INBOX_FOLDER_ACTION,
-    ],
     filters=email_filters,
     item_type=InboxItemTypeDefinition(
         key="email",
@@ -92,11 +63,6 @@ EMAIL = InboxFolderTypeDefinition(
         on_structured_read=lambda item, _user: read_email_details(item),
         on_delete=delete_email,
         on_mark_as_read=mark_email_as_read,
-        actions=[
-            REPLY_TO_EMAIL_ACTION,
-            MARK_INBOX_ITEM_AS_READ_ACTION,
-            DELETE_INBOX_ITEM_ACTION,
-        ],
     ),
     default_sources=[
         InboxJobSource(

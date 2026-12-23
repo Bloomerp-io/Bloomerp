@@ -41,14 +41,12 @@ type InitialValues = Mapping[str, str | int | float | Decimal | UUID | date | ti
 
 
 def _action_submission_url(context: ActionContext, action_id: str) -> str:
-    """Address the registered action with its originating dataview scope."""
+    """Keep the registered action on its originating surface for submission."""
     from bloomerp.services.action_services import with_dataview_context
 
-    kwargs = {"content_type_id": context.content_type.pk, "action_id": action_id}
     if isinstance(context, ObjectActionContext):
-        kwargs["object_id"] = str(context.object.pk)
-        url = reverse("components_objects_actions", kwargs=kwargs)
-        return with_dataview_context(url, context.dataview, record_action=True) if context.dataview else url
+        return context.execution_url(action_id)
+    kwargs = {"content_type_id": context.content_type.pk, "action_id": action_id}
     return with_dataview_context(reverse("components_dataview_action", kwargs=kwargs), context)
 
 

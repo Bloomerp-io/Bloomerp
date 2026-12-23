@@ -7,6 +7,10 @@ r"""Film a tutorial against a running demo instance. Run from the Django project
 Run with --interactive for guided setup and field values, or set --fps 30 for a
 30-frame-per-second recording (default 60). Interactive recordings keep a capture
 directory beside the MP4. Use --resume DIRECTORY to edit and render it again.
+Use --no-background for full-resolution 1920x1080 viewport footage, with no
+landscape backdrop, browser chrome, rounded mask, or caption header. The existing
+1280x720 branded format remains the default. Use --no-title --no-introduction
+for footage consisting solely of the application.
 
 Use the project's Playwright environment with Chromium installed. Use --storage-state
 instead of interactive sign-in for repeatable headless runs. Actions run on the site.
@@ -49,6 +53,7 @@ if TYPE_CHECKING:
 
 SIZE = (1280, 720)
 SCREEN = (1152, 582)
+FULLSCREEN_SIZE = (1920, 1080)
 TITLE_BAR_HEIGHT = 30
 DEFAULT_BACKGROUND = Path(__file__).with_name("video-background.png")
 DEFAULT_TYPING_SOUND = Path(__file__).with_name("typing.mp3")
@@ -273,45 +278,53 @@ class Camera:
         viewport: tuple[int, int],
         fps: int = DEFAULT_FPS,
         header: bool = True,
+        background: bool = True,
     ) -> None:
-        """Prepare the landscape backdrop, rounded window mask and caption font."""
+        """Prepare either a framed landscape or an edge-to-edge browser capture."""
         self.fps = fps
         self.encoder = encoder
         self.viewport = viewport
-        self.header = header
+        self.header = header and background
+        self.framed = background
+        self.size = SIZE if background else FULLSCREEN_SIZE
+        self.screen = SCREEN if background else self.size
+        self.offset = (64, 82 + TITLE_BAR_HEIGHT) if background else (0, 0)
         self.frames = 0
         self.drawer_opener: tuple[str, str, Locator] | None = None
         self.rows_before_create: list[str] | None = None
         self.step_scripts: dict[str, tuple[str, str]] = {}
         self.speech: list[tuple[str, int, int]] = []
         self.cues: list[tuple[str, int, int]] = []
-        with Image.open(DEFAULT_BACKGROUND) as landscape:
-            self.background = landscape.convert("RGB").resize(
-                SIZE, Image.Resampling.LANCZOS
+        if background:
+            with Image.open(DEFAULT_BACKGROUND) as landscape:
+                self.background = landscape.convert("RGB").resize(
+                    SIZE, Image.Resampling.LANCZOS
+                )
+            shadow = Image.new("L", SIZE)
+            ImageDraw.Draw(shadow).rounded_rectangle(
+                (63, 86, 1217, 699), radius=13, fill=110
             )
-        shadow = Image.new("L", SIZE)
-        ImageDraw.Draw(shadow).rounded_rectangle(
-            (63, 86, 1217, 699), radius=13, fill=110
-        )
-        self.background.paste(
-            "#172653", (0, 0, *SIZE), shadow.filter(ImageFilter.GaussianBlur(10))
-        )
-        chrome = ImageDraw.Draw(self.background)
-        chrome.rounded_rectangle(
-            (63, 81, 1216, 694), radius=12, fill="#202024", outline="#38383c"
-        )
-        for x, color in zip((80, 95, 110), ("#ff6058", "#ffbd2e", "#28c840")):
-            chrome.ellipse((x - 4, 97 - 4, x + 4, 97 + 4), fill=color)
-        for x, direction in ((139, -1), (161, 1)):
-            chrome.line(
-                ((x, 92), (x + 4 * direction, 97), (x, 102)), fill="#b9b9be", width=2
+            self.background.paste(
+                "#172653", (0, 0, *SIZE), shadow.filter(ImageFilter.GaussianBlur(10))
             )
-        self.tab_font = ImageFont.load_default(size=13)
-        self.mask = Image.new("L", SCREEN)
-        ImageDraw.Draw(self.mask).rounded_rectangle(
-            (0, 0, SCREEN[0] - 1, SCREEN[1] - 1), 14, fill=255
-        )
-        ImageDraw.Draw(self.mask).rectangle((0, 0, SCREEN[0] - 1, 15), fill=255)
+            chrome = ImageDraw.Draw(self.background)
+            chrome.rounded_rectangle(
+                (63, 81, 1216, 694), radius=12, fill="#202024", outline="#38383c"
+            )
+            for x, color in zip((80, 95, 110), ("#ff6058", "#ffbd2e", "#28c840")):
+                chrome.ellipse((x - 4, 97 - 4, x + 4, 97 + 4), fill=color)
+            for x, direction in ((139, -1), (161, 1)):
+                chrome.line(
+                    ((x, 92), (x + 4 * direction, 97), (x, 102)),
+                    fill="#b9b9be",
+                    width=2,
+                )
+            self.tab_font = ImageFont.load_default(size=13)
+            self.mask = Image.new("L", SCREEN)
+            ImageDraw.Draw(self.mask).rounded_rectangle(
+                (0, 0, SCREEN[0] - 1, SCREEN[1] - 1), 14, fill=255
+            )
+            ImageDraw.Draw(self.mask).rectangle((0, 0, SCREEN[0] - 1, 15), fill=255)
         self.font = ImageFont.load_default(size=21)
         self.pointer = (viewport[0] * 0.56, viewport[1] * 0.58)
         # Render the cursor at high resolution to retain its outline on light and dark UI.
@@ -327,7 +340,7 @@ class Camera:
 
     def title_card(self, title: str, seconds: float) -> None:
         """Show the supplied logo and tutorial title centered together on white in DM Sans."""
-        card = Image.new("RGB", SIZE, "white")
+        card = Image.new("RGB", self.size, "white")
         with Image.open(DEFAULT_LOGO) as source:
             mark = source.convert("RGBA")
         mark.thumbnail((430, 170), Image.Resampling.LANCZOS)
@@ -337,10 +350,10 @@ class Camera:
         draw = ImageDraw.Draw(card)
         lines = textwrap.fill(title, 40)
         _, top, _, bottom = draw.multiline_textbbox((0, 0), lines, font=font)
-        y = (SIZE[1] - mark.height - 42 - bottom + top) // 2
-        card.paste(mark, ((SIZE[0] - mark.width) // 2, y), mark)
+        y = (self.size[1] - mark.height - 42 - bottom + top) // 2
+        card.paste(mark, ((self.size[0] - mark.width) // 2, y), mark)
         draw.multiline_text(
-            (SIZE[0] // 2, y + mark.height + 42),
+            (self.size[0] // 2, y + mark.height + 42),
             lines,
             anchor="ma",
             font=font,
@@ -371,20 +384,22 @@ class Camera:
 
         with Image.open(io.BytesIO(capture_browser_frame(page))) as shot:
             blurred = (
-                shot.convert("RGB").resize(SCREEN).filter(ImageFilter.GaussianBlur(12))
+                shot.convert("RGB")
+                .resize(self.screen)
+                .filter(ImageFilter.GaussianBlur(12))
             )
-        base = self.background.copy()
-        base.paste(
-            Image.blend(blurred, Image.new("RGB", SCREEN, "#101320"), 0.72),
-            (64, 82 + TITLE_BAR_HEIGHT),
-            self.mask,
-        )
+        screen = Image.blend(blurred, Image.new("RGB", self.screen, "#101320"), 0.72)
+        if self.framed:
+            base = self.background.copy()
+            base.paste(screen, self.offset, self.mask)
+        else:
+            base = screen
         font = ImageFont.load_default(size=30)
         lines = textwrap.wrap(text, width=52)
         assert self.encoder.stdin is not None
         for start in range(0, len(lines), 8):
             block = "\n".join(lines[start : start + 8])
-            y = (SCREEN[1] - len(block.splitlines()) * 42) // 2 + 82 + TITLE_BAR_HEIGHT
+            y = (self.screen[1] - len(block.splitlines()) * 42) // 2 + self.offset[1]
             count = max(1, round(len(block) * self.fps / 30))
             for index in range(1, len(block) + 1):
                 repeats = index * count // len(block) - (index - 1) * count // len(
@@ -423,33 +438,34 @@ class Camera:
         """Capture live UI updates with the entire viewport visible as the cursor moves."""
         box = target.bounding_box() if target is not None else None
         width, height = self.viewport
-        backdrop = self.background.copy()
-        draw = ImageDraw.Draw(backdrop)
-        tab_title = textwrap.shorten(
-            page.title() or "BloomERP", width=36, placeholder="…"
-        )
-        tab_right = 211 + round(draw.textlength(tab_title, font=self.tab_font))
-        draw.rounded_rectangle((178, 85, tab_right, 109), radius=6, fill="#39393e")
-        draw.text((191, 97), tab_title, font=self.tab_font, anchor="lm", fill="#f3f3f4")
-        draw.line((tab_right + 13, 97, tab_right + 23, 97), fill="#c6c6ca", width=1)
-        draw.line((tab_right + 18, 92, tab_right + 18, 102), fill="#c6c6ca", width=1)
-        if self.header and caption:
-            lines = textwrap.fill(caption, width=76)
-            bounds = draw.multiline_textbbox((0, 0), lines, font=self.font, spacing=2)
-            cx, cy = (SIZE[0] + 150) / 2, 41
-            rx, ry = (bounds[2] - bounds[0]) / 2 + 20, (bounds[3] - bounds[1]) / 2 + 9
-            draw.rounded_rectangle(
-                (cx - rx, cy - ry, cx + rx, cy + ry), radius=ry, fill="#f4f7ff"
+        if self.framed:
+            backdrop = self.background.copy()
+            draw = ImageDraw.Draw(backdrop)
+            tab_title = textwrap.shorten(
+                page.title() or "BloomERP", width=36, placeholder="…"
             )
-            draw.multiline_text(
-                (cx, cy),
-                lines,
-                font=self.font,
-                anchor="mm",
-                align="center",
-                fill="#30203c",
-                spacing=2,
-            )
+            tab_right = 211 + round(draw.textlength(tab_title, font=self.tab_font))
+            draw.rounded_rectangle((178, 85, tab_right, 109), radius=6, fill="#39393e")
+            draw.text((191, 97), tab_title, font=self.tab_font, anchor="lm", fill="#f3f3f4")
+            draw.line((tab_right + 13, 97, tab_right + 23, 97), fill="#c6c6ca", width=1)
+            draw.line((tab_right + 18, 92, tab_right + 18, 102), fill="#c6c6ca", width=1)
+            if self.header and caption:
+                lines = textwrap.fill(caption, width=76)
+                bounds = draw.multiline_textbbox((0, 0), lines, font=self.font, spacing=2)
+                cx, cy = (SIZE[0] + 150) / 2, 41
+                rx, ry = (bounds[2] - bounds[0]) / 2 + 20, (bounds[3] - bounds[1]) / 2 + 9
+                draw.rounded_rectangle(
+                    (cx - rx, cy - ry, cx + rx, cy + ry), radius=ry, fill="#f4f7ff"
+                )
+                draw.multiline_text(
+                    (cx, cy),
+                    lines,
+                    font=self.font,
+                    anchor="mm",
+                    align="center",
+                    fill="#30203c",
+                    spacing=2,
+                )
         assert self.encoder.stdin is not None
         destination = (
             (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
@@ -466,9 +482,13 @@ class Camera:
             if frame == 0 or moving:
                 page.mouse.move(mouse_x, mouse_y)
             shot = Image.open(io.BytesIO(capture_browser_frame(page))).convert("RGB")
-            screen = shot.resize(SCREEN, Image.Resampling.LANCZOS)
-            px = mouse_x * SCREEN[0] / width
-            py = mouse_y * SCREEN[1] / height
+            screen = (
+                shot
+                if shot.size == self.screen
+                else shot.resize(self.screen, Image.Resampling.LANCZOS)
+            )
+            px = mouse_x * self.screen[0] / width
+            py = mouse_y * self.screen[1] / height
             if click and box and seconds - frame / self.fps <= 0.32:
                 radius = 8 + 30 * (0.32 - seconds + frame / self.fps)
                 ImageDraw.Draw(screen).ellipse(
@@ -477,8 +497,12 @@ class Camera:
                     width=3,
                 )
             screen.paste(self.cursor, (round(px), round(py)), self.cursor)
-            backdrop.paste(screen, (64, 82 + TITLE_BAR_HEIGHT), self.mask)
-            self.encoder.stdin.write(backdrop.tobytes())
+            if self.framed:
+                backdrop.paste(screen, self.offset, self.mask)
+                frame_pixels = backdrop.tobytes()
+            else:
+                frame_pixels = screen.tobytes()
+            self.encoder.stdin.write(frame_pixels)
             self.frames += 1
         self.pointer = destination
 
@@ -843,6 +867,7 @@ class Recording:
     cues: list[tuple[str, int, int]]
     speech: list[tuple[str, int, int]]
     step_scripts: dict[str, tuple[str, str]] | None = None
+    background: bool = True
 
 
 @dataclass
@@ -1068,7 +1093,7 @@ def prepare_picture(
     rate = settings.output_fps or recording.fps
     if (
         sum(end - start for start, end in sections) == recording.frames
-        and settings.header
+        and (settings.header or not recording.background)
         and rate == recording.fps
     ):
         return video
@@ -1082,7 +1107,7 @@ def prepare_picture(
         args = [ffmpeg, "-v", "error", "-i", str(video)]
         filters = []
         source = "[0:v]"
-        if not settings.header:
+        if recording.background and not settings.header:
             args.extend(["-i", str(folder / "header.png")])
             filters.append(
                 f"[0:v][1:v]overlay=enable='between(n,{recording.intro_start},"
@@ -1109,7 +1134,7 @@ def prepare_picture(
                 "-preset",
                 "veryfast",
                 "-crf",
-                "19",
+                "19" if recording.background else "16",
                 "-pix_fmt",
                 "yuv420p",
                 "-movflags",
@@ -1216,7 +1241,9 @@ def prompt_step_titles(default: bool | None) -> bool | None:
         )
 
 
-def edit_settings(settings: RenderSettings, *, has_step_scripts: bool = True) -> None:
+def edit_settings(
+    settings: RenderSettings, *, has_step_scripts: bool = True, background: bool = True
+) -> None:
     """Edit a batch of render settings, showing the current values before each choice."""
     options = [
         ("Background music", "music"),
@@ -1232,6 +1259,8 @@ def edit_settings(settings: RenderSettings, *, has_step_scripts: bool = True) ->
         ("Output video", "output"),
         ("Output frames per second", "output_fps"),
     ]
+    if not background:
+        options = [option for option in options if option[1] != "header"]
     if has_step_scripts:
         options.append(("Read step titles aloud", "read_step_titles"))
     else:
@@ -1325,7 +1354,11 @@ def review_recording(
             if not prompt_toggle("Change anything?", False):
                 return Path(settings.output)
         while True:
-            edit_settings(draft, has_step_scripts=recording.step_scripts is not None)
+            edit_settings(
+                draft,
+                has_step_scripts=recording.step_scripts is not None,
+                background=recording.background,
+            )
             if prompt_toggle("Render with these settings now?", False):
                 render = True
                 break
@@ -1486,6 +1519,7 @@ def generate_tutorial_video(
     background_volume: float = 1.0,
     read_step_titles: bool | None = None,
     checkpoint_folder: Path | None = None,
+    background: bool = True,
 ) -> Path:
     """Render a YAML revision against a demo site and atomically publish its MP4 with optional action sounds."""
     from bloomerp.models.tutorial.tutorial import TUTORIAL_YAML_VERSION
@@ -1509,7 +1543,9 @@ def generate_tutorial_video(
     if not 0.25 <= page_scale <= 5.0:
         raise ValueError("page_scale must be between 0.25 and 5.0")
     # Lay out more CSS pixels at smaller scales, as desktop browser zoom does.
-    viewport = (round(SCREEN[0] / page_scale), round(SCREEN[1] / page_scale))
+    frame_size = SIZE if background else FULLSCREEN_SIZE
+    screen_size = SCREEN if background else frame_size
+    viewport = (round(screen_size[0] / page_scale), round(screen_size[1] / page_scale))
     document = TutorialDocument.model_validate(
         yaml.load(source.read_text(), Loader=TutorialYamlLoader)
     )
@@ -1677,7 +1713,7 @@ def generate_tutorial_video(
             "-pix_fmt",
             "rgb24",
             "-s",
-            "1280x720",
+            f"{frame_size[0]}x{frame_size[1]}",
             "-r",
             str(fps),
             "-i",
@@ -1690,7 +1726,7 @@ def generate_tutorial_video(
             "-preset",
             "veryfast",
             "-crf",
-            "19",
+            "19" if background else "16",
             "-movflags",
             "+faststart",
         ]
@@ -1710,6 +1746,7 @@ def generate_tutorial_video(
                     "page_scale": page_scale,
                     "title": title,
                     "header": header,
+                    "background": background,
                     "introduction": introduction,
                     "generate_voice": generate_voice,
                     "voice_model": voice_model,
@@ -1763,7 +1800,9 @@ def generate_tutorial_video(
                 with stream as encoder:
                     assert encoder is not None
                     if camera is None:
-                        camera = Camera(encoder, viewport, fps, header or interactive)
+                        camera = Camera(
+                            encoder, viewport, fps, header or interactive, background
+                        )
                         camera.frames = progress.get("frames", 0)
                         camera.speech = progress.get("speech", [])
                         camera.cues = progress.get("cues", [])
@@ -1771,7 +1810,7 @@ def generate_tutorial_video(
                         camera.rows_before_create = progress.get("rows_before_create")
                         if "pointer" in progress:
                             camera.pointer = tuple(progress["pointer"])
-                        if interactive and index == 0:
+                        if interactive and background and index == 0:
                             camera.background.crop((0, 0, SIZE[0], 81)).save(
                                 Path(work) / "header.png"
                             )
@@ -1891,6 +1930,7 @@ def generate_tutorial_video(
             progress["cues"],
             progress["speech"],
             progress["step_scripts"],
+            background=background,
         )
         settings = RenderSettings(
             str(output.resolve()),
@@ -1902,7 +1942,7 @@ def generate_tutorial_video(
             voice=voice or "",
             title=title,
             introduction=introduction,
-            header=header,
+            header=header and background,
         )
         if narration and narration.path.exists():
             narration.path.replace(speech_path(folder, settings))
@@ -2051,6 +2091,11 @@ def main() -> None:
         help="Show branded opening and closing title cards (default on)",
     )
     parser.add_argument(
+        "--background",
+        action=argparse.BooleanOptionalAction,
+        help="Show the branded browser frame (default on). Disable for full-viewport 1920x1080 capture without captions.",
+    )
+    parser.add_argument(
         "--header",
         action=argparse.BooleanOptionalAction,
         help="Show the step caption above the page (default on)",
@@ -2194,7 +2239,9 @@ def main() -> None:
             )
         if args.title is None:
             args.title = prompt_toggle("Show branded title cards?", True)
-        if args.header is None:
+        if args.background is None:
+            args.background = prompt_toggle("Show branded browser frame?", True)
+        if args.header is None and args.background:
             args.header = prompt_toggle("Show the step caption above the page?", True)
         if args.introduction is None:
             args.introduction = prompt_toggle(
@@ -2240,6 +2287,7 @@ def main() -> None:
             background_volume=args.background_volume,
             title=args.title is not False,
             header=args.header is not False,
+            background=args.background is not False,
             introduction=args.introduction is not False,
             generate_voice=args.generate_voice,
             read_step_titles=args.read_step_titles,

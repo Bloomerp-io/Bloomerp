@@ -84,10 +84,16 @@ def _build_input_field(
     field.help_text = escape(field.help_text or "")
     field.show_hidden_initial = False
 
-    if use_registered_widgets and definition.widget_factory is not None:
-        field.widget = definition.widget_factory(
-            FieldContext(form_field=field)
-        )
+    if use_registered_widgets:
+        # Match application field forms, including custom widgets that Crispy
+        # does not recognize as standard Django inputs.
+        attrs = {"class": "input w-full"}
+        if definition.widget_factory is not None:
+            field.widget = definition.widget_factory(
+                FieldContext(form_field=field, attrs=attrs)
+            )
+        elif not isinstance(field.widget, forms.CheckboxInput):
+            field.widget.attrs.setdefault("class", attrs["class"])
     if field.widget.needs_multipart_form:
         raise ValidationError("This field type is unavailable for this form.")
     return SchemaField(name, field)

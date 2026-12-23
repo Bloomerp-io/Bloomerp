@@ -513,23 +513,11 @@ def render_object_action(
         dataview=dataview,
     )
 
-    def execution_url(action_id: str) -> str:
-        """Address the record action and carry its originating dataview scope."""
-        url = reverse(
-            "components_objects_actions",
-            kwargs={
-                "content_type_id": content_type.pk,
-                "object_id": object.pk,
-                "action_id": action_id,
-            },
-        )
-        return with_dataview_context(url, dataview, record_action=True) if dataview else url
-
     return mark_safe(render_action(action, context, {
         "object": object,
         "request": request,
         "content_type_id": content_type.pk,
-    }, execution_url))
+    }, context.execution_url))
 
 
 @register.simple_tag

@@ -17,7 +17,6 @@ from bloomerp.communication.builtins.emails.base_adapter import (
     EmailSendUnconfirmed,
 )
 from bloomerp.communication.registry import INBOX_FOLDER_REGISTRY
-from bloomerp.components.communication.execute_inbox_action import _get_item_action
 from bloomerp.models.communication.email_account import EmailAccount
 from bloomerp.models.communication.inbox.inbox import Inbox
 from bloomerp.models.communication.inbox.inbox_folder import InboxFolder
@@ -98,6 +97,25 @@ class TestReplyToEmailComponent(EmailReplyFixtureMixin, BloomerpComponentTestCas
     def get_test_scenarios(self) -> list[RequestScenario]:
         """Cover reply rendering, recipient selection, sending and provider reconciliation."""
         return [
+            RequestScenario(
+                name="Inbox reply rejects an invalid sender",
+                user=self.user, view_name="components_execute_inbox_action",
+                view_kwargs={"level": "item", "item_id": self.item.pk, "action_key": "reply_to_email"},
+                prepare=lambda scenario: InboxItem.objects.filter(pk=self.item.pk).update(actor="Undeliverable sender"),
+                expected=ExpectedResult(status_code=403),
+            ),
+            RequestScenario(
+                name="Inbox reply opens for local sent messages",
+                user=self.user, view_name="components_execute_inbox_action",
+                view_kwargs={"level": "item", "item_id": self.sent_item.pk, "action_key": "reply_to_email"},
+                expected=ExpectedResult(response_validators=self.contains_text("Send reply")),
+            ),
+            RequestScenario(
+                name="An already read sent message cannot be marked read again",
+                user=self.user, view_name="components_execute_inbox_action", method="POST",
+                view_kwargs={"level": "item", "item_id": self.sent_item.pk, "action_key": "mark_as_read"},
+                expected=ExpectedResult(status_code=403),
+            ),
             RequestScenario(
                 name="render sanitized quoted email",
                 user=self.user,
@@ -316,20 +334,8 @@ class TestReplyToEmailComponent(EmailReplyFixtureMixin, BloomerpComponentTestCas
 class TestEmailReplyActions(EmailReplyFixtureMixin, BaseBloomerpTestCaseWithModels):
     """Tests non-HTTP action rules for replyable and local sent messages."""
 
-    def test_reply_action_requires_valid_recipient(self):
-        self.item.actor = "Undeliverable sender"
-        self.item.save(update_fields=["actor"])
-
-        with self.assertRaises(ValidationError):
-            _get_item_action(self.item, "reply_to_email")
-
-    def test_local_sent_reply_actions_and_deletion(self):
-        self.assertEqual(
-            _get_item_action(self.sent_item, "reply_to_email").key,
-            "reply_to_email",
-        )
-        with self.assertRaises(ValidationError):
-            _get_item_action(self.sent_item, "mark_as_read")
+    def test_local_sent_deletion(self) -> None:
+        """Delete a local sent item without requiring a provider identity."""
         with self.assertRaisesMessage(
             ValidationError,
             "not connected to a synchronized provider message",

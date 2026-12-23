@@ -246,7 +246,15 @@ class TestRunWorkflowComponent(BloomerpComponentTestCase):
         form = response.context["form"]
         html = BeautifulSoup(response.content, "html.parser")
         self.assertEqual(list(form.fields), ["first_name", "age", "last_name", "approved"])
-        self.assertIsNotNone(html.select_one('input[type="number"][name="input-age"]'))
+        controls = (("first_name", "text"), ("age", "number"), ("last_name", "text"))
+        for name, input_type in controls:
+            with self.subTest(field=name):
+                control = html.select_one(
+                    f'input[type="{input_type}"][name="input-{name}"]'
+                )
+                self.assertIsNotNone(control)
+                self.assertIn("input", control["class"])
+                self.assertIn("w-full", control["class"])
         self.assertIsNotNone(html.select_one('input[type="checkbox"][name="input-approved"]'))
         self.assertIsNone(html.select_one("[bloomerp-close-modal]"))
         return True
@@ -257,6 +265,7 @@ class TestRunWorkflowComponent(BloomerpComponentTestCase):
         self.assertEqual(form["first_name"].value(), "Ada")
         self.assertIn("Enter a whole number.", form.errors["age"])
         self.assertContains(response, "Enter a whole number.")
+        self.renders_typed_form(response)
         return not self.typed_workflow.runs.exists()
 
     def _prepare_async_workflow(self, _setup: RequestScenario) -> None:

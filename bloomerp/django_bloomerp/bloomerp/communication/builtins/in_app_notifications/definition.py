@@ -5,12 +5,6 @@ from typing import TYPE_CHECKING
 from django.db.models import QuerySet
 
 from bloomerp.communication.builtins.in_app_notifications.base import SystemMessage
-from bloomerp.communication.common.actions import (
-    DELETE_INBOX_FOLDER_ACTION,
-    DELETE_INBOX_ITEM_ACTION,
-    MARK_ALL_AS_READ_ACTION,
-    MARK_INBOX_ITEM_AS_READ_ACTION,
-)
 from bloomerp.communication.common.filters import IS_READ_FILTER, UNREAD_FILTER
 from bloomerp.communication.common.queries import on_query_default
 from bloomerp.communication.definition import (
@@ -67,10 +61,6 @@ IN_APP_NOTIFICATIONS = InboxFolderTypeDefinition(
     name="Notifications",
     description="All in-app notifications",
     icon="fa fa-bell",
-    actions=[
-        MARK_ALL_AS_READ_ACTION,
-        DELETE_INBOX_FOLDER_ACTION,
-    ],
     on_query=query_notifications,
     item_type=InboxItemTypeDefinition(
         key="notification",
@@ -80,10 +70,6 @@ IN_APP_NOTIFICATIONS = InboxFolderTypeDefinition(
         on_render=SystemMessage.resolve_render,
         renders_own_body=lambda item: SystemMessage.item_definition(item).cls.renders_own_body,
         on_structured_read=lambda item, _user: SystemMessage.read_details(item),
-        actions=[
-            MARK_INBOX_ITEM_AS_READ_ACTION,
-            DELETE_INBOX_ITEM_ACTION,
-        ],
     ),
     is_default=True,
     default_sources=[

@@ -4,6 +4,7 @@ from typing import Annotated, Any, Literal
 from django.contrib.contenttypes.models import ContentType
 from django.db.models import Model, QuerySet
 from django.http import HttpRequest, HttpResponse, StreamingHttpResponse
+from django.urls import reverse
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.dataclasses import dataclass
 
@@ -38,6 +39,15 @@ class ObjectActionContext:
     content_type: ContentType
     object: Model
     dataview: DataviewActionContext | None = None
+
+    def execution_url(self, action_id: str) -> str:
+        """Route buttons and follow-up submissions through the same record access checks."""
+        from bloomerp.services.action_services import with_dataview_context
+
+        url = reverse("components_objects_actions", kwargs={
+            "content_type_id": self.content_type.pk, "object_id": str(self.object.pk), "action_id": action_id,
+        })
+        return with_dataview_context(url, self.dataview, record_action=True) if self.dataview else url
 
     @property
     def surface(self) -> Literal["detail", "dataview_item"]:
