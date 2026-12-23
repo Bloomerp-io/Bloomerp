@@ -42,7 +42,10 @@ class TestInboxViewE2E(BloomerpE2ETestCase):
         self.anchor = InboxItem.objects.create(
             folder=folder, item_type="email", title="Conversation anchor", is_read=True,
             datetime_received=now, related_item_id="<anchor@example.com>",
-            raw_meta_data={"mailbox": "INBOX", "message_id": "<anchor@example.com>", "outbound_body_html": "<p>Anchor preview</p>"},
+            raw_meta_data={
+                "mailbox": "INBOX", "message_id": "<anchor@example.com>",
+                "outbound_body_html": "<p>Anchor preview</p>", "to": ["recipient@example.com"],
+            },
         )
         self.following = InboxItem.objects.create(
             folder=folder, item_type="email", title="Following message", is_read=False,
@@ -67,6 +70,10 @@ class TestInboxViewE2E(BloomerpE2ETestCase):
                 E2EAction(name="Close the detail and reopen it", execute=self.close_and_reopen_preview),
                 E2EAction(name="Render the composer in dark mode", execute=self.check_composer_colors),
             ],
+        ), E2ERequestScenario(
+            name="Reply targets the selected item in the reading pane",
+            user=self.admin_user, url=reverse("inbox"),
+            actions=[E2EAction(name="Open the registered reply action", execute=self.open_reply)],
         ), E2ERequestScenario(
             name="The calendar opens a focused booking Dataview and keeps its place",
             user=self.admin_user, url=reverse("inbox"),
@@ -237,9 +244,21 @@ class TestInboxViewE2E(BloomerpE2ETestCase):
         expect(row).to_be_focused()
         expect(self.page.locator("[data-inbox-selected]")).to_contain_text("Following message")
 
+    def open_reply(self) -> None:
+        """Verify that the item menu opens the correct reply form in place."""
+        self.page.locator(f"#inbox-item-{self.anchor.pk} [data-inbox-row-button]").click()
+        self.page.get_by_role("button", name="Item actions").click()
+        self.page.get_by_role("menuitem", name="Reply", exact=True).click()
+        panel = self.page.locator("#inbox-item-render-target")
+        expect(panel.locator('[name="reply_to_item_id"]')).to_have_value(str(self.anchor.pk))
+        expect(panel.locator('[name="subject"]')).to_have_value("Re: Conversation anchor")
+
     def check_composer_colors(self) -> None:
-        """Keep the new-message heading and sender selector readable in dark mode."""
-        self.page.locator('[data-inbox-action-key="new_email"][data-inbox-action-level="folder"]').click()
+        """Reopen the closed preview for a new message and check dark mode colors."""
+        self.page.get_by_role("button", name="Close message", exact=True).click()
+        expect(self.page.locator("#resizable-div-inbox-resizable")).to_be_hidden()
+        self.page.get_by_role("button", name="Folder actions").click()
+        self.page.get_by_role("menuitem", name="New Email").click()
         composer = self.page.locator('[bloomerp-component="email-editor"]')
         expect(composer).to_be_visible()
         expect(composer.locator("h2")).to_have_css("color", "oklch(0.967 0.001 286.375)")

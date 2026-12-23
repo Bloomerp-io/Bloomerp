@@ -38,10 +38,13 @@ class ObjectActionContext:
     content_type: ContentType
     object: Model
     dataview: DataviewActionContext | None = None
+    inbox_level: Literal["folder", "item"] | None = None
 
     @property
-    def surface(self) -> Literal["detail", "dataview_item"]:
-        """Identify whether the action is displayed on a detail page or dataview row."""
+    def surface(self) -> Literal["detail", "dataview_item", "inbox"]:
+        """Identify the surface that authorized the record action."""
+        if self.inbox_level:
+            return "inbox"
         return "detail" if self.dataview is None else "dataview_item"
 
     @property
@@ -188,11 +191,16 @@ class BaseActionDefinition[ActionContext](RegistryDefinition):
 
 
 class ObjectActionDefinition(BaseActionDefinition[ObjectActionContext]):
-    """Describe an action for a record on its detail page or in a dataview.
+    """Describe an action for a record in a detail view, dataview or inbox.
 
     Callbacks receive the request, model, content type, and accessible record
     in `ObjectActionContext`. For a row action, `context.dataview` also contains
     the originating dataview. Register the definition using its ID as the key.
+
+    Inbox menus discover actions explicitly targeting InboxItem or InboxFolder.
+    For inbox-only actions, require `context.surface == "inbox"` in `is_visible`.
+    Check the record type and user permissions there too. The inbox rechecks
+    visibility on execution and renders each aggregate entry with its own folder.
 
     <!--START_BLOOMERP_EXAMPLE title="Show the record ID" kind="extension"-->
     Models with an unset action layout include matching registered actions automatically.

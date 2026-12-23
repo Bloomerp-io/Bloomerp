@@ -2,12 +2,11 @@ from django.http import (
     Http404,
     HttpRequest,
     HttpResponse,
-    HttpResponseNotAllowed,
     StreamingHttpResponse,
 )
 from django.shortcuts import get_object_or_404
 
-from bloomerp.actions.definition import ObjectActionContext, ObjectActionDefinition
+from bloomerp.actions.definition import ObjectActionContext
 from bloomerp.components.objects.dataviews.dataview import (
     build_dataview_action_context,
     build_execution_dataview_state,
@@ -18,10 +17,8 @@ from bloomerp.permissions.manager import UserPolicyManager
 from bloomerp.router import router
 from bloomerp.services.action_services import (
     ACTION_DATAVIEW_SOURCE_PARAM,
-    action_is_visible,
-    find_executable_action,
+    execute_object_action,
     get_object_actions,
-    render_action_success,
 )
 from bloomerp.tokens import get_detail_token
 from bloomerp.utils.models import get_model_and_content_type_or_404
@@ -70,21 +67,7 @@ def actions_execute(
         )
         dataview = build_dataview_action_context(request, state)
 
-    action = find_executable_action(actions, action_id)
-    if not isinstance(action, ObjectActionDefinition) or action.execute is None:
-        raise Http404("Action not found")
-    methods = action.get_allowed_methods()
-    if request.method not in methods:
-        return HttpResponseNotAllowed(methods)
-
     context = ObjectActionContext(
         request=request, model=model, content_type=content_type, object=obj, dataview=dataview,
     )
-    if not action_is_visible(action, context):
-        return HttpResponse(status=403)
-    response = action.execute(context)
-    if response is not None:
-        return response
-    return render_action_success(
-        request, action, content_type_id=content_type_id, object_id=str(object_id),
-    )
+    return execute_object_action(context, actions, action_id)

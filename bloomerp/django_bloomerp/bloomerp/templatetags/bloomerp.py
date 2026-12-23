@@ -35,7 +35,7 @@ from bloomerp.permissions.manager import (
     FIELD_ACCESS_CONTROLLED_ANNOTATION,
     field_access_annotation_name,
 )
-from bloomerp.services.action_services import ObjectActionEntry, render_action, with_dataview_context
+from bloomerp.services.action_services import ObjectActionEntry, object_action_url, render_action, with_dataview_context
 from bloomerp.services.preference_services import PreferenceManager
 from bloomerp.services.sectioned_layout_services import (
     dump_layout_json as dump_layout_json_service,
@@ -513,23 +513,11 @@ def render_object_action(
         dataview=dataview,
     )
 
-    def execution_url(action_id: str) -> str:
-        """Address the record action and carry its originating dataview scope."""
-        url = reverse(
-            "components_objects_actions",
-            kwargs={
-                "content_type_id": content_type.pk,
-                "object_id": object.pk,
-                "action_id": action_id,
-            },
-        )
-        return with_dataview_context(url, dataview, record_action=True) if dataview else url
-
     return mark_safe(render_action(action, context, {
         "object": object,
         "request": request,
         "content_type_id": content_type.pk,
-    }, execution_url))
+    }, lambda key: object_action_url(context, key)))
 
 
 @register.simple_tag

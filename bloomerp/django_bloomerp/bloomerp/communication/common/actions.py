@@ -1,157 +1,169 @@
-"""Reusable inbox actions shared by built-in and extension folder definitions."""
+"""Register inbox actions and render menus using the shared object action contract."""
 
-import json
-from typing import TYPE_CHECKING
+from collections.abc import Sequence
 
-from django.core.exceptions import ValidationError
-from django.http import Http404, HttpRequest, HttpResponse
-from django.shortcuts import get_object_or_404
-from pydantic import JsonValue
+from django.contrib.contenttypes.models import ContentType
+from django.http import HttpRequest, HttpResponse
+from django.utils.translation import gettext_noop
 
-from bloomerp.communication.definition import InboxActionDefinition
-from bloomerp.communication.utils.permissions import (
-    accessible_inbox_folders,
-    accessible_inbox_items,
-)
+from bloomerp.actions import OBJECT_ACTION_REGISTRY, ObjectActionDefinition
+from bloomerp.actions.definition import ObjectActionContext
+from bloomerp.communication.definition import INBOX_ITEM_RENDER_TARGET
+from bloomerp.components.communication.emails.new_email import new_email
 from bloomerp.components.communication.emails.reply_to_email import (
     email_reply_is_available,
     reply_to_email,
 )
+from bloomerp.components.communication.emails.sync_emails import sync_emails
+from bloomerp.models.communication.inbox.inbox_folder import InboxFolder
+from bloomerp.models.communication.inbox.inbox_item import InboxItem
+from bloomerp.services.action_services import ObjectActionEntry, object_action_url, render_action
+from bloomerp.services.preference_services import PreferenceManager
 from bloomerp.utils.requests import render_message, render_page_refresh_with_message
 
-if TYPE_CHECKING:
-    from bloomerp.models.communication.inbox.inbox_folder import InboxFolder
-    from bloomerp.models.communication.inbox.inbox_item import InboxItem
-    from bloomerp.models.users.user import AbstractBloomerpUser
+
+def inbox_action_context(
+    request: HttpRequest, target: InboxItem | InboxFolder,
+) -> ObjectActionContext:
+    """Bind the action to the same accessible record for display and execution."""
+    return ObjectActionContext(
+        request=request,
+        model=type(target),
+        content_type=ContentType.objects.get_for_model(target),
+        object=target,
+        inbox_level="folder" if isinstance(target, InboxFolder) else "item",
+    )
 
 
-def get_structured_inbox_actions(
-    target: "InboxItem | InboxFolder", actor: "AbstractBloomerpUser"
-) -> list[dict[str, JsonValue]]:
-    """List available structured action keys and the schemas for their arguments."""
-    visible_target, actions = _get_visible_target_actions(target, actor)
+def render_inbox_actions(
+    request: HttpRequest, target: InboxItem | InboxFolder, actions: Sequence[ObjectActionEntry],
+) -> list[str]:
+    """Render visible buttons and custom fragments against this particular target."""
+    context = inbox_action_context(request, target)
+    values = {"object": target, "request": request, "content_type_id": context.content_type.pk}
     return [
-        {
-            "key": action.key,
-            "input_schema": action.structured_input_model.model_json_schema(),
-        }
-        for action in actions
-        if action.is_structured_available_for(visible_target, actor)
+        markup for action in actions
+        if (markup := render_action(
+            action, context, values, lambda key: object_action_url(context, key), menu_item=True,
+        )).strip()
     ]
 
 
-def execute_structured_inbox_action(
-    target: "InboxItem | InboxFolder",
-    actor: "AbstractBloomerpUser",
-    action_key: str,
-    arguments: dict[str, JsonValue] | None = None,
-) -> JsonValue:
-    """Recheck access, then parse JSON arguments and invoke the selected action."""
-    visible_target, actions = _get_visible_target_actions(target, actor)
-    for action in actions:
-        execute = action.structured_execution_func
-        if (
-            action.key == action_key
-            and execute is not None
-            and action.is_structured_available_for(visible_target, actor)
-        ):
-            inputs = action.structured_input_model.model_validate_json(
-                json.dumps({} if arguments is None else arguments, allow_nan=False)
-            )
-            return execute(visible_target, actor, inputs)
-    raise ValidationError(
-        "This structured action is not available for the selected target."
-    )
-
-
-def _get_visible_target_actions(
-    target: "InboxItem | InboxFolder", actor: "AbstractBloomerpUser"
-) -> tuple["InboxItem | InboxFolder", list[InboxActionDefinition]]:
-    """Load a saved target through the same visibility rules as the HTML inbox."""
-    from bloomerp.models.communication.inbox.inbox_folder import InboxFolder
-    from bloomerp.models.communication.inbox.inbox_item import InboxItem
-
-    if not actor.is_authenticated or not actor.is_active:
-        raise Http404("Inbox action target not found.")
-    if isinstance(target, InboxItem):
-        target = get_object_or_404(
-            accessible_inbox_items(actor).select_related("folder"), pk=target.pk
-        )
-        resolve_definition = target.get_inbox_item_type
-    elif isinstance(target, InboxFolder):
-        target = get_object_or_404(
-            accessible_inbox_folders(actor).select_related("inbox"), pk=target.pk
-        )
-        resolve_definition = target.inbox_folder_type
-    else:
-        raise TypeError("An inbox action requires an inbox item or folder.")
-
-    try:
-        definition = resolve_definition()
-    except ValueError:
-        # A saved target can outlast the registration for its type.
-        return target, []
-    return target, (definition.actions or []) if definition else []
-
-
-def mark_as_read(request: HttpRequest, item: "InboxItem") -> HttpResponse:
+def mark_as_read(context: ObjectActionContext) -> HttpResponse:
     """Mark the selected item read through its registered handler."""
-    item.get_inbox_item_type().on_mark_as_read(item, request)
-    return render_message(request, "Item marked as read", "success")
+    item = context.object
+    item.get_inbox_item_type().on_mark_as_read(item, context.request)
+    return render_message(context.request, "Item marked as read", "success")
 
 
-def is_unread(item: "InboxItem") -> bool:
-    """Offer the read action only for unread items."""
-    return not item.is_read
-
-
-def delete_item(request: HttpRequest, item: "InboxItem") -> HttpResponse:
+def delete_item(context: ObjectActionContext) -> HttpResponse:
     """Delete the selected item through its registered handler."""
-    item.get_inbox_item_type().on_delete(item, request)
+    item = context.object
+    item.get_inbox_item_type().on_delete(item, context.request)
     return render_page_refresh_with_message(
-        request, "Item deleted successfully", "success"
+        context.request, "Item deleted successfully", "success"
     )
 
 
-def delete_folder(request: HttpRequest, folder: "InboxFolder") -> HttpResponse:
-    """Remove the selected local folder using the existing action contract."""
-    folder.delete()
+def delete_folder(context: ObjectActionContext) -> HttpResponse:
+    """Remove an inbox folder owned by the requesting user."""
+    context.object.delete()
     return render_page_refresh_with_message(
-        request, "Inbox folder deleted successfully", "success"
+        context.request, "Inbox folder deleted successfully", "success"
     )
 
 
-MARK_ALL_AS_READ_ACTION = InboxActionDefinition(
-    key="mark_all_as_read", name="Mark All as Read", icon="fa fa-check-double"
-)
-MARK_INBOX_ITEM_AS_READ_ACTION = InboxActionDefinition(
-    key="mark_as_read",
-    name="Mark as Read",
-    icon="fa fa-check",
-    http_method="post",
-    execution_func=mark_as_read,
-    availability_func=is_unread,
-)
-DELETE_INBOX_ITEM_ACTION = InboxActionDefinition(
-    key="delete_inbox_item",
-    name="Delete Inbox Item",
+def email_folder(context: ObjectActionContext) -> bool:
+    """Offer email controls only on actual email folders."""
+    return context.surface == "inbox" and context.object.type == "email"
+
+
+def supports_folder_controls(context: ObjectActionContext) -> bool:
+    """Keep the original folder controls on the types that offered them."""
+    return context.surface == "inbox" and context.object.type in {
+        "all", "email", "in_app_notifications",
+    }
+
+
+def supports_item_controls(context: ObjectActionContext) -> bool:
+    """Keep read and delete controls scoped to email and notification items."""
+    return context.surface == "inbox" and context.object.item_type in {"email", "notification"}
+
+
+def reading_pane_attrs(context: ObjectActionContext) -> dict[str, str]:
+    """Open the composer in the inbox reading pane."""
+    return {"hx-target": f"#{INBOX_ITEM_RENDER_TARGET}"}
+
+
+OBJECT_ACTION_REGISTRY.register(ObjectActionDefinition(
+    id="new_email",
+    models=InboxFolder,
+    label=gettext_noop("New Email"),
+    icon="fa fa-pen-to-square",
+    methods=("GET",),
+    is_visible=email_folder,
+    get_button_attrs=reading_pane_attrs,
+    execute=lambda context: new_email(context.request, context.object),
+))
+OBJECT_ACTION_REGISTRY.register(ObjectActionDefinition(
+    id="mark_all_as_read",
+    models=InboxFolder,
+    label=gettext_noop("Mark All as Read"),
+    icon="fa fa-check-double",
+    methods=("GET",),
+    is_visible=supports_folder_controls,
+    # Preserve the existing informational response until bulk read is implemented.
+    execute=lambda context: render_message(context.request, "Action executed successfully", "info"),
+))
+OBJECT_ACTION_REGISTRY.register(ObjectActionDefinition(
+    id="sync_emails",
+    models=InboxFolder,
+    label=gettext_noop("Sync Emails"),
+    icon="fa fa-sync",
+    methods=("GET",),
+    is_visible=email_folder,
+    get_button_attrs=lambda context: {
+        "hx-target": "#bloomerp-general-use-modal-body",
+        "bloomerp-open-modal": "bloomerp-general-use-modal",
+    },
+    execute=lambda context: sync_emails(context.request, context.object),
+))
+OBJECT_ACTION_REGISTRY.register(ObjectActionDefinition(
+    id="delete_inbox_folder",
+    models=InboxFolder,
+    label=gettext_noop("Delete Inbox Folder"),
     icon="fa fa-trash",
-    is_primary_action=False,
-    http_method="post",
-    execution_func=delete_item,
-)
-REPLY_TO_EMAIL_ACTION = InboxActionDefinition(
-    key="reply_to_email",
-    name="Reply",
+    methods=("POST",),
+    is_visible=lambda context: supports_folder_controls(context) and PreferenceManager(
+        context.request.user,
+    ).can_manage(context.object.inbox),
+    execute=delete_folder,
+))
+OBJECT_ACTION_REGISTRY.register(ObjectActionDefinition(
+    id="reply_to_email",
+    models=InboxItem,
+    label=gettext_noop("Reply"),
     icon="fa fa-reply",
-    target="render-item",
-    execution_func=reply_to_email,
-    availability_func=email_reply_is_available,
-)
-DELETE_INBOX_FOLDER_ACTION = InboxActionDefinition(
-    key="delete_inbox_folder",
-    name="Delete Inbox Folder",
+    methods=("GET",),
+    is_visible=lambda context: context.surface == "inbox" and email_reply_is_available(context.object),
+    get_button_attrs=reading_pane_attrs,
+    execute=lambda context: reply_to_email(context.request, context.object),
+))
+OBJECT_ACTION_REGISTRY.register(ObjectActionDefinition(
+    id="mark_as_read",
+    models=InboxItem,
+    label=gettext_noop("Mark as Read"),
+    icon="fa fa-check",
+    methods=("POST",),
+    is_visible=lambda context: supports_item_controls(context) and not context.object.is_read,
+    execute=mark_as_read,
+))
+OBJECT_ACTION_REGISTRY.register(ObjectActionDefinition(
+    id="delete_inbox_item",
+    models=InboxItem,
+    label=gettext_noop("Delete Inbox Item"),
     icon="fa fa-trash",
-    is_primary_action=False,
-    execution_func=delete_folder,
-)
+    methods=("POST",),
+    is_visible=supports_item_controls,
+    execute=delete_item,
+))

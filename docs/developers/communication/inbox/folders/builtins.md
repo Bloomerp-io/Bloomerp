@@ -6,7 +6,7 @@
 
 Describe how a folder type obtains, groups, and displays inbox items.
 
-Define its item type and optional filters, actions, or sources. The
+Define its item type and optional filters or sources. The
 persisted folder ID identifies the folder type and is also used when
 registering a source for it.
 
@@ -19,7 +19,6 @@ registering a source for it.
 | `icon` | `Optional[str]` | `None` | Icon shown for the folder type. |
 | `filters` | `Union[list[InboxFolderTypeFilterDefinition], Callable[[Any], list[InboxFolderTypeFilterDefinition]], NoneType]` | `None` | Declared or computed inbox filter presets. |
 | `source_model` | `Optional[str]` | `None` | Django model label for the original records, when applicable. |
-| `actions` | `Optional[list[InboxActionDefinition]]` | `None` | Actions available at the folder level. |
 | `on_query` | `Callable[[dict[str, str], Any, bool], QuerySet]` | `default_query` | Callback used to query the folder's items. |
 | `is_aggregate` | `bool` | `False` | Whether this folder combines items from other folders. |
 | `aggregate_func` | `Optional[Callable[[Any], QuerySet]]` | `None` | Callback that builds the aggregate item queryset. |

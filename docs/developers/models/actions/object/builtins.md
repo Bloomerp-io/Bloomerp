@@ -4,11 +4,16 @@
 
 ## ObjectActionDefinition
 
-Describe an action for a record on its detail page or in a dataview.
+Describe an action for a record in a detail view, dataview or inbox.
 
 Callbacks receive the request, model, content type, and accessible record
 in `ObjectActionContext`. For a row action, `context.dataview` also contains
 the originating dataview. Register the definition using its ID as the key.
+
+Inbox menus discover actions explicitly targeting InboxItem or InboxFolder.
+For inbox-only actions, require `context.surface == "inbox"` in `is_visible`.
+Check the record type and user permissions there too. The inbox rechecks
+visibility on execution and renders each aggregate entry with its own folder.
 
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -388,3 +393,73 @@ Open the dataview of revisions belonging to this tutorial.
 | Field | Value |
 | --- | --- |
 | `icon` | `fa-solid fa-list` |
+
+## New Email
+
+**ID** `new_email`
+
+**Models** `bloomerp.inboxfolder`
+
+| Field | Value |
+| --- | --- |
+| `icon` | `fa fa-pen-to-square` |
+
+## Mark All as Read
+
+**ID** `mark_all_as_read`
+
+**Models** `bloomerp.inboxfolder`
+
+| Field | Value |
+| --- | --- |
+| `icon` | `fa fa-check-double` |
+
+## Sync Emails
+
+**ID** `sync_emails`
+
+**Models** `bloomerp.inboxfolder`
+
+| Field | Value |
+| --- | --- |
+| `icon` | `fa fa-sync` |
+
+## Delete Inbox Folder
+
+**ID** `delete_inbox_folder`
+
+**Models** `bloomerp.inboxfolder`
+
+| Field | Value |
+| --- | --- |
+| `icon` | `fa fa-trash` |
+
+## Reply
+
+**ID** `reply_to_email`
+
+**Models** `bloomerp.inboxitem`
+
+| Field | Value |
+| --- | --- |
+| `icon` | `fa fa-reply` |
+
+## Mark as Read
+
+**ID** `mark_as_read`
+
+**Models** `bloomerp.inboxitem`
+
+| Field | Value |
+| --- | --- |
+| `icon` | `fa fa-check` |
+
+## Delete Inbox Item
+
+**ID** `delete_inbox_item`
+
+**Models** `bloomerp.inboxitem`
+
+| Field | Value |
+| --- | --- |
+| `icon` | `fa fa-trash` |

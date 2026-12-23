@@ -9,9 +9,12 @@ from urllib.parse import urlencode, urlsplit, urlunsplit
 from django.core.exceptions import PermissionDenied
 from django.db.models import Model
 from django.forms.utils import flatatt
-from django.http import HttpRequest, HttpResponse, QueryDict
+from django.http import (
+    Http404, HttpRequest, HttpResponse, HttpResponseNotAllowed, QueryDict, StreamingHttpResponse,
+)
 from django.middleware.csrf import get_token
 from django.template.loader import render_to_string
+from django.urls import reverse
 from django.utils.html import conditional_escape
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.safestring import mark_safe
@@ -27,6 +30,7 @@ from bloomerp.actions.registry import (
     OBJECT_ACTION_REGISTRY, get_default_object_action_layout,
 )
 from bloomerp.models.definition import get_model_config
+from bloomerp.utils.callables import resolve_model_selector
 from bloomerp.utils.registry import BaseRegistry
 from bloomerp.utils.requests import render_message
 
@@ -73,16 +77,23 @@ def _restrict_layout(
 def get_object_actions(
     model: type[Model],
     *,
-    surface: Literal["detail", "dataview_item"],
+    surface: Literal["detail", "dataview_item", "inbox"],
     allowed_ids: Sequence[str] | None = None,
     group_all: bool = False,
 ) -> list[ObjectActionEntry]:
     """Resolve record actions configured for the requested view."""
-    config = get_model_config(model)
-    settings = (
-        config.detail_view_settings if surface == "detail" else config.model_view_settings
-    ) if config else None
-    layout = settings.get_action_layout() if settings else get_default_object_action_layout()
+    settings = None
+    if surface == "inbox":
+        # Generic actions may assume a detail sidebar or dataview selection.
+        layout = [
+            key for key, action in OBJECT_ACTION_REGISTRY.items()
+            if resolve_model_selector(action.models) != "__all__"
+        ]
+    else:
+        config = get_model_config(model)
+        if config:
+            settings = config.detail_view_settings if surface == "detail" else config.model_view_settings
+        layout = settings.get_action_layout() if settings else get_default_object_action_layout()
 
     layout = _restrict_layout(
         layout, set(allowed_ids) if allowed_ids is not None else None, model=model, registry=OBJECT_ACTION_REGISTRY,
@@ -161,6 +172,18 @@ def with_dataview_context(
     return urlunsplit(parts._replace(query=query.urlencode()))
 
 
+def object_action_url(context: ObjectActionContext, action_id: str) -> str:
+    """Keep buttons, downloads and form submissions on the originating access path."""
+    if context.inbox_level:
+        return reverse("components_execute_inbox_action", kwargs={
+            "level": context.inbox_level, "item_id": context.object.pk, "action_key": action_id,
+        })
+    url = reverse("components_objects_actions", kwargs={
+        "content_type_id": context.content_type.pk, "object_id": context.object.pk, "action_id": action_id,
+    })
+    return with_dataview_context(url, context.dataview, record_action=True) if context.dataview else url
+
+
 def render_action_success(
     request: HttpRequest,
     action: ActionDefinition,
@@ -201,6 +224,27 @@ def find_executable_action(
     return next(
         (action for action in iter_actions(actions) if action.id == action_id and action.execute is not None),
         None,
+    )
+
+
+def execute_object_action(
+    context: ObjectActionContext, actions: Sequence[ObjectActionEntry], action_id: str,
+) -> HttpResponse | StreamingHttpResponse:
+    """Enforce the layout, visibility and HTTP method for an already scoped record."""
+    action = find_executable_action(actions, action_id)
+    if not isinstance(action, ObjectActionDefinition) or action.execute is None:
+        raise Http404("Action not found")
+    methods = action.get_allowed_methods()
+    if context.request.method not in methods:
+        return HttpResponseNotAllowed(methods)
+    if not action_is_visible(action, context):
+        return HttpResponse(status=403)
+    object_id = str(context.object.pk)
+    response = action.execute(context)
+    if response is not None:
+        return response
+    return render_action_success(
+        context.request, action, content_type_id=context.content_type.pk, object_id=object_id,
     )
 
 
@@ -285,6 +329,8 @@ def _button_attrs(
         )
         else "#object-actions-target"
     )
+    if isinstance(context, ObjectActionContext) and context.inbox_level:
+        default_target = "#inbox-message-target"
     attrs.setdefault("hx-target", default_target)
     attrs.setdefault("hx-swap", "innerHTML")
     if request_attr != "hx-get" and url_has_allowed_host_and_scheme(
