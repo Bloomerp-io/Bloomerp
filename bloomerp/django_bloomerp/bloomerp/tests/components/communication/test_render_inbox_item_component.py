@@ -172,6 +172,57 @@ class TestIMInboxRendering(BloomerpComponentTestCase):
         ]
 
 
+class TestGeneralSystemMessageRendering(BloomerpComponentTestCase):
+    """Cover the general notification detail displayed in the inbox."""
+
+    view_name = "components_render_inbox_item"
+
+    def prepare_notification(self, scenario: RequestScenario) -> None:
+        """Create a plain-text notification with a URL and HTML-like text."""
+        inbox = Inbox.objects.create(user=self.normal_user, name="Notification test")
+        folder = InboxFolder.objects.create(inbox=inbox, type="in_app_notifications")
+        item = SystemMessage.create_item(
+            message_type="general", folder=folder,
+            data={
+                "title": "Launch checklist updated",
+                "severity": "success",
+                "message": "Read https://example.com/launch\n<script>alert(1)</script>",
+            },
+        )
+        scenario.view_kwargs = {"item_id": str(item.pk)}
+
+    def renders_plain_message(self, response: HttpResponse) -> bool:
+        """Render a borderless detail with a clickable URL and safely escaped text."""
+        section = BeautifulSoup(response.content, "html.parser").select_one(
+            "[data-general-system-message]"
+        )
+        self.assertIsNotNone(section)
+        self.assertTrue(
+            {"border", "rounded-xl", "bg-white", "shadow-xs"}.isdisjoint(section["class"])
+        )
+        body = section.select_one("p.whitespace-pre-wrap")
+        self.assertIsNotNone(body)
+        self.assertIsNotNone(body.select_one('a[href="https://example.com/launch"]'))
+        self.assertIn("<script>alert(1)</script>", body.get_text())
+        self.assertIsNone(body.select_one("script"))
+        self.assertEqual(section.select_one("p").get_text(strip=True), "success")
+        return True
+
+    def get_test_scenarios(self) -> list[RequestScenario]:
+        """Verify the public notification rendering entry point."""
+        return [
+            RequestScenario(
+                name="Plain general notification links URLs without a card border",
+                user=self.normal_user,
+                prepare=self.prepare_notification,
+                expected=ExpectedResult(
+                    status_code=200,
+                    response_validators=self.renders_plain_message,
+                ),
+            ),
+        ]
+
+
 class TestWorkflowInboxRendering(BloomerpComponentTestCase):
     """Cover durable run previews and the approval message lifecycle."""
 
