@@ -35,7 +35,7 @@ from bloomerp.permissions.manager import (
     FIELD_ACCESS_CONTROLLED_ANNOTATION,
     field_access_annotation_name,
 )
-from bloomerp.services.action_services import ObjectActionEntry, object_action_url, render_action, with_dataview_context
+from bloomerp.services.action_services import ObjectActionEntry, render_action, with_dataview_context
 from bloomerp.services.preference_services import PreferenceManager
 from bloomerp.services.sectioned_layout_services import (
     dump_layout_json as dump_layout_json_service,
@@ -517,7 +517,7 @@ def render_object_action(
         "object": object,
         "request": request,
         "content_type_id": content_type.pk,
-    }, lambda key: object_action_url(context, key)))
+    }, context.execution_url))
 
 
 @register.simple_tag

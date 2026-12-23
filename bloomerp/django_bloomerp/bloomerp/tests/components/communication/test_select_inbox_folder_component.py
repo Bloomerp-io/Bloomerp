@@ -37,7 +37,7 @@ class TestSelectInboxFolderComponent(BloomerpComponentTestCase):
         self.private = InboxFolder.objects.create(inbox=other, type="email")
         action = ObjectActionDefinition(
             id="accounting.folder", models=InboxFolder, render=self.folder_link,
-            is_visible=lambda context: context.surface == "inbox" and context.object.type == "email",
+            is_visible=lambda context: context.object.type == "email",
         )
         OBJECT_ACTION_REGISTRY.register(action)
         self.addCleanup(OBJECT_ACTION_REGISTRY.unregister, action.id)

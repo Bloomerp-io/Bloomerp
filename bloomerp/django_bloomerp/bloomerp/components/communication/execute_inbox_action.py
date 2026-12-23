@@ -10,13 +10,10 @@ from django.http import (
 )
 from django.shortcuts import get_object_or_404
 
-from bloomerp.communication.common.actions import inbox_action_context
+from bloomerp.communication.common.actions import get_inbox_actions, inbox_action_context
 from bloomerp.communication.utils.permissions import accessible_inbox_folders, accessible_inbox_items
 from bloomerp.router import router
-from bloomerp.services.action_services import (
-    execute_object_action,
-    get_object_actions,
-)
+from bloomerp.services.action_services import execute_object_action
 from bloomerp.utils.requests import render_message
 
 
@@ -38,7 +35,7 @@ def execute_inbox_action(
 
     target = get_object_or_404(queryset, pk=item_id)
     context = inbox_action_context(request, target)
-    actions = get_object_actions(context.model, surface=context.surface)
+    actions = get_inbox_actions(type(target))
     try:
         return execute_object_action(context, actions, action_key)
     except ValidationError as exc:

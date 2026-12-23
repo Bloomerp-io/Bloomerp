@@ -25,7 +25,6 @@ else:
 
 INBOX_ITEMS_TARGET = "inbox-items"
 INBOX_ITEM_RENDER_TARGET = "inbox-item-render-target"
-INBOX_MESSAGE_TARGET = "inbox-message-target"
 
 
 def default_query(
@@ -120,6 +119,11 @@ class InboxFolderTypeDefinition(RegistryDefinition):
     Define its item type and optional filters or sources. The
     persisted folder ID identifies the folder type and is also used when
     registering a source for it.
+
+    Register object actions with `models=InboxFolder` or `models=InboxItem`.
+    Use `is_visible` to check the record and user permissions. The inbox
+    rechecks visibility on execution. All renders each folder's actions
+    against that folder, including actions with custom HTML.
 
     <!--START_BLOOMERP_EXAMPLE title="Register a folder for review requests" kind="extension"-->
     Declare the folder and the item type its source will create.

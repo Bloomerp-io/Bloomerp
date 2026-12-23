@@ -5,11 +5,10 @@ from django.urls import reverse
 from django.utils.html import escape
 from django.views.generic import TemplateView
 
-from bloomerp.communication.common.actions import render_inbox_actions
+from bloomerp.communication.common.actions import get_inbox_actions, render_inbox_actions
 from bloomerp.communication.definition import (
     INBOX_ITEM_RENDER_TARGET,
     INBOX_ITEMS_TARGET,
-    INBOX_MESSAGE_TARGET,
     InboxFolderTypeFilterDefinition,
 )
 from bloomerp.communication.registry import INBOX_FOLDER_REGISTRY
@@ -17,7 +16,6 @@ from bloomerp.models.communication.inbox.inbox import Inbox
 from bloomerp.models.communication.inbox.inbox_folder import InboxFolder
 from bloomerp.models.communication.inbox.user_inbox_preference import UserInboxPreference
 from bloomerp.router import router
-from bloomerp.services.action_services import get_object_actions
 from bloomerp.services.preference_services import PreferenceManager
 from bloomerp.views.base import BaseBloomerpView
 
@@ -82,7 +80,7 @@ class InboxView(BaseBloomerpView, TemplateView):
                 for filter_definition in filters
                 if not filter_definition.is_subfolder
             ]
-            actions = get_object_actions(InboxFolder, surface="inbox")
+            actions = get_inbox_actions(InboxFolder)
             targets = folders if folder_type.is_aggregate else [selected_folder]
             ctx["folder_action_groups"] = [
                 (folder.name if folder_type.is_aggregate else "", buttons)
@@ -93,7 +91,6 @@ class InboxView(BaseBloomerpView, TemplateView):
         ctx["targets"] = {
             "inbox_items" : INBOX_ITEMS_TARGET,
             "item_render" : INBOX_ITEM_RENDER_TARGET,
-            "message" : INBOX_MESSAGE_TARGET,
         }
         
         return ctx

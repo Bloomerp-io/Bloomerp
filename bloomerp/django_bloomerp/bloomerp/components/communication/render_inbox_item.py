@@ -3,12 +3,11 @@ from django.core.exceptions import ValidationError
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, render
 
-from bloomerp.communication.common.actions import render_inbox_actions
+from bloomerp.communication.common.actions import get_inbox_actions, render_inbox_actions
 from bloomerp.communication.utils.permissions import accessible_inbox_items
 from bloomerp.models.communication.inbox.inbox import Inbox
 from bloomerp.models.communication.inbox.inbox_item import InboxItem
 from bloomerp.router import router
-from bloomerp.services.action_services import get_object_actions
 
 
 @router.register(
@@ -53,7 +52,7 @@ def render_inbox_item(request: HttpRequest, item_id: str) -> HttpResponse:
             "error_message": error_message,
             "item": inbox_item,
             "item_actions": render_inbox_actions(
-                request, inbox_item, get_object_actions(InboxItem, surface="inbox"),
+                request, inbox_item, get_inbox_actions(InboxItem),
             ),
             "notification_count":Inbox.get_unread_count_for_user(request.user)
         }

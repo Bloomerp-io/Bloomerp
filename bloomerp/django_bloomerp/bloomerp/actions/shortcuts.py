@@ -42,10 +42,10 @@ type InitialValues = Mapping[str, str | int | float | Decimal | UUID | date | ti
 
 def _action_submission_url(context: ActionContext, action_id: str) -> str:
     """Keep the registered action on its originating surface for submission."""
-    from bloomerp.services.action_services import object_action_url, with_dataview_context
+    from bloomerp.services.action_services import with_dataview_context
 
     if isinstance(context, ObjectActionContext):
-        return object_action_url(context, action_id)
+        return context.execution_url(action_id)
     kwargs = {"content_type_id": context.content_type.pk, "action_id": action_id}
     return with_dataview_context(reverse("components_dataview_action", kwargs=kwargs), context)
 
@@ -823,10 +823,7 @@ def file_picker_action_factory[Context: (ObjectActionContext, DataviewActionCont
                 return HttpResponse(status=204)
             message = gettext(success_message)
             notice = render_message(context.request, conditional_escape(message), "success")
-        notice["HX-Retarget"] = (
-            "#inbox-message-target" if isinstance(context, ObjectActionContext) and context.inbox_level
-            else "#object-actions-target"
-        )
+        notice["HX-Retarget"] = "#object-actions-target"
         return notice
 
     return definition_class(

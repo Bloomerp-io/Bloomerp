@@ -10,6 +10,11 @@ Define its item type and optional filters or sources. The
 persisted folder ID identifies the folder type and is also used when
 registering a source for it.
 
+Register object actions with `models=InboxFolder` or `models=InboxItem`.
+Use `is_visible` to check the record and user permissions. The inbox
+rechecks visibility on execution. All renders each folder's actions
+against that folder, including actions with custom HTML.
+
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `id` | `str` | Required | Stable ID identifying this folder type. |

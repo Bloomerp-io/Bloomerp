@@ -4,16 +4,11 @@
 
 ## ObjectActionDefinition
 
-Describe an action for a record in a detail view, dataview or inbox.
+Describe an action for a record on its detail page or in a dataview.
 
 Callbacks receive the request, model, content type, and accessible record
 in `ObjectActionContext`. For a row action, `context.dataview` also contains
 the originating dataview. Register the definition using its ID as the key.
-
-Inbox menus discover actions explicitly targeting InboxItem or InboxFolder.
-For inbox-only actions, require `context.surface == "inbox"` in `is_visible`.
-Check the record type and user permissions there too. The inbox rechecks
-visibility on execution and renders each aggregate entry with its own folder.
 
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |

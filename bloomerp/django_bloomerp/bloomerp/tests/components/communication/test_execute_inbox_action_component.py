@@ -52,7 +52,7 @@ class TestExecuteInboxActionComponent(BloomerpComponentTestCase):
     def can_create_bill(context: FormActionContext) -> bool:
         """Require an attachment, an email and the accounting app's permission."""
         return (
-            context.surface == "inbox" and context.object.item_type == "email"
+            context.object.item_type == "email"
             and bool(context.object.raw_meta_data.get("attachments"))
             and context.request.user.has_perm("accounting.add_vendorbill")
         )
