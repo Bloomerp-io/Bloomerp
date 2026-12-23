@@ -34,6 +34,7 @@ class TestRenderInboxItemBehavior(SimpleTestCase):
 
     def setUp(self) -> None:
         """Build an authenticated request for isolated inbox render callbacks."""
+        self.enterContext(patch("bloomerp.components.communication.render_inbox_item.render_inbox_actions"))
         self.request = RequestFactory().get("/inbox-item/")
         self.request.user = Mock(is_authenticated=True)
 
@@ -49,7 +50,7 @@ class TestRenderInboxItemBehavior(SimpleTestCase):
         inbox: Mock,
     ) -> None:
         """Check the registered read callback follows the stored read flag."""
-        item_type = Mock(actions=[])
+        item_type = Mock()
         item_type.on_render.return_value = "Stored sent email"
         item = Mock(is_read=True)
         item.get_inbox_item_type.return_value = item_type
@@ -74,7 +75,7 @@ class TestRenderInboxItemBehavior(SimpleTestCase):
         inbox: Mock,
     ) -> None:
         """Check the registered read callback follows the stored read flag."""
-        item_type = Mock(actions=[])
+        item_type = Mock()
         item_type.on_render.return_value = "Received email"
         item = Mock(is_read=False)
         item.get_inbox_item_type.return_value = item_type

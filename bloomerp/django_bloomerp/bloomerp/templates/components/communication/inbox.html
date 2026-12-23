@@ -5,7 +5,6 @@
     data-inbox-folder-items-component-url="{% url 'components_render_inbox_folder_items' folder_id='REPLACE_WITH_ID' %}"
     data-render-inbox-item-url="{% url 'components_render_inbox_item' item_id='REPLACE_WITH_ID' %}"
     data-render-inbox-item-target="#inbox-item-render-target"
-    data-execute-inbox-action-url="{% url 'components_execute_inbox_action' level='REPLACE_LEVEL' item_id='REPLACE_WITH_ID' action_key='REPLACE_ACTION_KEY' %}"
     data-add-folder-component-url="{% url 'components_add_inbox_folder' inbox_id=inbox.id %}"
     data-select-inbox-folder-url="{% url 'components_select_inbox_folder' folder_id='REPLACE_WITH_ID' %}"
 
@@ -94,54 +93,22 @@
             </div>
 
             <div class="flex shrink-0 items-center gap-1">
-                {% for action in primary_actions %}
-                    <c-ui.tooltip
-                        title="{{ action.name }}" position="bottom">
-                        <button
-                            type="button"
-                            class="icon-button"
-                            aria-label="{{ action.name }}"
-                            data-inbox-action
-                            data-inbox-action-level="folder"
-                            data-inbox-action-item-id="{{ inbox_preference.selected_inbox_folder.pk }}"
-                            data-inbox-action-key="{{ action.key }}"
-                            data-inbox-action-method="{{ action.http_method }}"
-                            data-inbox-action-target="{{ action.target }}"
-                        >
-                            <i class="{{ action.icon }}" aria-hidden="true"></i>
-                        </button>
-                    </c-ui.tooltip>
-                {% endfor %}
-
-                {% if secondary_actions %}
-                <c-ui.dropdown.body
-                    trigger_icon_class="fa fa-ellipsis"
-                    trigger_aria_label="{% translate 'Actions' %}"
-                    icon_button=True
-                >
-                    {% for action in secondary_actions %}
-                        <button
-                            type="button"
-                            class="flex w-full items-center px-4 py-2 text-left text-sm text-gray-700 transition-colors duration-150 hover:bg-gray-100 hover:text-primary-800"
-                            role="menuitem"
-                            data-inbox-action
-                            data-inbox-action-level="folder"
-                            data-inbox-action-item-id="{{ inbox_preference.selected_inbox_folder.pk }}"
-                            data-inbox-action-key="{{ action.key }}"
-                            data-inbox-action-method="{{ action.http_method }}"
-                            data-inbox-action-target="{{ action.target }}"
-                            @click="$dispatch('dropdown-close')"
-                        >
-                            {% if action.icon %}
-                                <i class="{{ action.icon }} mr-3 h-4 w-4 flex-shrink-0"></i>
-                            {% endif %}
-                            {{ action.name }}
-                        </button>
-                    {% empty %}
-                        <c-ui.dropdown.item text="{% translate "No actions" %}" disabled=True />
-                    {% endfor %}
-
-                </c-ui.dropdown.body>
+                {% if folder_action_groups %}
+                    <c-ui.dropdown.body
+                        trigger_icon_class="fa fa-ellipsis"
+                        trigger_aria_label="{% translate 'Folder actions' %}"
+                        icon_button=True
+                        :fixed="True"
+                    >
+                        <div class="max-h-96 overflow-y-auto">
+                            {% for label, buttons in folder_action_groups %}
+                                <div role="group"{% if label %} aria-label="{{ label }}"{% endif %}>
+                                    {% if label %}<c-ui.dropdown.title>{{ label }}</c-ui.dropdown.title>{% endif %}
+                                    {% for button in buttons %}{{ button|safe }}{% endfor %}
+                                </div>
+                            {% endfor %}
+                        </div>
+                    </c-ui.dropdown.body>
                 {% endif %}
                 <c-ui.dropdown.body
                     trigger_icon_class="fa fa-filter"
@@ -204,6 +171,7 @@
         <section
             id="inbox-item-render-target"
             class="flex h-full min-w-0 flex-col overflow-hidden"
+            hx-on::before-swap="this.closest('[bloomerp-component=resizable-div]').hidden = false"
             data-resizable-div-panel
         >
 

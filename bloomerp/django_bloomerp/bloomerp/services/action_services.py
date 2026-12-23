@@ -9,7 +9,9 @@ from urllib.parse import urlencode, urlsplit, urlunsplit
 from django.core.exceptions import PermissionDenied
 from django.db.models import Model
 from django.forms.utils import flatatt
-from django.http import HttpRequest, HttpResponse, QueryDict
+from django.http import (
+    Http404, HttpRequest, HttpResponse, HttpResponseNotAllowed, QueryDict, StreamingHttpResponse,
+)
 from django.middleware.csrf import get_token
 from django.template.loader import render_to_string
 from django.utils.html import conditional_escape
@@ -201,6 +203,27 @@ def find_executable_action(
     return next(
         (action for action in iter_actions(actions) if action.id == action_id and action.execute is not None),
         None,
+    )
+
+
+def execute_object_action(
+    context: ObjectActionContext, actions: Sequence[ObjectActionEntry], action_id: str,
+) -> HttpResponse | StreamingHttpResponse:
+    """Enforce the layout, visibility and HTTP method for an already scoped record."""
+    action = find_executable_action(actions, action_id)
+    if not isinstance(action, ObjectActionDefinition) or action.execute is None:
+        raise Http404("Action not found")
+    methods = action.get_allowed_methods()
+    if context.request.method not in methods:
+        return HttpResponseNotAllowed(methods)
+    if not action_is_visible(action, context):
+        return HttpResponse(status=403)
+    object_id = str(context.object.pk)
+    response = action.execute(context)
+    if response is not None:
+        return response
+    return render_action_success(
+        context.request, action, content_type_id=context.content_type.pk, object_id=object_id,
     )
 
 

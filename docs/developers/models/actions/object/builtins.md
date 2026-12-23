@@ -388,3 +388,73 @@ Open the dataview of revisions belonging to this tutorial.
 | Field | Value |
 | --- | --- |
 | `icon` | `fa-solid fa-list` |
+
+## New Email
+
+**ID** `new_email`
+
+**Models** `bloomerp.inboxfolder`
+
+| Field | Value |
+| --- | --- |
+| `icon` | `fa fa-pen-to-square` |
+
+## Mark All as Read
+
+**ID** `mark_all_as_read`
+
+**Models** `bloomerp.inboxfolder`
+
+| Field | Value |
+| --- | --- |
+| `icon` | `fa fa-check-double` |
+
+## Sync Emails
+
+**ID** `sync_emails`
+
+**Models** `bloomerp.inboxfolder`
+
+| Field | Value |
+| --- | --- |
+| `icon` | `fa fa-sync` |
+
+## Delete Inbox Folder
+
+**ID** `delete_inbox_folder`
+
+**Models** `bloomerp.inboxfolder`
+
+| Field | Value |
+| --- | --- |
+| `icon` | `fa fa-trash` |
+
+## Reply
+
+**ID** `reply_to_email`
+
+**Models** `bloomerp.inboxitem`
+
+| Field | Value |
+| --- | --- |
+| `icon` | `fa fa-reply` |
+
+## Mark as Read
+
+**ID** `mark_as_read`
+
+**Models** `bloomerp.inboxitem`
+
+| Field | Value |
+| --- | --- |
+| `icon` | `fa fa-check` |
+
+## Delete Inbox Item
+
+**ID** `delete_inbox_item`
+
+**Models** `bloomerp.inboxitem`
+
+| Field | Value |
+| --- | --- |
+| `icon` | `fa fa-trash` |

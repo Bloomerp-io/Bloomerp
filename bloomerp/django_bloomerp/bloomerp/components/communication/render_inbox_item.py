@@ -1,11 +1,14 @@
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.http import HttpRequest
-from django.http import HttpResponse
+from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, render
+
+from bloomerp.communication.common.actions import get_inbox_actions, render_inbox_actions
 from bloomerp.communication.utils.permissions import accessible_inbox_items
 from bloomerp.models.communication.inbox.inbox import Inbox
+from bloomerp.models.communication.inbox.inbox_item import InboxItem
 from bloomerp.router import router
+
 
 @router.register(
     path="components/communication/render_inbox_item/<str:item_id>",
@@ -21,16 +24,11 @@ def render_inbox_item(request: HttpRequest, item_id: str) -> HttpResponse:
         item_id (str): The ID of the inbox item to be rendered.
     """
     inbox_item = get_object_or_404(
-        accessible_inbox_items(request.user),
+        accessible_inbox_items(request.user).select_related("folder"),
         id=item_id,
     )
     
     inbox_item_type = inbox_item.get_inbox_item_type()
-    actions = [
-        action
-        for action in inbox_item_type.actions or []
-        if action.is_available_for(inbox_item)
-    ]
     content = ""
     error_message = None
     if inbox_item_type.on_render:
@@ -53,8 +51,9 @@ def render_inbox_item(request: HttpRequest, item_id: str) -> HttpResponse:
             ),
             "error_message": error_message,
             "item": inbox_item,
-            "primary_actions": [action for action in actions if action.is_primary_action],
-            "secondary_actions": [action for action in actions if not action.is_primary_action],
+            "item_actions": render_inbox_actions(
+                request, inbox_item, get_inbox_actions(InboxItem),
+            ),
             "notification_count":Inbox.get_unread_count_for_user(request.user)
         }
     )

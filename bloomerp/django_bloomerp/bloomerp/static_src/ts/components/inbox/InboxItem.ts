@@ -1,8 +1,6 @@
 import htmx from "htmx.org";
 import BaseComponent from "../BaseComponent";
 import { insertSkeleton } from "@/utils/animations";
-import getGeneralModal from "@/utils/modals";
-import { getCsrfToken } from "@/utils/cookies";
 
 export class InboxItem extends BaseComponent {
     private renderTarget: HTMLElement | null = null;
@@ -14,7 +12,7 @@ export class InboxItem extends BaseComponent {
         if (!this.element) return;
 
         if (this.isDetailMode()) {
-            this.setupInboxActionListener();
+            this.setupCloseListener();
             return;
         }
 
@@ -70,8 +68,8 @@ export class InboxItem extends BaseComponent {
         return document.querySelector(targetSelector);
     }
 
-    /** Delegate the close button and available actions within the message detail. */
-    private setupInboxActionListener(): void {
+    /** Delegate the close button within the message detail. */
+    private setupCloseListener(): void {
         if (!this.element) return;
 
         this.actionClickHandler = (event: Event): void => {
@@ -80,15 +78,7 @@ export class InboxItem extends BaseComponent {
                 event.preventDefault();
                 event.stopPropagation();
                 this.closeDetail();
-                return;
             }
-            const trigger = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-inbox-action]');
-            if (!trigger || !this.element?.contains(trigger)) return;
-            if (trigger.dataset.inboxActionLevel !== 'item') return;
-
-            event.preventDefault();
-            event.stopPropagation();
-            this.executeInboxAction(trigger);
         };
 
         this.element.addEventListener('click', this.actionClickHandler);
@@ -104,59 +94,6 @@ export class InboxItem extends BaseComponent {
         htmx.swap(target, '', { swapStyle: 'innerHTML', swapDelay: 0, settleDelay: 0 });
         if (panel) panel.hidden = true;
         row?.focus();
-    }
-
-    private executeInboxAction(trigger: HTMLElement): void {
-        const level = trigger.dataset.inboxActionLevel || '';
-        const itemId = trigger.dataset.inboxActionItemId || '';
-        const actionKey = trigger.dataset.inboxActionKey || '';
-        const method = trigger.dataset.inboxActionMethod === 'post' ? 'post' : 'get';
-        const target = this.resolveInboxActionTarget(trigger);
-        const url = this.getExecuteInboxActionUrl(level, itemId, actionKey);
-
-        if (!url || !target) return;
-
-        const values: Record<string, string> | undefined = method === 'post' ? {} : undefined;
-        const csrfToken = getCsrfToken();
-        if (values && csrfToken) {
-            values.csrfmiddlewaretoken = csrfToken;
-        }
-
-        htmx.ajax(method, url, {
-            target,
-            swap: 'innerHTML',
-            values,
-        });
-    }
-
-    private resolveInboxActionTarget(trigger: HTMLElement): HTMLElement | string | null {
-        const target = trigger.dataset.inboxActionTarget;
-
-        switch (target) {
-            case 'modal': {
-                const modal = getGeneralModal();
-                modal.open();
-                return modal.getBodyElement();
-            }
-            case 'items':
-                return '#inbox-items';
-            case 'message':
-                return '#inbox-message-target';
-            case 'render-item':
-                return this.getInboxElement()?.dataset.renderInboxItemTarget || '#inbox-item-render-target';
-            default:
-                return '#inbox-message-target';
-        }
-    }
-
-    private getExecuteInboxActionUrl(level: string, itemId: string, actionKey: string): string {
-        const url = this.getInboxElement()?.dataset.executeInboxActionUrl || '';
-        if (!url || !level || !itemId || !actionKey) return '';
-
-        return url
-            .replace('REPLACE_LEVEL', encodeURIComponent(level))
-            .replace('REPLACE_WITH_ID', encodeURIComponent(itemId))
-            .replace('REPLACE_ACTION_KEY', encodeURIComponent(actionKey));
     }
 
     private getInboxElement(): HTMLElement | null {
