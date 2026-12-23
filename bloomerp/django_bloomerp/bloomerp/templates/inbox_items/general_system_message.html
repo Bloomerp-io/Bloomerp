@@ -1,6 +1,6 @@
-<section class="rounded-xl border border-gray-200 bg-white p-5 shadow-xs">
+<section data-general-system-message class="min-w-0">
     <p class="mb-2 text-xs font-semibold uppercase tracking-wide {% if severity == 'success' %}text-success-dark{% elif severity == 'warning' %}text-warning-dark{% elif severity == 'error' %}text-danger-dark{% else %}text-primary-700{% endif %}">
         {{ severity }}
     </p>
-    <p class="whitespace-pre-wrap text-sm leading-6 text-dark">{{ item.snippet }}</p>
+    <p class="whitespace-pre-wrap break-words text-sm leading-6 text-dark [&_a]:text-primary-700 [&_a]:underline">{{ item.snippet|urlize }}</p>
 </section>
