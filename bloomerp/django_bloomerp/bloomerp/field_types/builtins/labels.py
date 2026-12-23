@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 import re
 
@@ -89,6 +91,34 @@ def labels_are_empty(actual: Any, expected: Any) -> bool:
     return (not label_ids(actual)) == is_truthy(expected)
 
 
+def load_label_values(objects: Sequence[Model], fields: Sequence[ApplicationField]) -> None:
+    """Load readable assignments once per database and content type, including empty lists."""
+    from django.contrib.contenttypes.models import ContentType
+
+    from bloomerp.models.communication.object_label import ObjectLabel
+    from bloomerp.permissions.manager import field_access_annotation_name
+
+    for field in fields:
+        model = field.get_model()
+        parents: dict[str, list[Model]] = defaultdict(list)
+        for obj in objects:
+            if not isinstance(obj, model) or obj._state.adding:
+                continue
+            obj.__dict__.setdefault("_prefetched_objects_cache", {})[field.field] = []
+            if getattr(obj, field_access_annotation_name(field), True):
+                parents[obj._state.db or "default"].append(obj)
+        for database, instances in parents.items():
+            assignments = ObjectLabel.objects.using(database).filter(
+                content_type=ContentType.objects.db_manager(database).get_for_model(model),
+                object_id__in={str(obj.pk) for obj in instances},
+            ).select_related("label").order_by("label__name", "label_id")
+            labels: dict[str, list[Model]] = defaultdict(list)
+            for assignment in assignments:
+                labels[assignment.object_id].append(assignment.label)
+            for obj in instances:
+                obj._prefetched_objects_cache[field.field] = labels[str(obj.pk)]
+
+
 def render_labels(application_field: ApplicationField, instance: Model) -> str:
     """Render escaped label names in outlined badges with saved colors as dots."""
     rows: list[tuple[str, str]] = []
@@ -136,6 +166,7 @@ LABELS_FIELD = FieldTypeDefinition(
         ),
     ),
     render_value=render_labels,
+    batch_value_loader=load_label_values,
     display_options=standard_display_options,
 )
 

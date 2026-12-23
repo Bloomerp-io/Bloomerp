@@ -1,12 +1,16 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
+from functools import cached_property
+from typing import Any
+from uuid import uuid4
 
 from django.contrib.contenttypes.models import ContentType
-from django.db.models import Model, QuerySet
-from rest_framework import serializers
-from rest_framework import viewsets
+from django.db.models import Model, Prefetch, Q, QuerySet
+from django.http import HttpRequest
+from rest_framework import serializers, viewsets
+from rest_framework.request import Request
 
 from bloomerp.models.definition import BloomerpModelConfig
 from bloomerp.permissions.compilers.base import BasePermissionCompiler
@@ -371,61 +375,47 @@ def resolve_relation(model: type[Model], relation_name: str):
     return None
 
 
+def _prefetch_name(request: Request | HttpRequest, relation: str) -> str:
+    """Keep filtered results separate from ORM caches and other requests' grants."""
+    if not hasattr(request, "_bloomerp_nesting_key"):
+        request._bloomerp_nesting_key = uuid4().hex
+    return f"_api_{request._bloomerp_nesting_key}_{relation}"
+
+
+def _prefetch_tree(
+    queryset: QuerySet, tree: dict[str, NestingNode], resolver: ApiAccessResolver,
+) -> QuerySet:
+    """Load each configured edge in one query restricted to readable related rows."""
+    for name, node in tree.items():
+        relation = resolve_relation(queryset.model, name)
+        related = relation.related_model if relation is not None else None
+        if related is None or not resolver.has_read_contract(related, "retrieve"):
+            continue
+        children = _prefetch_tree(resolver.get_queryset(related, "retrieve"), node.children, resolver)
+        attr = _prefetch_name(resolver.request, name)
+        if relation.one_to_one and not relation.concrete:
+            # Distinguish a missing reverse link from a filtered one without a per-row lookup.
+            queryset = queryset.annotate(**{f"{attr}_missing": Q(**{f"{name}__isnull": True})})
+        queryset = queryset.prefetch_related(Prefetch(name, queryset=children, to_attr=attr))
+    return queryset
+
+
 def apply_queryset_nesting(
     queryset: QuerySet,
     model: type[Model],
-    request,
+    request: Request | HttpRequest,
     action: str | None = None,
 ) -> QuerySet:
+    """Prepare permission-scoped relations only for read responses, never before a write."""
     resolver = ApiAccessResolver(request)
     config = resolver._get_bloomerp_config(model)
-    if config is None or getattr(config, "api_settings", None) is None:
+    if not config or not config.api_settings or action not in (None, "list", "read", "retrieve"):
         return queryset
+    rules = config.api_settings.get_nesting_rules(resolver.get_public_action_name(action))
+    return _prefetch_tree(queryset, build_nesting_tree(model, rules), resolver)
 
-    rules = getattr(config.api_settings, "get_nesting_rules", lambda _action: [])(
-        resolver.get_public_action_name(action)
-    )
-    if not rules:
-        return queryset
 
-    select_related_paths: set[str] = set()
-    prefetch_related_paths: set[str] = set()
-
-    for rule in rules:
-        path = str(getattr(rule, "for_field", "") or "").strip()
-        if not path:
-            continue
-
-        current_model = model
-        segments: list[str] = []
-        valid = True
-        for part in [segment for segment in path.split(".") if segment]:
-            relation = resolve_relation(current_model, part)
-            if relation is None:
-                valid = False
-                break
-
-            segments.append(part)
-            joined = "__".join(segments)
-            if getattr(relation, "many_to_one", False) or getattr(
-                relation, "one_to_one", False
-            ):
-                select_related_paths.add(joined)
-            else:
-                prefetch_related_paths.add(joined)
-
-            current_model = relation.related_model
-
-        if not valid:
-            continue
-
-    if select_related_paths:
-        queryset = queryset.select_related(*sorted(select_related_paths))
-    if prefetch_related_paths:
-        queryset = queryset.prefetch_related(*sorted(prefetch_related_paths))
-    return queryset
-
-def generate_serializer(model:Model) -> type[serializers.ModelSerializer]:
+def generate_serializer(model: type[Model]) -> type[serializers.ModelSerializer]:
     '''
     Dynamically generate a serializer class for a given model.
     '''
@@ -462,149 +452,102 @@ def generate_serializer(model:Model) -> type[serializers.ModelSerializer]:
                 action_name
             )
 
-        def _get_nesting_tree(self) -> dict:
+        @cached_property
+        def _nesting_tree(self) -> dict[str, NestingNode]:
+            """Build the response layout once per serializer, including inherited nesting."""
+            if self.context.get("request") is None:
+                return {}
             if "bloomerp_nesting_tree" in self.context:
                 return self.context["bloomerp_nesting_tree"] or {}
-
-            request = self.context.get("request")
-            if request is None:
-                return {}
-
             config = getattr(self.Meta.model, "bloomerp_config", None)
-            api_settings = getattr(config, "api_settings", None)
-            if api_settings is None:
+            settings = getattr(config, "api_settings", None)
+            if settings is None:
                 return {}
+            return build_nesting_tree(
+                self.Meta.model, settings.get_nesting_rules(self._get_nesting_action()),
+            )
 
-            rules = api_settings.get_nesting_rules(self._get_nesting_action())
-            return build_nesting_tree(self.Meta.model, rules)
-
-        def _get_requested_nested_fields(self) -> set[str] | None:
-            nested_fields = self.context.get("bloomerp_nested_fields")
-            if nested_fields is None:
+        @cached_property
+        def _response_fields(self) -> set[str] | None:
+            """Intersect the configured projection with the viewer's grants once per batch."""
+            request = self.context.get("request")
+            if request is None:
                 return None
-            return set(nested_fields)
-
-        def _should_include_nested_relation(
-            self,
-            relation_name: str,
-            node,
-            allowed_fields: set[str] | None,
-            requested_fields: set[str] | None,
-        ) -> bool:
-            if allowed_fields is not None and relation_name not in allowed_fields:
-                return False
-            if requested_fields is not None and relation_name not in requested_fields:
-                return False
-            return True
-
-        def _serialize_nested_relation(self, instance, relation_name: str, node):
-            request = self.context.get("request")
-            if request is None:
-                return None, False
-
-            relation = resolve_relation(self.Meta.model, relation_name)
-            if relation is None:
-                return None, False
-
-            resolver = ApiAccessResolver(request)
-            related_model = relation.related_model
-            if related_model is None or not resolver.has_read_contract(
-                related_model, "retrieve"
-            ):
-                return None, False
-
-            nested_context = dict(self.context)
-            nested_context["bloomerp_nesting_tree"] = node.children
-            nested_context["bloomerp_nested_fields"] = (
-                None if node.fields is None else set(node.fields)
+            allowed = ApiAccessResolver(request).get_accessible_field_names(
+                self.Meta.model, self._get_serializer_action(),
             )
-            nested_context["bloomerp_auto_pk"] = node.auto_pk
+            requested = self.context.get("bloomerp_nested_fields")
+            if requested is None:
+                return allowed
+            projection = set(requested)
+            if self.context.get("bloomerp_auto_pk", True):
+                projection.add(self.Meta.model._meta.pk.name)
+            return projection if allowed is None else projection & allowed
 
-            if getattr(relation, "many_to_one", False) or getattr(
-                relation, "one_to_one", False
-            ):
-                related_instance = getattr(instance, relation_name, None)
-                if related_instance is None:
-                    return None, True
+        @property
+        def _readable_fields(self) -> Iterator[serializers.Field]:
+            """Skip denied descriptors and relations that will be represented by nested data."""
+            for field in super()._readable_fields:
+                if self._response_fields is not None and field.field_name not in self._response_fields:
+                    continue
+                if field.field_name not in self._nesting_tree:
+                    yield field
 
-                if not resolver.get_queryset(related_model, "retrieve").filter(
-                    pk=related_instance.pk
-                ).exists():
-                    return None, False
-
-                serializer = generate_serializer(related_model)(
-                    related_instance,
-                    context=nested_context,
-                )
-                nested_data = serializer.data
-                if not nested_data:
-                    return None, False
-                return nested_data, True
-
-            related_manager = getattr(instance, relation_name, None)
-            if related_manager is None:
-                return [], True
-
-            queryset = related_manager.all()
-            accessible_queryset = resolver.get_queryset(
-                related_model, "retrieve"
-            ).filter(pk__in=queryset.values_list("pk", flat=True))
-            serializer = generate_serializer(related_model)(
-                accessible_queryset,
-                many=True,
-                context=nested_context,
-            )
-            return serializer.data, True
-
-        def to_representation(self, instance):
-            data = super().to_representation(instance)
-
-            request = self.context.get("request")
-            if request is None:
-                return data
-
-            resolver = ApiAccessResolver(request)
-            allowed_fields = resolver.get_accessible_field_names(
-                self.Meta.model,
-                self._get_serializer_action(),
-            )
-            requested_fields = self._get_requested_nested_fields()
-
-            if requested_fields is not None:
-                if getattr(self.Meta.model._meta.pk, "name", None) and self.context.get(
-                    "bloomerp_auto_pk", True
-                ):
-                    requested_fields.add(self.Meta.model._meta.pk.name)
-                data = {
-                    key: value
-                    for key, value in data.items()
-                    if key in requested_fields
-                }
-
-            if allowed_fields is not None:
-                data = {
-                    key: value
-                    for key, value in data.items()
-                    if key in allowed_fields
-                }
-
-            for relation_name, node in self._get_nesting_tree().items():
-                if not self._should_include_nested_relation(
-                    relation_name,
-                    node,
-                    allowed_fields,
-                    requested_fields,
+        @cached_property
+        def _nested_serializers(self) -> dict[str, tuple[Any, serializers.ModelSerializer]]:
+            """Reuse each child serializer and its permission checks across sibling rows."""
+            children = {}
+            for name, node in self._nesting_tree.items():
+                if self._response_fields is not None and name not in self._response_fields:
+                    continue
+                relation = resolve_relation(self.Meta.model, name)
+                related = relation.related_model if relation is not None else None
+                if related is None or not ApiAccessResolver(self.context["request"]).has_read_contract(
+                    related, "retrieve",
                 ):
                     continue
+                context = {
+                    **self.context,
+                    "bloomerp_nesting_tree": node.children,
+                    "bloomerp_nested_fields": node.fields,
+                    "bloomerp_auto_pk": node.auto_pk,
+                }
+                children[name] = (relation, generate_serializer(related)(context=context))
+            return children
 
-                nested_data, include_field = self._serialize_nested_relation(
-                    instance, relation_name, node
-                )
-                if include_field:
-                    data[relation_name] = nested_data
+        def to_representation(self, instance: Model) -> dict[str, Any]:
+            """Serialize scoped prefetches or authorize standalone and post-write results directly."""
+            data = super().to_representation(instance)
+            for name, (relation, child) in self._nested_serializers.items():
+                request = self.context["request"]
+                attr = _prefetch_name(request, name)
+                many = relation.one_to_many or relation.many_to_many
+                if hasattr(instance, attr):
+                    value = getattr(instance, attr)
+                    if not many and value is None:
+                        # Preserve null for a missing relation, omit an inaccessible target.
+                        if relation.concrete:
+                            if getattr(instance, relation.attname) is None:
+                                data[name] = None
+                        elif getattr(instance, f"{attr}_missing", False):
+                            data[name] = None
+                        continue
                 else:
-                    data.pop(relation_name, None)
-
+                    related = getattr(instance, name, None)
+                    if related is None:
+                        data[name] = [] if many else None
+                        continue
+                    readable = ApiAccessResolver(request).get_queryset(relation.related_model, "retrieve")
+                    if many:
+                        value = readable.filter(pk__in=related.all().values("pk"))
+                    elif readable.filter(pk=related.pk).exists():
+                        value = related
+                    else:
+                        continue
+                if many:
+                    data[name] = [child.to_representation(row) for row in value]
+                elif nested := child.to_representation(value):
+                    data[name] = nested
             return data
 
     GeneratedSerializer.__name__ = f"{model.__name__}Serializer"

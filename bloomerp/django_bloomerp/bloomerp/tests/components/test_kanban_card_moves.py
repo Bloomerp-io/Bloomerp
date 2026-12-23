@@ -9,7 +9,7 @@ from django.db import connection
 from django.http import HttpResponse
 from django.test.utils import CaptureQueriesContext
 
-from bloomerp.models import ApplicationField, Policy
+from bloomerp.models import ApplicationField, Label, ObjectLabel, Policy
 from bloomerp.actions import OBJECT_ACTION_REGISTRY, ObjectActionDefinition
 from bloomerp.actions.definition import ObjectActionContext
 from bloomerp.models.definition import BloomerpModelConfig, ModelViewSettings
@@ -224,6 +224,27 @@ class TestKanbanCardMoves(BloomerpComponentTestCase):
         self.assertEqual(order, [str(self.cards[index].pk) for index in [0, 3, 4]])
         return f'data-object-id="{self.cards[0].pk}"' not in response.content.decode()
 
+    def prepare_label_page(self, scenario: RequestScenario) -> None:
+        """Show labels on one page of a lane with additional off-page cards."""
+        field = ApplicationField.get_by_field(self.CustomerModel, "object_labels")
+        self.preference.set_visible_field_ids("kanban", [field.pk])
+        self.preference.save(update_fields=["display_fields"])
+        ObjectLabel.objects.create(
+            content_type=self.content_type, object_id=str(self.cards[0].pk),
+            label=Label.objects.create(name="Priority label"),
+        )
+        self.label_queries = self.enterContext(CaptureQueriesContext(connection))
+
+    def verify_label_page(self, response: HttpResponse) -> bool:
+        """Ensure one assignment query covers only the requested lane's cards."""
+        lookups = [
+            query["sql"] for query in self.label_queries
+            if ObjectLabel._meta.db_table in query["sql"]
+        ]
+        self.assertEqual(len(lookups), 1)
+        self.assertNotIn(self.cards[-1].pk.hex, lookups[0].replace("-", ""))
+        return "Priority label" in response.content.decode()
+
     def get_test_scenarios(self) -> list[RequestScenario]:
         """Declare authoritative card rendering, access, validation and post-move loading cases."""
         self.create_fixtures()
@@ -233,6 +254,14 @@ class TestKanbanCardMoves(BloomerpComponentTestCase):
             "row_index": "7",
         }
         return [
+            RequestScenario(
+                name="A lane loads readable labels in a single scoped query",
+                user=self.admin_user,
+                prepare=self.prepare_label_page,
+                view_kwargs=self.route_kwargs("column"),
+                query_params={"kanban_column": "__group__:Young", "kanban_page": 1},
+                expected=ExpectedResult(response_validators=self.verify_label_page),
+            ),
             RequestScenario(
                 name="An incoming card receives ascending destination order",
                 method="POST",
