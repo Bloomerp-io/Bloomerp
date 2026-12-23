@@ -13,6 +13,7 @@ from django.shortcuts import get_object_or_404, render
 from django.template.loader import render_to_string
 from django.urls import reverse
 
+from bloomerp.field_types.utils.value_loading import prepare_field_values
 from bloomerp.permissions.definition import BloomerpPermission
 from bloomerp.permissions.manager import UserPolicyManager
 
@@ -57,7 +58,6 @@ class KanbanDataviewRenderer(BaseDataviewRenderer):
 
     def get_context_data(self, pagination: DataviewPagination) -> dict[str, Any]:
         """Build paginated lanes and their configured drop targets and colours."""
-        context = super().get_context_data(pagination)
         move_url = reverse(
             "components_dataview_renderer_operation",
             kwargs={
@@ -104,6 +104,9 @@ class KanbanDataviewRenderer(BaseDataviewRenderer):
                     options=self.options,
                 )
 
+        # Prepare the actual page of cards, never the unbounded board queryset.
+        cards = [card for group in kanban_groups or [] for card in group["items"]]
+        context = super().get_context_data(DataviewPagination(queryset=cards))
         context.update({
             "kanban_groups": kanban_groups,
             "kanban_too_many_groups": kanban_too_many_groups,
@@ -206,6 +209,7 @@ class KanbanDataviewRenderer(BaseDataviewRenderer):
         if group is None:
             return HttpResponse("Kanban column not found.", status=404)
 
+        prepare_field_values(group["items"], state.render_fields)
         card_order = None
         if loaded_ids is not None:
             card_order = cls._loaded_card_order(
@@ -323,7 +327,6 @@ class KanbanDataviewRenderer(BaseDataviewRenderer):
             from bloomerp.components.objects.dataviews.dataview import (
                 build_dataview_action_context,
             )
-            from bloomerp.field_types.utils.value_loading import prepare_field_values
 
             cls._prepare_card_colour(visible_object, group_by_field, state.options)
             prepare_field_values([visible_object], state.render_fields)

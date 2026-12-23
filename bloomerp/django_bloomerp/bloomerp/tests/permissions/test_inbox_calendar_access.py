@@ -1,15 +1,20 @@
 """Independent Inbox, event-row, and event-date permissions for calendar rendering."""
 
 import json
+from typing import Any
 
 from django.contrib.auth.models import Group
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied
 from django.core.management import call_command
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.http import HttpRequest, HttpResponse
 from django.test import RequestFactory, TestCase
 
-from bloomerp.components.objects.dataviews.dataview import dataview
+from bloomerp.components.objects.dataviews.dataview import _build_dataview_state, dataview
+from bloomerp.dataviews.calendar.renderer import CalendarDataviewRenderer
+from bloomerp.models import ApplicationField
 from bloomerp.filters.definition import FilterCondition
 from bloomerp.models.communication.calendar import CalendarEvent
 from bloomerp.models.communication.inbox.inbox import Inbox
@@ -78,6 +83,54 @@ class InboxCalendarPolicyTests(InboxCalendarFixtures, TestCase):
         query["cancelled"] = "false"
         request.GET = query
         return dataview(request, content_type_id=content_type.pk)
+
+    def measure_events(self, request: HttpRequest) -> tuple[list[dict[str, Any]], int]:
+        """Measure permission and colour work independently of toolbar and action rendering."""
+        content_type = ContentType.objects.get_for_model(CalendarEvent)
+        state = _build_dataview_state(request, content_type.pk)
+        renderer = CalendarDataviewRenderer(state)
+        start, end, color = [
+            ApplicationField.get_by_field(CalendarEvent, name)
+            for name in ("start", "end", "organizing_inbox")
+        ]
+        with CaptureQueriesContext(connection) as queries:
+            events, _ = renderer._build_events(state.queryset, start, end, color, view_mode="month")
+        return events, len(queries)
+
+    def test_calendar_batches_date_change_and_colour_checks(self) -> None:
+        """
+        Use case: A viewer can move only one meeting and can see its organizing Inbox.
+        Expected result: Adding meetings preserves per-row decisions without more queries.
+        """
+        # 1. Grant placement and date access to all rows, with editing restricted by title.
+        PolicyManager.create_policy(
+            CalendarEvent, global_permissions=["view"],
+            field_permissions={"__all__": ["view"]},
+            row_permissions=[RowPolicyRuleContent(permissions=["view"], conditions=[])],
+        ).assign_user(self.owner)
+        PolicyManager.create_policy(
+            CalendarEvent, global_permissions=["change"],
+            field_permissions={"start": ["change"], "end": ["change"]},
+            row_permissions=[RowPolicyRuleContent(permissions=["change"], conditions=[
+                FilterCondition(field_path="title", lookup_id="equals", value=self.timed.title),
+            ])],
+        ).assign_user(self.owner)
+        CalendarEvent.objects.filter(pk=self.timed.pk).update(organizing_inbox=self.source)
+        request = RequestFactory().get("/calendar/")
+        request.user = self.owner
+        self.render_calendar(request)
+        self.measure_events(request)
+        _, initial_count = self.measure_events(request)
+
+        # 2. Repeat a foreign key across newly visible, read-only events.
+        for index in range(6):
+            meeting = self.create_event(f"Additional {index}", organizing_inbox=self.source)
+            meeting.inboxes.add(self.source)
+        events, batch_count = self.measure_events(request)
+        self.assertEqual(batch_count, initial_count)
+        self.assertEqual(len(events), 8)
+        self.assertEqual([event["object"] for event in events if event["can_move"]], [self.timed])
+        self.assertEqual(sum(bool(event["color_groups"]) for event in events), 7)
 
     def test_row_specific_date_denial_does_not_expose_events_or_counts(self) -> None:
         """Only rows whose corresponding date representation is readable enter the grid."""

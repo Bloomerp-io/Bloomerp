@@ -4,25 +4,26 @@ import json
 from collections import defaultdict
 from collections.abc import Iterable
 from datetime import date, datetime, time, timedelta
-from functools import partial
+from functools import cached_property, partial
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.core.exceptions import FieldDoesNotExist
 from django.db import IntegrityError, transaction
-from django.db.models import Model, Prefetch, Q, QuerySet
+from django.db.models import Exists, Model, OuterRef, Prefetch, Q, QuerySet, Value
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
+from bloomerp.field_types.utils.value_loading import prepare_field_values
 from bloomerp.models.application_field import ApplicationField
 from bloomerp.models.definition import get_model_config
 from bloomerp.permissions.definition import BloomerpPermission
 from bloomerp.permissions.manager import UserPolicyManager, field_access_annotation_name
 from bloomerp.services.preference_services import PreferenceManager
 
-from ..definition import BaseDataviewRenderer, DataviewState
+from ..definition import BaseDataviewRenderer, DataviewPagination, DataviewState
 from ..gant.renderer import GanttDataviewRenderer
 from ..unscheduled import UnscheduledDataviewMixin
 
@@ -55,8 +56,20 @@ class CalendarDataviewRenderer(UnscheduledDataviewMixin, BaseDataviewRenderer):
 
     def get_context_data(self, pagination: Any) -> dict[str, Any]:
         """Provide the grid and operation URLs for its saved or signed layout."""
-        context = super().get_context_data(pagination)
-        context.update(self.build_context())
+        calendar = self.build_context()
+        # The incoming queryset spans every period. Only prepare the rendered records.
+        events = {
+            event["object"].pk: event["object"]
+            for unit in calendar["calendar_events_by_unit"].values()
+            for event in unit["events"]
+        }
+        for segments in calendar["calendar_month_segments_by_week"].values():
+            for event in segments:
+                events[event["object"].pk] = event["object"]
+        for event in calendar["calendar_week_segments"]:
+            events[event["object"].pk] = event["object"]
+        context = super().get_context_data(DataviewPagination(queryset=list(events.values())))
+        context.update(calendar)
         context.update(self._unscheduled_context())
         context.update({
             "calendar_mode_url": self._operation_url("view-mode"),
@@ -325,6 +338,7 @@ class CalendarDataviewRenderer(UnscheduledDataviewMixin, BaseDataviewRenderer):
         if group_period:
             events = renderer._group_events(events, view_mode, unit_day, last_day).get(unit, [])
         page = events[offset:offset + CALENDAR_PAGE_SIZE]
+        prepare_field_values([event["object"] for event in page], state.render_fields)
         from bloomerp.components.objects.dataviews.dataview import (
             build_dataview_action_context,
         )
@@ -717,12 +731,62 @@ class CalendarDataviewRenderer(UnscheduledDataviewMixin, BaseDataviewRenderer):
         """Use persisted scalar values rather than translated choice labels."""
         return "value:" + ("" if value in (None, "") else str(value))
 
+    @cached_property
+    def _policy(self) -> UserPolicyManager:
+        """Share request-scoped policy compilation between calendar queries."""
+        return UserPolicyManager(self.state.request.user)
+
+    @cached_property
+    def _change_fields(self) -> set[int]:
+        """Resolve the model-level change grants once for both scheduling panels."""
+        return set(self._policy.get_accessible_fields(
+            self.state.model, BloomerpPermission.CHANGE,
+        ).values_list("pk", flat=True))
+
+    def _with_change_access(self, queryset: QuerySet[Model]) -> QuerySet[Model]:
+        """Evaluate the global and per-record change gates alongside each visible row."""
+        change = BloomerpPermission.CHANGE
+        if not self._policy.has_global_permission(queryset.model, change):
+            return queryset.annotate(_calendar_can_change=Value(False))
+        editable = self._policy.get_queryset(queryset.model, change).filter(pk=OuterRef("pk"))
+        return queryset.annotate(_calendar_can_change=Exists(editable))
+
+    def _event_queryset(
+        self, queryset: QuerySet[Model], start: ApplicationField,
+        end: ApplicationField | None, color: ApplicationField | None,
+    ) -> QuerySet[Model]:
+        """Batch date visibility, editing rights and readable legend memberships for this period."""
+        if not self._policy.has_global_permission(queryset.model, BloomerpPermission.VIEW):
+            return queryset.none()
+        fields = [field for field in (start, end, *self._date_fields(), color) if field]
+        # The dataview already scopes rows. Each event still needs its own field grants.
+        queryset = self._policy.annotate_field_permissions(
+            queryset.distinct(), fields, BloomerpPermission.VIEW,
+        )
+        queryset = self._with_change_access(queryset)
+        relation = self._color_relation(color)
+        if color and relation is not None and relation.related_model is not None:
+            queryset = queryset.prefetch_related(Prefetch(
+                color.field,
+                queryset=readable_calendar_groups(self.state.request.user, relation.related_model),
+                to_attr="_calendar_color_memberships",
+            ))
+        return queryset
+
+    def _can_view_fields(self, obj: Model, *fields: ApplicationField) -> bool:
+        """Use batched grants for calendar rows and verify standalone records directly."""
+        grants = [getattr(obj, field_access_annotation_name(field), None) for field in fields]
+        if None not in grants:
+            return all(grants)
+        return UserPolicyManager(self.state.request.user).has_access_to_object(
+            obj, BloomerpPermission.VIEW, fields=[field.field for field in fields],
+        )
+
     def _color_groups(self, obj: Model, field: ApplicationField | None) -> list[dict[str, str]]:
         """Return readable scalar or relation memberships, optionally narrowed to selected values."""
         if field is None:
             return []
-        manager = UserPolicyManager(self.state.request.user)
-        if not manager.has_access_to_object(obj, "view", fields=[field.field]):
+        if not self._can_view_fields(obj, field):
             return []
         relation = self._color_relation(field)
         selected = self.state.request.GET.get("calendar_color_values")
@@ -735,21 +799,19 @@ class CalendarDataviewRenderer(UnscheduledDataviewMixin, BaseDataviewRenderer):
                 "color_classes": calendar_group_color(label),
             }]
         else:
-            value = getattr(obj, field.field, None)
-            if relation.many_to_many or relation.one_to_many:
-                members = getattr(obj, "_calendar_color_memberships", None)
-                if members is None:
-                    members = (
-                        readable_calendar_groups(self.state.request.user, relation.related_model)
-                        .filter(pk__in=value.all().values("pk"))
-                        if value is not None else []
-                    )
+            many = relation.many_to_many or relation.one_to_many
+            if hasattr(obj, "_calendar_color_memberships"):
+                visible = obj._calendar_color_memberships
+                members = visible if many else ([visible] if visible is not None else [])
             else:
-                members = (
-                    [value] if value is not None
-                    and readable_calendar_groups(self.state.request.user, relation.related_model)
-                    .filter(pk=value.pk).exists() else []
-                )
+                value = getattr(obj, field.field, None)
+                members = []
+                if value is not None:
+                    readable = readable_calendar_groups(self.state.request.user, relation.related_model)
+                    members = (
+                        readable.filter(pk__in=value.all().values("pk"))
+                        if many else readable.filter(pk=value.pk)
+                    )
             groups = [{
                 "value": str(item.pk), "label": str(item), "colour_key": str(item.pk),
                 "color_classes": calendar_group_color(str(item.pk), relation=True),
@@ -776,14 +838,7 @@ class CalendarDataviewRenderer(UnscheduledDataviewMixin, BaseDataviewRenderer):
         raw_events = []
         legend_groups: dict[str, dict[str, str]] = {}
         if isinstance(objects, QuerySet):
-            objects = objects.distinct()
-            relation = self._color_relation(color_field)
-            if relation is not None and (relation.many_to_many or relation.one_to_many):
-                objects = objects.prefetch_related(Prefetch(
-                    color_field.field,
-                    queryset=readable_calendar_groups(self.state.request.user, relation.related_model),
-                    to_attr="_calendar_color_memberships",
-                ))
+            objects = self._event_queryset(objects, start_field, end_field, color_field)
         seen: set[str] = set()
         for obj in objects:
             if str(obj.pk) in seen:
@@ -793,10 +848,8 @@ class CalendarDataviewRenderer(UnscheduledDataviewMixin, BaseDataviewRenderer):
             if fields is None:
                 continue
             event_start, event_end, exclusive = fields
-            if not UserPolicyManager(self.state.request.user).has_access_to_object(
-                obj, BloomerpPermission.VIEW,
-                fields=[event_start.field] + ([event_end.field] if event_end else []),
-            ):
+            required = (event_start, event_end) if event_end else (event_start,)
+            if not self._can_view_fields(obj, *required):
                 continue
             start_value = getattr(obj, event_start.field, None)
             if not isinstance(start_value, (date, datetime)):
@@ -986,7 +1039,7 @@ class CalendarDataviewRenderer(UnscheduledDataviewMixin, BaseDataviewRenderer):
         _, date_end = self._date_fields()
         end_field = self.get_end_field(self.state.fields, self.options) or date_end
         page = self.paginate_unscheduled(
-            self._unscheduled_queryset(start_field), 25, "calendar_unscheduled_page",
+            self._with_change_access(self._unscheduled_queryset(start_field)), 25, "calendar_unscheduled_page",
         )
         return self.unscheduled_context(
             page,
@@ -1010,20 +1063,24 @@ class CalendarDataviewRenderer(UnscheduledDataviewMixin, BaseDataviewRenderer):
 
     def _edit_permissions_for_object(
         self,
-        obj,
+        obj: Model,
         start_field: ApplicationField,
         end_field: ApplicationField | None,
     ) -> tuple[bool, bool]:
-        if not UserPolicyManager(self.state.request.user).has_access_to_object(obj, BloomerpPermission.CHANGE):
+        """Combine row change eligibility with each editable boundary's field grant."""
+        can_change = getattr(obj, "_calendar_can_change", None)
+        if can_change is None:
+            can_change = self._policy.has_access_to_object(obj, BloomerpPermission.CHANGE)
+        if not can_change:
             return False, False
         can_edit_start = (
             GanttDataviewRenderer._field_is_editable(start_field)
-            and UserPolicyManager(self.state.request.user).has_field_permission(start_field, BloomerpPermission.CHANGE)
+            and start_field.pk in self._change_fields
         )
         can_edit_end = bool(
             end_field
             and GanttDataviewRenderer._field_is_editable(end_field)
-            and UserPolicyManager(self.state.request.user).has_field_permission(end_field, BloomerpPermission.CHANGE)
+            and end_field.pk in self._change_fields
         )
         return can_edit_start, can_edit_end
 

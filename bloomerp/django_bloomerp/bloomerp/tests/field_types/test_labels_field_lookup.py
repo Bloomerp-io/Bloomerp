@@ -5,10 +5,12 @@ from typing import Any
 from django.contrib.contenttypes.models import ContentType
 
 from bloomerp.field_types.builtins.labels import LABELS_FIELD
+from bloomerp.field_types.utils.value_loading import prepare_field_values
 from bloomerp.filters.compiler import compile_condition, compile_sql_filters
 from bloomerp.filters.definition import Filter, FilterCondition
 from bloomerp.lookups.definition import FilterFieldContext
 from bloomerp.models import ApplicationField, Label, ObjectLabel, Todo
+from bloomerp.permissions.manager import field_access_annotation_name
 from bloomerp.tests.base import BaseBloomerpTestCaseWithModels
 
 
@@ -39,6 +41,24 @@ class TestLabelsFieldLookup(BaseBloomerpTestCaseWithModels):
             object_id=str(other.pk),
             label=self.blue,
         )
+
+    def test_batch_loading_respects_parent_type_order_and_empty_results(self) -> None:
+        """
+        Use case: Render records with zero, one or several assigned labels.
+        Expected result: One query fills all three collections without mixing parent types.
+        """
+        # 1. Resolve field metadata independently from loading the page.
+        field = ApplicationField.get_by_field(self.CustomerModel, "object_labels")
+        field.get_model()
+        hidden = self.CustomerModel.objects.get(pk=self.one.pk)
+        setattr(hidden, field_access_annotation_name(field), False)
+        # 2. Include descriptor reads so empty results must also be cached.
+        with self.assertNumQueries(1):
+            prepare_field_values([self.one, self.both, self.empty, hidden], [field])
+            self.assertEqual(hidden.object_labels, [])
+            self.assertEqual(self.one.object_labels, [self.red])
+            self.assertEqual(self.both.object_labels, [self.blue, self.red])
+            self.assertEqual(self.empty.object_labels, [])
 
     def test_membership_matches_in_orm_sql_and_python(self) -> None:
         """Run shared filters against actual rows to prove SQL and collection semantics."""

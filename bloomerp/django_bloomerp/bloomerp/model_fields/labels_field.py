@@ -24,6 +24,9 @@ class LabelsDescriptor:
             return self.field
         if instance._state.adding:
             return []
+        cache = getattr(instance, "_prefetched_objects_cache", {})
+        if self.field.name in cache:
+            return cache[self.field.name]
         return list(
             Label.objects.using(instance._state.db or "default")
             .filter(
