@@ -11,10 +11,57 @@ from django.test import SimpleTestCase
 
 from bloomerp.app_io.models import BloomerpModelIO, BloomerpSerializedModel
 from bloomerp.field_types.construction import FieldConstructionOption
-from bloomerp.field_types.registry import FIELD_TYPE_REGISTRY, FieldConstruction, FieldTypeDefinition
+from bloomerp.field_types.registry import (
+    FIELD_TYPE_REGISTRY,
+    FieldConstruction,
+    FieldTypeDefinition,
+)
 
 
 class TestModelYaml(SimpleTestCase):
+    def test_invalid_mixins_precede_model_registration(self) -> None:
+        """Report malformed, missing, duplicate and concrete bases against their YAML file."""
+        app = apps.get_app_config("bloomerp")
+        with TemporaryDirectory() as directory, patch.object(app, "path", directory):
+            root = Path(directory) / "models"
+            root.mkdir()
+            (root / "a.yaml").write_text("name: Valid\nfields: {}")
+            invalid = root / "b.yaml"
+            cases = (
+                ("models.BloomerpModel", "mixins"),
+                ("[Invalid]", "dotted mixin path"),
+                ("[models.MissingMixin]", "MissingMixin"),
+                ("[app_io.models.constructor_keywords]", "mixins.0"),
+                ("[models.Todo]", "must be abstract"),
+                ("[models.BloomerpModel, models.BloomerpModel]", "duplicate mixin"),
+            )
+            for value, expected in cases:
+                with self.subTest(value=value), patch.object(BloomerpSerializedModel, "build_model") as build:
+                    invalid.write_text(f"name: Broken\nmixins: {value}\nfields: {{}}")
+                    with self.assertRaises(ValueError) as raised:
+                        BloomerpModelIO.load_app_models(app)
+                    self.assertIn(str(invalid), str(raised.exception))
+                    self.assertIn(expected, str(raised.exception))
+                    build.assert_not_called()
+
+    def test_invalid_inheritance_precedes_model_registration(self) -> None:
+        """Report unknown bases, concrete parents and cycles before creating any class."""
+        app = apps.get_app_config("bloomerp")
+        with TemporaryDirectory() as directory, patch.object(app, "path", directory):
+            root = Path(directory) / "models"
+            root.mkdir()
+            (root / "a.yaml").write_text("name: A\nextends: B\nmeta: {abstract: true}\nfields: {}")
+            for definition, message in (
+                ("name: Other", "unknown model 'B'"),
+                ("name: B", "meta.abstract: true"),
+                ("name: B\nextends: A\nmeta: {abstract: true}", "circular model inheritance"),
+            ):
+                with self.subTest(definition=definition), patch.object(BloomerpSerializedModel, "build_model") as build:
+                    (root / "b.yaml").write_text(f"{definition}\nfields: {{}}")
+                    with self.assertRaisesRegex(ValueError, message):
+                        BloomerpModelIO.load_app_models(app)
+                    build.assert_not_called()
+
     def test_preflight_validates_all_files_before_registration(self) -> None:
         """A later malformed declaration must fail before an earlier class is built."""
         app = apps.get_app_config("bloomerp")

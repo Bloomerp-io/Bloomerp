@@ -21,12 +21,20 @@ from django.utils.translation import gettext
 from django_htmx.http import trigger_client_event
 
 from bloomerp.actions.definition import (
-    ActionGroup, DataviewActionContext, DataviewActionDefinition, DataviewActionGroup,
-    ObjectActionContext, ObjectActionDefinition, ObjectActionGroup,
+    ActionGroup,
+    DataviewActionContext,
+    DataviewActionDefinition,
+    DataviewActionGroup,
+    ObjectActionContext,
+    ObjectActionDefinition,
+    ObjectActionGroup,
 )
 from bloomerp.actions.registry import (
-    DATAVIEW_ACTION_GROUPS, DATAVIEW_ACTION_REGISTRY, get_default_dataview_action_layout,
-    OBJECT_ACTION_REGISTRY, get_default_object_action_layout,
+    DATAVIEW_ACTION_GROUPS,
+    DATAVIEW_ACTION_REGISTRY,
+    OBJECT_ACTION_REGISTRY,
+    get_default_dataview_action_layout,
+    get_default_object_action_layout,
 )
 from bloomerp.models.definition import get_model_config
 from bloomerp.utils.registry import BaseRegistry
@@ -93,7 +101,9 @@ def get_object_actions(
         if settings is None or settings.actions is None:
             layout = [
                 key for entry in layout
-                for key in (entry.actions if isinstance(entry, ObjectActionGroup) else [entry])
+                for key in (
+                    entry.actions if isinstance(entry, ObjectActionGroup) and entry.id == "more-actions" else [entry]
+                )
             ]
         layout = [ObjectActionGroup(id="more-actions", actions=layout)]
     return _resolve_object_actions(layout)

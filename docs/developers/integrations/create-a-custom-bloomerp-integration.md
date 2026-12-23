@@ -29,9 +29,10 @@ actor use only shared connections, under the installer's permissions.
 from django.apps import apps
 
 from bloomerp.integrations.definition import (
-    INTEGRATION_REGISTRY, BloomerpIntegrationDefinition, RedirectAuthorization,
+    BloomerpIntegrationDefinition, RedirectAuthorization,
     ManualSync, AutomaticSync, OnWebhook, OnRecordChange,
 )
+from bloomerp.integrations.registry import INTEGRATION_REGISTRY
 
 
 def register_shopify() -> None:
@@ -106,7 +107,7 @@ from typing import TYPE_CHECKING
 
 from django.contrib.auth.base_user import AbstractBaseUser
 
-from bloomerp.integrations.definition import INTEGRATION_REGISTRY
+from bloomerp.integrations.registry import INTEGRATION_REGISTRY
 from bloomerp.models.integrations import BloomerpIntegrationConnection
 
 if TYPE_CHECKING:
@@ -135,8 +136,9 @@ from django import forms
 from django.apps import apps
 
 from bloomerp.integrations.definition import (
-    INTEGRATION_REGISTRY, BloomerpIntegrationDefinition, DirectAuthorization,
+    BloomerpIntegrationDefinition, DirectAuthorization,
 )
+from bloomerp.integrations.registry import INTEGRATION_REGISTRY
 
 
 class BillingKeyForm(forms.Form):

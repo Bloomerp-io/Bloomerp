@@ -13,11 +13,11 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from bloomerp.integrations.definition import (
-    INTEGRATION_REGISTRY,
     AuthorizationGrant,
     BloomerpIntegrationDefinition,
     IntegrationCredential,
 )
+from bloomerp.integrations.registry import INTEGRATION_REGISTRY
 
 from .base import IntegrationModel, IntegrationOwnershipQuerySet
 

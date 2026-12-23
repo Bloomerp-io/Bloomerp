@@ -326,6 +326,7 @@ class BloomerpIntegrationConnection(IntegrationModel):
             automatic_operation,
             manual_operation,
             operation_origin,
+            publish_event,
         )
 
         self._check_actor(actor)
@@ -369,6 +370,7 @@ class BloomerpIntegrationConnection(IntegrationModel):
                 .get(pk=self.pk, grant_id=self.grant_id)
             )
             context = {
+                "_publisher": partial(publish_event, current, actor, operation_id),
                 "instance": current.content_object,
                 "actor": actor,
                 "resource_id": current.external_resource_id,
@@ -412,7 +414,7 @@ class BloomerpIntegrationConnection(IntegrationModel):
         index: int = 0,
     ) -> None:
         """Apply one verified event and remember its key only after the handler succeeds."""
-        from bloomerp.integrations.execution import operation_origin
+        from bloomerp.integrations.execution import operation_origin, publish_event
 
         operation = self.grant.definition.get_operation(operation_id)
         if not isinstance(operation, OnWebhook) or event.topic not in operation.topics:
@@ -443,6 +445,7 @@ class BloomerpIntegrationConnection(IntegrationModel):
                 return
             operation.handler(
                 WebhookContext(
+                    _publisher=partial(publish_event, current, actor, operation_id),
                     instance=current.content_object,
                     actor=actor,
                     resource_id=current.external_resource_id,

@@ -2,14 +2,14 @@
 
 from .connection import BloomerpIntegrationConnection
 from .credential import BloomerpIntegrationCredential
+from .event import BloomerpIntegrationEvent
 from .grant import BloomerpIntegrationGrant
-from .record_change import BloomerpIntegrationRecordChange
 from .webhook_subscription import BloomerpIntegrationWebhookSubscription
 
 __all__ = [
     "BloomerpIntegrationConnection",
     "BloomerpIntegrationCredential",
+    "BloomerpIntegrationEvent",
     "BloomerpIntegrationGrant",
-    "BloomerpIntegrationRecordChange",
     "BloomerpIntegrationWebhookSubscription",
 ]

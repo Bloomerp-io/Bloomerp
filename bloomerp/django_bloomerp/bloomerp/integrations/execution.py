@@ -4,36 +4,39 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
-from datetime import timedelta
+from datetime import datetime
 from functools import partial
 from typing import Any, Literal
+from uuid import uuid4
 
 from celery import shared_task
 from django import forms
 from django.conf import settings
 from django.contrib.auth.base_user import AbstractBaseUser
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import router, transaction
 from django.db.models import Model
 from django.db.models.signals import pre_delete
 from django.utils import timezone
+from django.utils.translation import gettext_noop
 from django_celery_beat.models import CrontabSchedule, PeriodicTask
+from pydantic import JsonValue
 
 from bloomerp.actions.definition import (
     DataviewActionContext,
     DataviewActionDefinition,
     ObjectActionContext,
     ObjectActionDefinition,
+    ObjectActionGroup,
 )
 from bloomerp.actions.registry import DATAVIEW_ACTION_REGISTRY, OBJECT_ACTION_REGISTRY
 from bloomerp.actions.shortcuts import form_action_factory
 from bloomerp.celery.utils import parse_cron_schedule
 from bloomerp.integrations.definition import (
-    INTEGRATION_REGISTRY,
     AutomaticSync,
     BloomerpIntegrationDefinition,
     ManualSync,
@@ -42,10 +45,14 @@ from bloomerp.integrations.definition import (
     RecordSynchronization,
     Synchronization,
 )
+from bloomerp.integrations.registry import (
+    INTEGRATION_EVENT_HANDLER_REGISTRY,
+    INTEGRATION_REGISTRY,
+)
 from bloomerp.models.integrations import (
     BloomerpIntegrationConnection,
+    BloomerpIntegrationEvent,
     BloomerpIntegrationGrant,
-    BloomerpIntegrationRecordChange,
 )
 from bloomerp.permissions.manager import UserPolicyManager
 from bloomerp.utils.registry import BaseRegistry
@@ -176,6 +183,35 @@ def _submit_manual_form(
     _execute(context, definition=definition, operation=operation, form=form)
 
 
+def integration_action_groups() -> list[ObjectActionGroup]:
+    """Group account operations in default layouts, leaving record-specific actions in place."""
+    sync_ids: list[str] = []
+    connection_ids: list[str] = []
+    for definition in INTEGRATION_REGISTRY.values():
+        prefix = f"integration.{definition.id}"
+        connection_ids.extend(
+            f"{prefix}.{command}" for command in ("connect", "reconnect", "disconnect")
+        )
+        for declaration in definition.operations:
+            operation = manual_operation(declaration)
+            if operation and operation.model in (None, definition.model):
+                sync_ids.append(f"{prefix}.sync.{operation.id}")
+    return [
+        ObjectActionGroup(
+            id="integration-sync",
+            label=gettext_noop("Synchronize"),
+            icon="fa-solid fa-arrows-rotate",
+            actions=sync_ids,
+        ),
+        ObjectActionGroup(
+            id="integration-connection",
+            label=gettext_noop("Connection"),
+            icon="fa-solid fa-plug",
+            actions=connection_ids,
+        ),
+    ]
+
+
 def integration_actions(
     definition: BloomerpIntegrationDefinition,
 ) -> list[tuple[BaseRegistry, ObjectActionDefinition | DataviewActionDefinition]]:
@@ -191,6 +227,7 @@ def integration_actions(
         action = form_action_factory(
             id=f"integration.{definition.id}.{command}",
             label=f"{command.capitalize()} {definition.name}",
+            icon="fa-solid fa-plug" if command == "connect" else "fa-solid fa-rotate",
             models=definition.model,
             action_type=action_type,
             is_visible=partial(_visible, definition=definition, command=command),
@@ -202,6 +239,7 @@ def integration_actions(
     disconnect = ObjectActionDefinition(
         id=f"integration.{definition.id}.disconnect",
         label=f"Disconnect {definition.name}",
+        icon="fa-solid fa-link-slash",
         models=definition.model,
         methods=("POST",),
         is_visible=partial(_visible, definition=definition, command="disconnect"),
@@ -215,6 +253,7 @@ def integration_actions(
         options = {
             "id": f"integration.{definition.id}.sync.{operation.id}",
             "label": operation.name,
+            "icon": "fa-solid fa-arrows-rotate",
             "models": operation.model or definition.model,
             "is_visible": partial(
                 _visible, definition=definition, command="sync", operation=operation
@@ -330,19 +369,19 @@ def reconcile_integration_schedules(sender: object, using: str, **kwargs: Any) -
             )
             active_names.append(name)
     if any(
-        isinstance(op, OnRecordChange)
+        definition.events
+        or any(isinstance(op, OnRecordChange) for op in definition.operations)
         for definition in INTEGRATION_REGISTRY.values()
-        for op in definition.operations
     ):
         cron, _ = CrontabSchedule.objects.using(using).get_or_create(
-            **parse_cron_schedule("* * * * *", source_key="record_changes"),
+            **parse_cron_schedule("* * * * *", source_key="integration_events"),
             timezone=settings.TIME_ZONE,
         )
-        name = "bloomerp.integration.retry_record_changes"
+        name = "bloomerp.integration.retry_integration_events"
         tasks.update_or_create(
             name=name,
             defaults={
-                "task": retry_record_changes.name,
+                "task": retry_integration_events.name,
                 "args": json.dumps([using]),
                 "crontab": cron,
                 "enabled": True,
@@ -378,6 +417,69 @@ def operation_origin(
         yield
     finally:
         _origin.reset(token)
+
+
+def publish_event(
+    connection: BloomerpIntegrationConnection,
+    actor: AbstractBaseUser,
+    operation_id: str,
+    event_type: str,
+    instance: Model | None,
+    data: Mapping[str, JsonValue],
+    occurred_at: datetime | None,
+) -> None:
+    """Validate an operation's event and deliver its snapshot only after commit."""
+    integration_id = connection.integration_id
+    definition = INTEGRATION_REGISTRY.get(integration_id)
+    event = definition.get_event(event_type) if definition else None
+    if event is None:
+        raise ValidationError(f"Unknown event {event_type!r} for {integration_id!r}.")
+    database = connection._state.db
+    origins, _ = _origin.get()
+    if (
+        not origins
+        or origins[-1] != str(connection.pk)
+        or not transaction.get_connection(database).in_atomic_block
+    ):
+        raise RuntimeError("Integration events must be emitted during an operation.")
+    if instance is not None:
+        if event.model is None or not isinstance(instance, event.model):
+            raise ValidationError(f"Unexpected subject for event {event_type!r}.")
+        if (
+            instance._state.adding
+            or instance.pk is None
+            or instance._state.db != database
+        ):
+            raise ValidationError(
+                "The event subject must be saved in the connection database."
+            )
+    try:
+        snapshot = dict(data)
+        json.dumps(snapshot, allow_nan=False)
+    except (TypeError, ValueError) as exc:
+        raise ValidationError("Event data must be JSON serializable.") from exc
+
+    event_id = uuid4()
+    timestamp = occurred_at or timezone.now()
+    for handler_id, consumer in INTEGRATION_EVENT_HANDLER_REGISTRY.items():
+        if (
+            consumer.integration_id != integration_id
+            or consumer.event_type != event_type
+        ):
+            continue
+        BloomerpIntegrationEvent(
+            connection=connection,
+            grant_id=connection.grant_id,
+            actor=actor,
+            operation_id=operation_id,
+            handler_id=handler_id,
+            event_id=event_id,
+            event_type=event_type,
+            occurred_at=timestamp,
+            record_id=str(instance.pk) if instance is not None else "",
+            snapshot=snapshot,
+            origins=list(origins[:-1]),
+        ).enqueue(database)
 
 
 def _capture_changes(
@@ -453,19 +555,16 @@ def _capture_changes(
                 snapshot[name] = json.loads(json.dumps(value, cls=DjangoJSONEncoder))
             except TypeError:
                 snapshot[name] = field.value_to_string(row)
-        pending = BloomerpIntegrationRecordChange.objects.using(using).create(
+        BloomerpIntegrationEvent(
             connection=connection,
             grant=connection.grant,
             actor=actor,
             operation_id=operation.id,
-            event=event,
+            event_type=event,
             record_id=str(row.pk),
             snapshot=snapshot,
             origins=list(origins),
-        )
-        transaction.on_commit(
-            partial(_dispatch_change, str(pending.pk), using), using=using, robust=True
-        )
+        ).enqueue(using)
 
 
 def _before_delete(
@@ -550,20 +649,22 @@ def refresh_record_hooks() -> None:
     _watched.update(subscriptions)
 
 
-def _dispatch_change(event_id: str, using: str) -> None:
+def dispatch_event(event_id: str, using: str) -> None:
     """Publish a committed event to a worker or deliver inline in local deployments."""
     from bloomerp.celery.utils import is_celery_available
 
     dispatch = (
-        deliver_record_change.delay if is_celery_available() else deliver_record_change
+        deliver_integration_event.delay
+        if is_celery_available()
+        else deliver_integration_event
     )
     dispatch(event_id, using)
 
 
 @shared_task
-def deliver_record_change(event_id: str, using: str = "default") -> None:
+def deliver_integration_event(event_id: str, using: str = "default") -> None:
     """Attempt a pending delivery and retain the original event for retry after failure."""
-    pending = BloomerpIntegrationRecordChange.objects.using(using).filter(pk=event_id)
+    pending = BloomerpIntegrationEvent.objects.using(using).filter(pk=event_id)
     row = pending.select_related("connection__grant", "actor").first()
     if row is None or row.available_at > timezone.now():
         return
@@ -571,22 +672,18 @@ def deliver_record_change(event_id: str, using: str = "default") -> None:
         row.deliver()
     except Exception:
         logging.getLogger(__name__).exception(
-            "Integration record change %s failed", event_id
+            "Integration event delivery %s failed", event_id
         )
-        pending.filter(attempts=row.attempts).update(
-            attempts=row.attempts + 1,
-            available_at=timezone.now()
-            + timedelta(minutes=min(60, 2 ** min(6, row.attempts))),
-        )
+        row.retry_later()
 
 
 @shared_task
-def retry_record_changes(using: str = "default") -> None:
+def retry_integration_events(using: str = "default") -> None:
     """Recover pending deliveries after a provider failure, worker crash or broker outage."""
-    ready = BloomerpIntegrationRecordChange.objects.using(using).filter(
+    ready = BloomerpIntegrationEvent.objects.using(using).filter(
         available_at__lte=timezone.now()
     )
     for pk in (
         ready.order_by("datetime_created").values_list("pk", flat=True).iterator()
     ):
-        _dispatch_change(str(pk), using)
+        dispatch_event(str(pk), using)

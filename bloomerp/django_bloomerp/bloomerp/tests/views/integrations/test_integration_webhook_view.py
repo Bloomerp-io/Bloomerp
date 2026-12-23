@@ -5,7 +5,6 @@ from django.http import HttpResponse
 from django.urls import reverse
 
 from bloomerp.integrations.definition import (
-    INTEGRATION_REGISTRY,
     AuthorizationGrant,
     AuthorizationResult,
     BloomerpIntegrationDefinition,
@@ -17,6 +16,7 @@ from bloomerp.integrations.definition import (
     WebhookEvent,
     WebhookVerificationError,
 )
+from bloomerp.integrations.registry import INTEGRATION_REGISTRY
 from bloomerp.models import Todo
 from bloomerp.models.integrations import BloomerpIntegrationConnection
 from bloomerp.tests.base import BloomerpViewTestCase, ExpectedResult, RequestScenario

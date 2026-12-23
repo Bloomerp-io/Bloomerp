@@ -32,7 +32,7 @@ from bloomerp.docs_generator.developers.views_docs import (
 from bloomerp.docs_generator.partials import replace_generated_sections
 from bloomerp.field_types.registry import FIELD_TYPE_REGISTRY
 from bloomerp.form_behaviors.registry import ACTION_REGISTRY
-from bloomerp.integrations.definition import INTEGRATION_REGISTRY
+from bloomerp.integrations.registry import INTEGRATION_REGISTRY
 from bloomerp.lookups.registry import LOOKUP_REGISTRY
 from bloomerp.modules.definition import MODULE_REGISTRY
 from bloomerp.router import RouteType
@@ -120,7 +120,7 @@ def generate_index(
     page_titles: Mapping[Path, str] | None = None,
     write: bool = True,
 ) -> str:
-    """Generate a folder index and preserve its authored text and manual block."""
+    """Preserve authored text and include a browse heading only when there are links."""
     root = docs_root.resolve()
     path = Path(folder.functionality) if folder_path is None else folder_path
     index_path = path / "index.md"
@@ -162,14 +162,16 @@ def generate_index(
             and page.parent.parent == path
         )
     ]
-    entries = [f"- [{title}]({url})" for title, url in sorted(links)]
-    section = "\n".join(["## Browse this section", "", *entries]).rstrip()
+    sections = []
     if folder.index_text_generator is not None:
         introduction = folder.index_text_generator(**folder.generator_kwargs).strip()
         if introduction:
-            section = f"{introduction}\n\n{section}"
+            sections.append(introduction)
+    if links:
+        entries = "\n".join(f"- [{title}]({url})" for title, url in sorted(links))
+        sections.append(f"## Browse this section\n\n{entries}")
     try:
-        content = replace_generated_sections(source, {INDEX_SECTION: section})
+        content = replace_generated_sections(source, {INDEX_SECTION: "\n\n".join(sections)})
     except ValueError as error:
         raise ValueError(f"{index_path.as_posix()}: {error}") from error
     if write and content != current:

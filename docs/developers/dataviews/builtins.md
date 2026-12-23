@@ -180,6 +180,7 @@ deadlines, or other records you want to find by date.
 | `end_date_field` | `str \| None` | `None` | Exclusive end date for an all-day event. Configure this with `start_date_field`. |
 | `calendar_view_mode` | `Literal['day', 'week', 'month', 'year', 'list']` | `'week'` | Calendar period or list layout to display by default. |
 | `color_grouping_field` | `str \| None` | `None` | Field whose values determine event colors and the legend. |
+| `event_colouring` | `dict[str, str]` | `{}` | Map calendar grouping values to six-digit hex colors. |
 
 ## Gantt
 

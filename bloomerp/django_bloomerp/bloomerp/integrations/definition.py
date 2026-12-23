@@ -24,12 +24,13 @@ from pydantic import (
 )
 
 from bloomerp.celery.utils import parse_cron_schedule
-from bloomerp.utils.registry import BaseRegistry, RegistryDefinition
+from bloomerp.utils.registry import RegistryDefinition
 
 if TYPE_CHECKING:
     from django.contrib.auth.base_user import AbstractBaseUser
 
     from bloomerp.actions.definition import ObjectActionContext
+    from bloomerp.models.integrations import BloomerpIntegrationConnection
 
     RecordActionVisibility = Callable[[ObjectActionContext], bool]
 else:
@@ -228,6 +229,30 @@ class _ConnectedResourceContext:
             "description": "Grant credential selected by this operation's credential_name."
         },
     )
+    _publisher: (
+        Callable[[str, Model | None, Mapping[str, JsonValue], datetime | None], None]
+        | None
+    ) = field(default=None, repr=False, compare=False)
+
+    def emit(
+        self,
+        event_type: str,
+        *,
+        instance: Model | None = None,
+        data: Mapping[str, JsonValue] | None = None,
+        occurred_at: datetime | None = None,
+    ) -> None:
+        """Notify subscribers of a declared event after this operation commits.
+
+        For example, call `context.emit("order.paid", instance=order)` on a
+        payment transition. Pass JSON data to preserve facts that could change
+        before delivery. Only emit events for changes consumers should act on.
+        """
+        if self._publisher is None:
+            raise RuntimeError("This context has no integration event publisher.")
+        self._publisher(
+            event_type, instance, data if data is not None else {}, occurred_at
+        )
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -699,6 +724,81 @@ WebhookSynchronizationContext = WebhookContext
 SynchronizationResult = SyncResult
 
 
+class IntegrationEvent(BaseModel):
+    """Describe a business event that any operation of this integration can emit."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(
+        min_length=1,
+        description="Stable event type within this integration, such as order.paid.",
+    )
+    name: str = Field(
+        default_factory=lambda data: data.get("id", ""),
+        min_length=1,
+        description="Label for the workflow builder. Defaults to the event ID.",
+    )
+    description: str | None = Field(
+        default=None,
+        description="Explain when this event occurs and what its snapshot contains.",
+    )
+    model: type[Model] | None = Field(
+        default=None,
+        description="Optional subject model whose fields are available to handlers and workflows.",
+    )
+
+    @field_validator("model")
+    @classmethod
+    def validate_subject_model(cls, model: type[Model] | None) -> type[Model] | None:
+        """Require a concrete record type when an event declares a subject."""
+        if model is Model or (model is not None and model._meta.abstract):
+            raise ValueError("An event subject must be a concrete model.")
+        return model
+
+
+@dataclass(frozen=True, kw_only=True)
+class IntegrationEventContext[T: Model]:
+    """Describe one delivery of a committed event to a consumer.
+
+    The event ID identifies the occurrence across all consumers. The delivery ID
+    identifies one consumer's work and stays stable across its retry attempts.
+    The instance reflects current state and may be absent for a deleted record
+    or a model-free event. Data captures the facts at the time of the event.
+    """
+
+    integration_id: str
+    event_type: str
+    event_id: str
+    occurred_at: datetime
+    delivery_id: str
+    attempt: int
+    connection: BloomerpIntegrationConnection
+    operation_id: str | None = None
+    actor: AbstractBaseUser | None = None
+    instance: T | None = None
+    data: Mapping[str, JsonValue] = field(default_factory=dict, repr=False)
+
+
+class IntegrationEventHandler[T: Model](RegistryDefinition):
+    """Declare one consumer independently of the integration that publishes the event."""
+
+    id: str = Field(
+        min_length=1,
+        description="Stable consumer ID, such as inventory.reserve_stock.",
+    )
+    integration_id: str = Field(
+        min_length=1,
+        description="Registry ID of the publishing integration, such as shopify.",
+    )
+    event_type: str = Field(
+        min_length=1,
+        description="ID of the event declared by that integration, such as order.paid.",
+    )
+    handler: Callable[[IntegrationEventContext[T]], None] = Field(
+        description="Handle one delivery. Use context.delivery_id for idempotency across retries.",
+    )
+
+
 class BloomerpIntegrationDefinition(RegistryDefinition):
     """Connect a provider to a Django model and declare the operations on connected records.
 
@@ -751,9 +851,10 @@ class BloomerpIntegrationDefinition(RegistryDefinition):
     from django.apps import apps
 
     from bloomerp.integrations.definition import (
-        INTEGRATION_REGISTRY, BloomerpIntegrationDefinition, RedirectAuthorization,
+        BloomerpIntegrationDefinition, RedirectAuthorization,
         ManualSync, AutomaticSync, OnWebhook, OnRecordChange,
     )
+    from bloomerp.integrations.registry import INTEGRATION_REGISTRY
 
 
     def register_shopify() -> None:
@@ -828,7 +929,7 @@ class BloomerpIntegrationDefinition(RegistryDefinition):
 
     from django.contrib.auth.base_user import AbstractBaseUser
 
-    from bloomerp.integrations.definition import INTEGRATION_REGISTRY
+    from bloomerp.integrations.registry import INTEGRATION_REGISTRY
     from bloomerp.models.integrations import BloomerpIntegrationConnection
 
     if TYPE_CHECKING:
@@ -857,8 +958,9 @@ class BloomerpIntegrationDefinition(RegistryDefinition):
     from django.apps import apps
 
     from bloomerp.integrations.definition import (
-        INTEGRATION_REGISTRY, BloomerpIntegrationDefinition, DirectAuthorization,
+        BloomerpIntegrationDefinition, DirectAuthorization,
     )
+    from bloomerp.integrations.registry import INTEGRATION_REGISTRY
 
 
     class BillingKeyForm(forms.Form):
@@ -928,6 +1030,20 @@ class BloomerpIntegrationDefinition(RegistryDefinition):
         validation_alias=AliasChoices("operations", "synchronizations"),
         description="Operations available on a connected resource. Each operation ID must be unique within this integration.",
     )
+    events: tuple[IntegrationEvent, ...] = Field(
+        default=(),
+        description="Events this integration can publish across its operations. Consumers subscribe by integration ID and event type.",
+    )
+
+    @field_validator("events")
+    @classmethod
+    def validate_event_ids(
+        cls, events: tuple[IntegrationEvent, ...]
+    ) -> tuple[IntegrationEvent, ...]:
+        """Ensure each event type resolves unambiguously within its integration."""
+        if len({event.id for event in events}) != len(events):
+            raise ValueError("Event IDs must be unique within an integration.")
+        return events
 
     @property
     def synchronizations(self) -> tuple[IntegrationOperation | _LegacyOperation, ...]:
@@ -940,6 +1056,10 @@ class BloomerpIntegrationDefinition(RegistryDefinition):
     ) -> None:
         """Preserve assignment through the original 1.20.4 field name."""
         self.operations = operations
+
+    def get_event(self, event_type: str) -> IntegrationEvent | None:
+        """Find a declared event by its provider-local ID, or return None."""
+        return next((event for event in self.events if event.id == event_type), None)
 
     def get_operation(
         self,
@@ -984,45 +1104,3 @@ class BloomerpIntegrationDefinition(RegistryDefinition):
         if len(set(ids)) != len(ids):
             raise ValueError("Operation IDs must be unique within an integration.")
         return self
-
-
-class BloomerpIntegrationRegistry(BaseRegistry[BloomerpIntegrationDefinition]):
-    """Resolve integrations by the provider ID used by connections and callback routes."""
-
-    def _register(self, key: str, obj: BloomerpIntegrationDefinition) -> None:
-        """Register a provider under its canonical ID so callbacks and lookups agree."""
-        if key != obj.id:
-            raise ValueError("Integration registry ID must match the definition ID.")
-        from bloomerp.integrations.execution import (
-            integration_actions,
-            refresh_record_hooks,
-        )
-
-        actions = integration_actions(obj)
-        if any(registry.get(action.id) is not None for registry, action in actions):
-            raise ValueError(f"Action IDs for {key!r} are already registered.")
-        super()._register(key, obj)
-        for registry, action in actions:
-            registry.register(action)
-        refresh_record_hooks()
-
-    def unregister(self, key: str) -> BloomerpIntegrationDefinition:
-        """Remove the integration and its generated toolbar and record actions."""
-        from bloomerp.integrations.execution import (
-            integration_actions,
-            refresh_record_hooks,
-        )
-
-        definition = super().unregister(key)
-        for registry, action in integration_actions(definition):
-            registry.unregister(action.id)
-        refresh_record_hooks()
-        return definition
-
-    def clear(self) -> None:
-        """Remove all definitions together with their generated actions."""
-        for key, _ in self.items():
-            self.unregister(key)
-
-
-INTEGRATION_REGISTRY = BloomerpIntegrationRegistry(BloomerpIntegrationDefinition)
