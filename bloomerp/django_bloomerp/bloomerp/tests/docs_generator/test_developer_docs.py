@@ -397,7 +397,7 @@ class GenerateDeveloperDocsTests(SimpleTestCase):
                 )
 
     def test_generate_index_creates_the_declared_folder(self) -> None:
-        """Use the tree for nested paths and the declared title for the index."""
+        """Create a nested index with its declared title and no empty browse heading."""
         with TemporaryDirectory() as directory:
             root = Path(directory) / "developers"
             views = BloomerpDocsFolder(
@@ -415,6 +415,13 @@ class GenerateDeveloperDocsTests(SimpleTestCase):
             self.assertIn("# Extend a view\n", content)
             self.assertIn("<!-- BEGIN MANUAL -->\n<!-- END MANUAL -->", content)
             self.assertIn("<!-- BEGIN GENERATED: topic-index -->", content)
+            self.assertNotIn("## Browse this section", content)
+
+            parent = generate_index(views, docs_root=root)
+            self.assertIn(
+                "## Browse this section\n\n- [Extend a view](custom-views/index.md)",
+                parent,
+            )
 
     def test_view_index_prefers_route_documentation(self) -> None:
         """Explain a route type from its authored docs and fall back to its description."""

@@ -1,7 +1,7 @@
 # Models
 
 <!-- BEGIN MANUAL -->
-- Models form the base of every application in BloomERP
+Models form the basis of every BloomERP application.
 - 
 <!-- END MANUAL -->
 
