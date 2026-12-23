@@ -44,5 +44,6 @@ with local writes. Provider-side effects should use the provider's idempotency m
 | `renew_credential` | `Callable[[AuthorizationGrant, str], IntegrationCredential] \| None` | `None` | Refresh or mint the named credential using this grant. |
 | `revoke_grant` | `Callable[[AuthorizationGrant], None] \| None` | `None` | Revoke the entire grant. Unlinking one resource may leave other resources using it. |
 | `operations` | `tuple[ManualSync \| AutomaticSync \| OnWebhook \| OnRecordChange \| Synchronization \| RecordSynchronization \| WebhookSynchronization, ...]` | `()` | Operations available on a connected resource. Each operation ID must be unique within this integration. |
+| `events` | `tuple[IntegrationEvent, ...]` | `()` | Events this integration can publish across its operations. Consumers subscribe by integration ID and event type. |
 
 [Create a custom bloomerp integration](create-a-custom-bloomerp-integration.md)

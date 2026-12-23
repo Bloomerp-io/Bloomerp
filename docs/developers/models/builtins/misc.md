@@ -6,8 +6,8 @@
 - [ApplicationField](#applicationfield)
 - [BloomerpIntegrationConnection](#bloomerpintegrationconnection) · Internal
 - [BloomerpIntegrationCredential](#bloomerpintegrationcredential) · Internal
+- [BloomerpIntegrationEvent](#bloomerpintegrationevent) · Internal
 - [BloomerpIntegrationGrant](#bloomerpintegrationgrant) · Internal
-- [BloomerpIntegrationRecordChange](#bloomerpintegrationrecordchange) · Internal
 - [BloomerpIntegrationWebhookSubscription](#bloomerpintegrationwebhooksubscription) · Internal
 - [Bookmark](#bookmark)
 - [DocumentTemplateStyling](#documenttemplatestyling)
@@ -147,6 +147,43 @@ Persist one named credential and expose decrypted values only on explicit read.
 | `comments` | `GenericRelation` to `bloomerp.Comment` | — | — | — |
 | `object_labels` | `BloomerpLabelsField` | — | — | — |
 
+## BloomerpIntegrationEvent
+
+`bloomerp.models.integrations.event.BloomerpIntegrationEvent`
+
+**Internal model**
+
+Keep one unit of work until it succeeds or its original binding disappears.
+
+Record changes target operation_id directly. An explicit emit creates a row
+per handler_id with a shared event_id. The row ID identifies a single delivery.
+
+**Database table** `bloomerp_integration_event`
+
+| Field | Type | Column | Nullable | Description |
+| --- | --- | --- | --- | --- |
+| `id` | `UUIDField` | `id` | No | — |
+| `datetime_created` | `DateTimeField` | `datetime_created` | No | — |
+| `datetime_updated` | `DateTimeField` | `datetime_updated` | No | — |
+| `created_by` | `UserField` to `bloomerp.User` | `created_by_id` | Yes | — |
+| `updated_by` | `UserField` to `bloomerp.User` | `updated_by_id` | Yes | — |
+| `connection` | `ForeignKey` to `bloomerp.BloomerpIntegrationConnection` | `connection_id` | No | — |
+| `grant` | `ForeignKey` to `bloomerp.BloomerpIntegrationGrant` | `grant_id` | No | — |
+| `actor` | `ForeignKey` to `bloomerp.User` | `actor_id` | No | — |
+| `operation_id` | `CharField` | `operation_id` | No | — |
+| `event_type` | `CharField` | `event_type` | No | — |
+| `handler_id` | `TextField` | `handler_id` | No | — |
+| `event_id` | `UUIDField` | `event_id` | Yes | — |
+| `occurred_at` | `DateTimeField` | `occurred_at` | No | — |
+| `record_id` | `CharField` | `record_id` | No | — |
+| `snapshot` | `JSONField` | `snapshot` | No | — |
+| `origins` | `JSONField` | `origins` | No | — |
+| `available_at` | `DateTimeField` | `available_at` | No | — |
+| `attempts` | `PositiveIntegerField` | `attempts` | No | — |
+| `files` | `GenericRelation` to `bloomerp.FileReference` | — | — | — |
+| `comments` | `GenericRelation` to `bloomerp.Comment` | — | — | — |
+| `object_labels` | `BloomerpLabelsField` | — | — | — |
+
 ## BloomerpIntegrationGrant
 
 `bloomerp.models.integrations.grant.BloomerpIntegrationGrant`
@@ -169,37 +206,6 @@ Hold a shared provider authorization or one user's personal authorization.
 | `owner` | `ForeignKey` to `bloomerp.User` | `owner_id` | Yes | Owner of a personal authorization. Shared grants have no user owner; created_by records the installer. |
 | `status` | `CharField` | `status` | No | Whether the provider authorization can currently be used. |
 | `metadata` | `JSONField` | `metadata` | No | Non-secret provider context needed for renewal or revocation, such as a shop domain. |
-| `files` | `GenericRelation` to `bloomerp.FileReference` | — | — | — |
-| `comments` | `GenericRelation` to `bloomerp.Comment` | — | — | — |
-| `object_labels` | `BloomerpLabelsField` | — | — | — |
-
-## BloomerpIntegrationRecordChange
-
-`bloomerp.models.integrations.record_change.BloomerpIntegrationRecordChange`
-
-**Internal model**
-
-Keep the original actor, destination and captured values until delivery succeeds.
-
-**Database table** `bloomerp_integration_record_change`
-
-| Field | Type | Column | Nullable | Description |
-| --- | --- | --- | --- | --- |
-| `id` | `UUIDField` | `id` | No | — |
-| `datetime_created` | `DateTimeField` | `datetime_created` | No | — |
-| `datetime_updated` | `DateTimeField` | `datetime_updated` | No | — |
-| `created_by` | `UserField` to `bloomerp.User` | `created_by_id` | Yes | — |
-| `updated_by` | `UserField` to `bloomerp.User` | `updated_by_id` | Yes | — |
-| `connection` | `ForeignKey` to `bloomerp.BloomerpIntegrationConnection` | `connection_id` | No | — |
-| `grant` | `ForeignKey` to `bloomerp.BloomerpIntegrationGrant` | `grant_id` | No | — |
-| `actor` | `ForeignKey` to `bloomerp.User` | `actor_id` | No | — |
-| `operation_id` | `CharField` | `operation_id` | No | — |
-| `event` | `CharField` | `event` | No | — |
-| `record_id` | `CharField` | `record_id` | No | — |
-| `snapshot` | `JSONField` | `snapshot` | No | — |
-| `origins` | `JSONField` | `origins` | No | — |
-| `available_at` | `DateTimeField` | `available_at` | No | — |
-| `attempts` | `PositiveIntegerField` | `attempts` | No | — |
 | `files` | `GenericRelation` to `bloomerp.FileReference` | — | — | — |
 | `comments` | `GenericRelation` to `bloomerp.Comment` | — | — | — |
 | `object_labels` | `BloomerpLabelsField` | — | — | — |
