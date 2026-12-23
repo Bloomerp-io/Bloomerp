@@ -16,6 +16,7 @@
     --color-red-700: oklch(50.5% 0.213 27.518);
     --color-red-800: oklch(44.4% 0.177 26.899);
     --color-red-900: oklch(39.6% 0.141 25.723);
+    --color-red-950: oklch(25.8% 0.092 26.042);
     --color-amber-50: oklch(98.7% 0.022 95.277);
     --color-amber-100: oklch(96.2% 0.059 95.617);
     --color-amber-200: oklch(92.4% 0.12 95.746);
@@ -2313,6 +2314,9 @@
   .overflow-x-visible {
     overflow-x: visible;
   }
+  .\!overflow-y-auto {
+    overflow-y: auto !important;
+  }
   .overflow-y-auto {
     overflow-y: auto;
   }
@@ -2348,10 +2352,6 @@
   }
   .rounded-xl {
     border-radius: var(--radius-xl);
-  }
-  .rounded-t {
-    border-top-left-radius: 0.25rem;
-    border-top-right-radius: 0.25rem;
   }
   .rounded-t-lg {
     border-top-left-radius: var(--radius-lg);
@@ -2804,9 +2804,6 @@
   }
   .bg-red-100 {
     background-color: var(--color-red-100);
-  }
-  .bg-red-500 {
-    background-color: var(--color-red-500);
   }
   .bg-rose-50 {
     background-color: var(--color-rose-50);
@@ -4561,6 +4558,11 @@
   .sm\:inline {
     @media (width >= 40rem) {
       display: inline;
+    }
+  }
+  .sm\:max-h-\[calc\(100vh-2rem\)\] {
+    @media (width >= 40rem) {
+      max-height: calc(100vh - 2rem);
     }
   }
   .sm\:w-28 {
@@ -7152,7 +7154,19 @@ html[data-theme-preference="christmas"] [data-theme-option="christmas"][aria-che
   .alert-danger {
     border-color: var(--color-danger-100);
     background-color: var(--color-danger-light);
-    color: var(--color-danger-dark);
+    color: var(--color-red-800);
+    &:where(.dark, .dark *) {
+      border-color: var(--color-red-900);
+    }
+    &:where(.dark, .dark *) {
+      background-color: color-mix(in srgb, oklch(25.8% 0.092 26.042) 40%, transparent);
+      @supports (color: color-mix(in lab, red, red)) {
+        background-color: color-mix(in oklab, var(--color-red-950) 40%, transparent);
+      }
+    }
+    &:where(.dark, .dark *) {
+      color: var(--color-red-200);
+    }
   }
   .alert-warning {
     border-color: var(--color-warning-light);

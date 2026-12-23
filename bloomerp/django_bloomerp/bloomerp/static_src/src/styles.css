@@ -1648,7 +1648,7 @@ Dashboard
   }
 
   .alert-danger {
-    @apply bg-danger-light text-danger-dark border-danger-100;
+    @apply bg-danger-light text-red-800 border-danger-100 dark:bg-red-950/40 dark:text-red-200 dark:border-red-900;
   }
   
   .alert-warning {

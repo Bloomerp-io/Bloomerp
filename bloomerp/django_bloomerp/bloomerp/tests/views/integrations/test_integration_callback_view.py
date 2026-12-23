@@ -10,7 +10,6 @@ from django_celery_beat.models import PeriodicTask
 from pydantic import SecretStr
 
 from bloomerp.integrations.definition import (
-    INTEGRATION_REGISTRY,
     AuthorizationGrant,
     AuthorizationResult,
     AutomaticSync,
@@ -27,6 +26,7 @@ from bloomerp.integrations.execution import (
     run_connection_sync,
     schedule_integration_sync,
 )
+from bloomerp.integrations.registry import INTEGRATION_REGISTRY
 from bloomerp.models import Todo
 from bloomerp.models.integrations import BloomerpIntegrationConnection
 from bloomerp.tests.base import BloomerpViewTestCase, ExpectedResult, RequestScenario

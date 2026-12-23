@@ -31,7 +31,6 @@ from pydantic import TypeAdapter
 from bloomerp.actions.definition import ObjectActionContext
 from bloomerp.actions.shortcuts import FormActionContext
 from bloomerp.integrations.definition import (
-    INTEGRATION_REGISTRY,
     AuthorizationResult,
     BloomerpIntegrationDefinition,
     CallbackContext,
@@ -39,6 +38,7 @@ from bloomerp.integrations.definition import (
     DirectAuthorization,
     RedirectAuthorization,
 )
+from bloomerp.integrations.registry import INTEGRATION_REGISTRY
 from bloomerp.models.integrations import BloomerpIntegrationConnection
 from bloomerp.models.integrations.credential import _credential_cipher
 from bloomerp.permissions.manager import UserPolicyManager

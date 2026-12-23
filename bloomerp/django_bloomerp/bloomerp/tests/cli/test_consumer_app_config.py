@@ -43,7 +43,48 @@ def test_consumer_app_population(tmp_path: Path) -> None:
     (yaml_only / "models").rename(yaml_only / "definitions")
     (yaml_only / "definitions" / "__init__.py").unlink()
     (yaml_only / "definitions" / "sample.py").unlink()
-    (yaml_only / "definitions" / "ledger.yaml").write_text("name: Ledger\nfields: {}")
+    (yaml_only / "mixins.py").write_text(dedent("""\
+        from typing import Any
+        from django.core.exceptions import ValidationError
+        from django.db import models
+
+        class NormalizeCode:
+            def clean(self) -> None:
+                '''Normalize the value before the next mixin validates it.'''
+                self.code = self.code.strip().upper()
+                super().clean()
+
+            def save(self, *args: Any, **kwargs: Any) -> None:
+                '''Pass the original save options through to the YAML parent.'''
+                self.code = self.code.strip().upper()
+                super().save(*args, **kwargs)
+
+        class CheckCode(models.Model):
+            class Meta:
+                abstract = True
+
+            def clean(self) -> None:
+                '''Check the normalized code before delegating to the parent.'''
+                super().clean()
+                if self.code != "ABC":
+                    raise ValidationError({"code": "Unknown ledger code"})
+    """))
+    (yaml_only / "definitions" / "ledger.yaml").write_text(dedent("""\
+        name: Ledger
+        extends: Record
+        mixins:
+          - mixins.NormalizeCode
+          - mixins.CheckCode
+        fields:
+          code: {type: CHAR_FIELD, max_length: 20}
+    """))
+    (yaml_only / "definitions" / "record.yaml").write_text(dedent("""\
+        name: Record
+        meta: {abstract: true}
+        fields:
+          code: {type: CHAR_FIELD, max_length: 10}
+          active: {type: BOOLEAN_FIELD, default: true}
+    """))
     manifest = yaml_only / "app.bloomerp.toml"
     manifest.write_text('models_dir = "definitions"\nmodules_dir = "catalog"\n' + manifest.read_text())
     (yaml_only / "catalog").mkdir()
@@ -63,14 +104,18 @@ def test_consumer_app_population(tmp_path: Path) -> None:
         from pathlib import Path
         from unittest.mock import patch
         from django.apps import apps
+        from django.core.exceptions import ValidationError
         from django.core.management.sql import emit_post_migrate_signal, emit_pre_migrate_signal
+        from django.db.migrations.state import ModelState
+        from django.db.migrations.writer import MigrationWriter
         from bloomerp.config.definition import BloomerpAppConfig
         from bloomerp.app_io.models import BloomerpModelIO
         from bloomerp.app_io.modules import BloomerpModuleIO
         from bloomerp.modules.definition import MODULE_REGISTRY
         from apps.mixed.models import Customer, PythonOrder
         from apps.python_only.models import Product
-        from apps.yaml_only.models import Ledger
+        from apps.yaml_only.mixins import CheckCode, NormalizeCode
+        from apps.yaml_only.models import Ledger, Record
 
         mixed = apps.get_app_config("mixed")
         yaml_only = apps.get_app_config("yaml_only")
@@ -80,6 +125,30 @@ def test_consumer_app_population(tmp_path: Path) -> None:
         assert set(mixed.models_module.__all__) == {"Customer", "PythonOrder"}
         assert apps.get_model("python_only.Product") is Product
         assert apps.get_model("yaml_only.Ledger") is Ledger
+        assert issubclass(Ledger, Record) and Record._meta.abstract
+        assert Ledger.__bases__ == (NormalizeCode, CheckCode, Record)
+        bases = ModelState.from_model(Ledger).bases
+        assert NormalizeCode in bases and CheckCode not in bases and Record not in bases
+        assert "apps.yaml_only.mixins.NormalizeCode" in MigrationWriter.serialize(bases)[0]
+        ledger = Ledger(code=" abc ")
+        ledger.clean()
+        assert ledger.code == "ABC"
+        ledger.code = "unknown"
+        try:
+            ledger.clean()
+        except ValidationError as error:
+            assert error.message_dict == {"code": ["Unknown ledger code"]}
+        else:
+            raise AssertionError("The validation mixin did not run")
+        with patch.object(Record, "save", autospec=True) as save:
+            ledger.code = " abc "
+            ledger.save(update_fields=["code"])
+            save.assert_called_once_with(ledger, update_fields=["code"])
+            assert ledger.code == "ABC"
+        assert list(yaml_only.get_models()) == [Ledger]
+        assert Ledger._meta.get_field("active").default is True
+        assert Ledger._meta.get_field("code").max_length == 20
+        assert Record._meta.get_field("code").max_length == 10
         assert yaml_only.models_module is import_module("apps.yaml_only.models")
         assert import_module("apps.yaml_only").models is yaml_only.models_module
         assert apps.get_app_config("ordinary_app").models_module is None
@@ -95,6 +164,7 @@ def test_consumer_app_population(tmp_path: Path) -> None:
         yaml_only.import_models()
         assert mixed.get_model("Customer") is Customer
         assert yaml_only.get_model("Ledger") is Ledger
+        assert yaml_only.models_module.Record is Record
 
         root = Path(mixed.path) / "models"
         (root / "a.yaml").write_text("name: BeforeCollision\\nfields: {}")
@@ -123,5 +193,5 @@ def test_consumer_app_population(tmp_path: Path) -> None:
         "DJANGO_SETTINGS_MODULE": "consumer_settings",
         "PYTHONPATH": os.pathsep.join([str(tmp_path), os.getcwd(), os.environ.get("PYTHONPATH", "")]),
     }
-    result = subprocess.run([sys.executable, "-B", "-c", script], env=env, capture_output=True, text=True)
+    result = subprocess.run([sys.executable, "-B", "-c", script], env=env, capture_output=True, text=True, check=False)
     assert result.returncode == 0, result.stderr

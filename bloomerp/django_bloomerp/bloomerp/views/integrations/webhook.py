@@ -6,12 +6,12 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
 from bloomerp.integrations.definition import (
-    INTEGRATION_REGISTRY,
     OnWebhook,
     WebhookChallengeResponse,
     WebhookPayloadError,
     WebhookVerificationError,
 )
+from bloomerp.integrations.registry import INTEGRATION_REGISTRY
 from bloomerp.models.integrations import (
     BloomerpIntegrationConnection,
     BloomerpIntegrationGrant,

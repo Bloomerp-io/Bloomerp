@@ -6,10 +6,10 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError
 
 from bloomerp.integrations.definition import (
-    INTEGRATION_REGISTRY,
     BloomerpIntegrationDefinition,
     DirectAuthorization,
 )
+from bloomerp.integrations.registry import INTEGRATION_REGISTRY
 from bloomerp.models import Todo
 from bloomerp.models.integrations import BloomerpIntegrationGrant
 from bloomerp.tests.base import (

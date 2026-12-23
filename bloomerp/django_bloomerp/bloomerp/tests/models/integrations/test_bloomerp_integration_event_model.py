@@ -8,7 +8,6 @@ from django.utils import timezone
 from pydantic import SecretStr
 
 from bloomerp.integrations.definition import (
-    INTEGRATION_REGISTRY,
     AuthorizationGrant,
     BloomerpIntegrationDefinition,
     DirectAuthorization,
@@ -18,27 +17,28 @@ from bloomerp.integrations.definition import (
     WebhookContext,
     WebhookEvent,
 )
-from bloomerp.integrations.execution import deliver_record_change
+from bloomerp.integrations.execution import deliver_integration_event
+from bloomerp.integrations.registry import INTEGRATION_REGISTRY
 from bloomerp.models import ApplicationField, Todo
 from bloomerp.models.integrations import (
     BloomerpIntegrationConnection,
+    BloomerpIntegrationEvent,
     BloomerpIntegrationGrant,
-    BloomerpIntegrationRecordChange,
 )
 from bloomerp.tests.base import BloomerpModelTestCase, ModelScenario
 
 
-class TestBloomerpIntegrationRecordChangeModel(BloomerpModelTestCase):
+class TestBloomerpIntegrationEventModel(BloomerpModelTestCase):
     """Exercise committed snapshots, origin suppression and replay with a stable event ID."""
 
-    model = BloomerpIntegrationRecordChange
+    model = BloomerpIntegrationEvent
 
     def apply_inbound(self, context: WebhookContext) -> None:
         """Save the provider's title using the same model entrypoint as an editor."""
         self.product.title = context.event.data
         self.product.save(update_fields=["title"])
 
-    def capture_delete(self) -> BloomerpIntegrationRecordChange:
+    def capture_delete(self) -> BloomerpIntegrationEvent:
         """Watch a real row through rollback, a local edit, a webhook and deletion."""
         actor = get_user_model().objects.create_user(
             username="store-owner", is_superuser=True, is_staff=True
@@ -102,7 +102,7 @@ class TestBloomerpIntegrationRecordChangeModel(BloomerpModelTestCase):
         self.handler.assert_not_called()
         with self.captureOnCommitCallbacks(execute=True):
             self.product = Todo.objects.create(title="Local", assigned_to=actor)
-            self.assertTrue(self.model.objects.filter(event="create").exists())
+            self.assertTrue(self.model.objects.filter(event_type="create").exists())
             self.handler.assert_not_called()
         self.assertEqual(self.handler.call_args.args[0].event, "create")
         with self.captureOnCommitCallbacks(execute=True):
@@ -121,15 +121,15 @@ class TestBloomerpIntegrationRecordChangeModel(BloomerpModelTestCase):
         self.product.delete()
         return self.model.objects.get()
 
-    def retry_delete(self, row: BloomerpIntegrationRecordChange) -> bool:
+    def retry_delete(self, row: BloomerpIntegrationEvent) -> bool:
         """Retry the deleted record using its original snapshot and idempotency key."""
         self.handler.side_effect = [RuntimeError("temporary"), None]
         with self.assertLogs("bloomerp.integrations.execution", level="ERROR"):
-            deliver_record_change(str(row.pk))
+            deliver_integration_event(str(row.pk))
         row.refresh_from_db()
         self.assertEqual(row.attempts, 1)
         self.model.objects.filter(pk=row.pk).update(available_at=timezone.now())
-        deliver_record_change(str(row.pk))
+        deliver_integration_event(str(row.pk))
         first, retry = [call.args[0] for call in self.handler.call_args_list[-2:]]
         self.assertEqual(first.event_id, retry.event_id)
         self.assertEqual((retry.event, retry.snapshot), ("delete", {"title": "Edited"}))
@@ -137,7 +137,7 @@ class TestBloomerpIntegrationRecordChangeModel(BloomerpModelTestCase):
 
     def get_test_scenarios(
         self,
-    ) -> list[ModelScenario[BloomerpIntegrationRecordChange]]:
+    ) -> list[ModelScenario[BloomerpIntegrationEvent]]:
         """Run the capture and retry path against the registered declaration."""
         return [
             ModelScenario(

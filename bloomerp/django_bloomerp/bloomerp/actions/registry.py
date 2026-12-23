@@ -4,12 +4,22 @@ from django.db.models import Model
 from django.utils.translation import gettext_noop
 
 from bloomerp.actions.builtins.dataview.add import ADD_ACTION
-from bloomerp.actions.builtins.dataview.bulk import BULK_MATCHING_ACTION, BULK_SELECTED_ACTION
-from bloomerp.actions.builtins.dataview.display import DISPLAY_OPTIONS_ACTION, SELECT_PREFERENCE_ACTION
+from bloomerp.actions.builtins.dataview.bulk import (
+    BULK_MATCHING_ACTION,
+    BULK_SELECTED_ACTION,
+)
+from bloomerp.actions.builtins.dataview.display import (
+    DISPLAY_OPTIONS_ACTION,
+    SELECT_PREFERENCE_ACTION,
+)
 from bloomerp.actions.builtins.dataview.filter import FILTER_ACTION
 from bloomerp.actions.builtins.dataview.transfer import EXPORT_ACTION, IMPORT_ACTION
 from bloomerp.actions.builtins.object.create_todo import CREATE_TODO_ACTION
-from bloomerp.actions.builtins.object.details import ACTIVITY_ACTION, COMMENTS_ACTION, CONTACT_ACTION
+from bloomerp.actions.builtins.object.details import (
+    ACTIVITY_ACTION,
+    COMMENTS_ACTION,
+    CONTACT_ACTION,
+)
 from bloomerp.actions.builtins.object.workflow_actions import WORKFLOW_ACTIONS
 from bloomerp.actions.definition import (
     DataviewActionDefinition,
@@ -57,7 +67,7 @@ DEFAULT_DATAVIEW_ACTION_LAYOUT = (
 
 def get_default_dataview_action_layout(model: type[Model]) -> list[str | DataviewActionGroup]:
     """Substitute connection actions for creation and import on integration target models."""
-    from bloomerp.integrations.definition import INTEGRATION_REGISTRY
+    from bloomerp.integrations.registry import INTEGRATION_REGISTRY
 
     connect_ids = [
         f"integration.{definition.id}.connect"
@@ -78,15 +88,20 @@ def get_default_dataview_action_layout(model: type[Model]) -> list[str | Datavie
 
 
 def get_default_object_action_layout() -> list[ObjectActionId | ObjectActionGroup]:
-    """Place every registered record action and group the built-in secondary actions."""
+    """Group account and secondary actions while preserving standalone record actions."""
+    from bloomerp.integrations.execution import integration_action_groups
+
+    groups = integration_action_groups()
+    grouped_ids = {key for group in groups for key in group.actions if isinstance(key, str)}
     secondary_ids = {CREATE_TODO_ACTION.id, CONTACT_ACTION.id, WORKFLOW_ACTIONS.id}
     actions: list[ObjectActionId | ObjectActionGroup] = []
     secondary_actions: list[str] = []
-    for action_id, _ in OBJECT_ACTION_REGISTRY.items():
+    for action_id, _ in OBJECT_ACTION_REGISTRY.items():  # noqa: PERF102 - registry keys can be aliases
         if action_id in secondary_ids:
             secondary_actions.append(action_id)
-        else:
+        elif action_id not in grouped_ids:
             actions.append(action_id)
+    actions.extend(group for group in groups if group.actions)
     if secondary_actions:
         actions.append(ObjectActionGroup(
             id="more-actions", icon="fa-solid fa-ellipsis", actions=secondary_actions,

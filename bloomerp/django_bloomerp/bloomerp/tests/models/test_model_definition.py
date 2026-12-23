@@ -1,36 +1,43 @@
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from django.test import SimpleTestCase
 from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 
-from bloomerp.actions.definition import ObjectActionGroup
 from bloomerp.actions.builtins import modal_action_attrs
-from bloomerp.services.action_services import get_dataview_actions, get_object_actions, iter_actions
+from bloomerp.actions.definition import ObjectActionGroup
+from bloomerp.actions.registry import DATAVIEW_ACTION_REGISTRY
 from bloomerp.dataviews.kanban.config import KanbanDataView
 from bloomerp.dataviews.table.config import TableDataView
+from bloomerp.integrations.definition import (
+    BloomerpIntegrationDefinition,
+    DirectAuthorization,
+    ManualSync,
+)
+from bloomerp.integrations.registry import INTEGRATION_REGISTRY
 from bloomerp.models.audit.activity_log import ActivityLogAction
 from bloomerp.models.definition import (
     ActivityLogContext,
     ActivityLogDecision,
     ActivityLogSettings,
     BloomerpModelConfig,
-    FieldSettings,
+    DetailTab,
+    DetailTabFolder,
+    DetailTabsConfiguration,
+    DetailViewSettings,
     FieldLayout,
+    FieldSettings,
     LayoutItem,
     LayoutRow,
     ModelViewSettings,
 )
 from bloomerp.models.project_management.todo import Todo
 from bloomerp.models.users.user import User
-
-from bloomerp.models.definition import (
-    DetailTab,
-    DetailTabFolder,
-    DetailTabsConfiguration,
-    DetailViewSettings,
+from bloomerp.services.action_services import (
+    get_dataview_actions,
+    get_object_actions,
+    iter_actions,
 )
-
 from bloomerp.workspaces.text_tile.model import TextTileConfig
 
 
@@ -96,6 +103,35 @@ class DefaultDataviewActionTests(SimpleTestCase):
 
 class DefaultObjectActionTests(SimpleTestCase):
     """Cover registered defaults and per-view action layouts."""
+
+    def test_integration_account_groups(self) -> None:
+        """Group generated defaults once and keep explicit layouts and scoped actions intact."""
+        definition = BloomerpIntegrationDefinition(
+            id="group-test", name="Test", model=User, identity_field="username",
+            authorization=DirectAuthorization(connect=Mock()),
+            operations=(
+                ManualSync(id="pull", name="Refresh account", handler=Mock()),
+                ManualSync(id="single", name="Refresh task", model=Todo, connection_field="assigned_to", handler=Mock()),
+            ),
+        )
+        INTEGRATION_REGISTRY.register(definition)
+        self.addCleanup(INTEGRATION_REGISTRY.unregister, definition.id)
+        prefix = "integration.group-test."
+        pull = prefix + "sync.pull"
+        self.assertTrue(DATAVIEW_ACTION_REGISTRY.get(prefix + "connect").icon)
+        for surface in ("detail", "dataview_item"):
+            actions = get_object_actions(User, surface=surface)
+            groups = {item.id: item for item in actions if isinstance(item, ObjectActionGroup)}
+            sync = groups["integration-sync"]
+            connection = groups["integration-connection"]
+            self.assertTrue(sync.icon and connection.icon)
+            self.assertEqual(sync.actions, [pull])
+            self.assertEqual(connection.actions, [prefix + key for key in ("connect", "reconnect", "disconnect")])
+            self.assertEqual([item.id for item in iter_actions(actions)].count(pull), 1)
+            self.assertIn(prefix + "sync.single", [item.id for item in get_object_actions(Todo, surface=surface)])
+        config = BloomerpModelConfig(detail_view_settings=DetailViewSettings(actions=[pull, "comments"]))
+        with patch.object(User, "bloomerp_config", config):
+            self.assertEqual([a.id for a in get_object_actions(User, surface="detail")], [pull, "comments"])
 
     def test_defaults_include_registered_actions_and_secondary_group(self) -> None:
         """Include the registered workflow slot with the other secondary actions."""

@@ -12,6 +12,8 @@
         trigger_class="{% if dataview_group and not selection_only %}w-full sm:w-auto{% endif %}"
         wrapper_class="{% if dataview_group and not selection_only %}w-full sm:w-auto{% endif %}"
         direction="{% if selection_only %}up{% else %}down{% endif %}"
+        width="{% if items|length > 5 %}w-80{% endif %}"
+        menu_class="{% if items|length > 5 %}sm:max-h-[calc(100vh-2rem)] !overflow-y-auto{% endif %}"
         :fixed="True"
         size="sm"
     >

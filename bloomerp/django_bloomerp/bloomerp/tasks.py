@@ -11,8 +11,8 @@ from bloomerp.celery.tasks.bulk_upload_task import process_bulk_upload_submissio
 from bloomerp.celery.tasks.inbox_source_task import execute_inbox_source_task
 from bloomerp.celery.tasks.workflow_task import run_scheduled_workflow
 from bloomerp.integrations.execution import (
-    deliver_record_change,
-    retry_record_changes,
+    deliver_integration_event,
+    retry_integration_events,
     run_connection_sync,
     schedule_integration_sync,
 )
@@ -23,8 +23,8 @@ __all__ = [
     "execute_inbox_source_task",
     "process_bulk_upload_submission",
     "run_scheduled_workflow",
-    "deliver_record_change",
-    "retry_record_changes",
+    "deliver_integration_event",
+    "retry_integration_events",
     "run_connection_sync",
     "schedule_integration_sync",
     "run_serialized_async_job",
