@@ -8,6 +8,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from django import forms
+from django.conf import settings
 from django.core.exceptions import (
     ImproperlyConfigured,
     PermissionDenied,
@@ -17,7 +18,7 @@ from django.db import models, transaction
 from django.forms.renderers import BaseRenderer
 from django.http import HttpRequest, HttpResponse
 from django.template.defaultfilters import urlize
-from django.utils import formats, timezone
+from django.utils import formats, timezone, translation
 from django.utils.html import format_html, format_html_join, linebreaks, strip_tags
 from django.utils.safestring import SafeString, mark_safe
 from django.utils.translation import gettext, gettext_noop
@@ -38,6 +39,7 @@ from bloomerp.models.definition import (
     ModelViewSettings,
 )
 from bloomerp.permissions.definition import BloomerpPermission, PermissionMatch
+from bloomerp.utils.async_utils import run_async_or_sync
 from bloomerp.utils.requests import render_message
 from bloomerp.utils.rich_text import format_content, sanitize_html
 from bloomerp.widgets.booking_location_widget import CREATE_BOOKING_CONFERENCE
@@ -53,6 +55,16 @@ if TYPE_CHECKING:
 
 
 logger = logging.getLogger(__name__)
+
+
+def deliver_booking_invitation(
+    event: "CalendarEvent", account_id: UUID, message: str, language: str | None,
+) -> None:
+    """Deliver a committed booking in the request language unless it was cancelled or sent."""
+    if event.cancelled or event.invitation_sent_at or not event.calendar_booking_submission_id:
+        return
+    with translation.override(language):
+        event.calendar_booking_submission.send_confirmation_email(event, account_id, message)
 
 
 def scope_booking_link_submissions(
@@ -266,11 +278,15 @@ class BookingLinkSubmission(CalendarModel):
                 ) from error
             event.save(update_fields=["location"])
         if sender is not None and message:
-            account_id = sender.pk
+            language = translation.get_language()
 
             def send_after_commit() -> None:
-                """Send the invitation only after the event and its location are saved."""
-                self.send_confirmation_email(event, account_id, message)
+                """Dispatch only once the worker can load the event and its location."""
+                # A separate worker cannot consume the development process's memory broker.
+                if str(getattr(settings, "CELERY_BROKER_URL", "")).startswith("memory://"):
+                    deliver_booking_invitation(event, sender.pk, message, language)
+                else:
+                    run_async_or_sync(deliver_booking_invitation, event, sender.pk, message, language)
 
             transaction.on_commit(send_after_commit, robust=True)
         return event
