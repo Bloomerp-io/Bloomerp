@@ -239,9 +239,15 @@ def booking_link_submission(
             has_times=bool(starts),
         )
 
-    response = render(
-        request, "views/communication/calendar/booking_link_submission.html", context
+    schedule_only = (
+        request.method == "GET"
+        and confirmation is None
+        and request.htmx
+        and request.htmx.target == "booking-schedule"
     )
+    template = "booking_schedule.html" if schedule_only else "booking_link_submission.html"
+    context["schedule_only"] = schedule_only
+    response = render(request, f"views/communication/calendar/{template}", context)
     response["Referrer-Policy"] = "same-origin"
     response["X-Robots-Tag"] = "noindex, nofollow"
     return response

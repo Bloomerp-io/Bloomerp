@@ -1,4 +1,4 @@
-{% load i18n tz %}
+{% load i18n tz static bloomerp %}
 {% get_current_language as language %}
 <!doctype html>
 <html lang="{{ language }}">
@@ -7,8 +7,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ booking_link.title }}</title>
     {% include "snippets/styles.html" %}
+    {% if not confirmation %}
+        {% if DEBUG and BLOOMERP_VITE_DEV_SERVER_URL %}
+            <script defer src="{{ BLOOMERP_VITE_DEV_SERVER_URL }}/node_modules/htmx.org/dist/htmx.min.js"></script>
+        {% else %}
+            {% bloomerp_asset_version as asset_version %}
+            <script defer src="{% static 'bloomerp/js/dist/htmx.min.js' %}?v={{ asset_version|urlencode }}"></script>
+        {% endif %}
+    {% endif %}
 </head>
-<body class="flex min-h-dvh flex-col bg-base px-4 py-6 text-gray-900 sm:py-12 dark:bg-zinc-950 dark:text-zinc-100">
+<body onpageshow="if (event.persisted) document.getElementById('book-appointment')?.removeAttribute('disabled')"
+      class="flex min-h-dvh flex-col bg-base px-4 py-6 text-gray-900 sm:py-12 dark:bg-zinc-950 dark:text-zinc-100">
 {% timezone booking_link.timezone %}
 <main data-booking-page class="m-auto grid w-full max-w-6xl shrink-0 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs lg:grid-cols-[minmax(0,1fr)_minmax(0,2.2fr)] dark:border-zinc-700 dark:bg-zinc-900">
     <header class="min-w-0 border-b border-gray-200 bg-base p-5 sm:p-8 lg:border-e lg:border-b-0 dark:border-zinc-700 dark:bg-zinc-800">
@@ -35,72 +44,12 @@
         {% else %}
             <h2 class="text-xl font-semibold">{% translate "Select a date and time" %}</h2>
             <p class="mt-2 text-sm text-muted">{% translate "Times shown in" %} {{ booking_link.timezone }}</p>
-            <div class="mt-5 grid gap-6 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
-                <div class="min-w-0">
-                    <nav class="flex items-center justify-between gap-2" aria-label="{% translate 'Calendar months' %}">
-                        {% if previous_month %}
-                            <a class="btn btn-ghost btn-sm size-9 p-0" href="{{ booking_url }}?month={{ previous_month|date:'Y-m' }}" aria-label="{% translate 'Previous month' %}">‹</a>
-                        {% else %}<span class="size-9" aria-hidden="true"></span>{% endif %}
-                        <h3 class="text-center font-semibold">{{ month|date:"F Y" }}</h3>
-                        {% if next_month %}
-                            <a class="btn btn-ghost btn-sm size-9 p-0" href="{{ booking_url }}?month={{ next_month|date:'Y-m' }}" aria-label="{% translate 'Next month' %}">›</a>
-                        {% else %}<span class="size-9" aria-hidden="true"></span>{% endif %}
-                    </nav>
-                    <table class="mt-2 w-full table-fixed border-separate border-spacing-1 text-center" aria-label="{% translate 'Available dates' %}">
-                        <thead><tr>
-                            {% for weekday in weekday_labels %}<th class="text-xs font-semibold text-muted" scope="col" abbr="{{ weekday|date:'l' }}">{{ weekday|date:"D" }}</th>{% endfor %}
-                        </tr></thead>
-                        <tbody>
-                            {% for week in weeks %}
-                                <tr>
-                                {% for day in week %}
-                                    <td>
-                                    {% if day in available_days %}
-                                        <a class="btn {% if day == selected_day %}btn-primary{% else %}btn-secondary{% endif %} h-9 w-full min-w-0 p-0 text-sm" href="{{ booking_url }}?day={{ day|date:'Y-m-d' }}" aria-label="{{ day|date:'l, F j, Y' }}"{% if day == selected_day %} aria-current="date"{% endif %}>{{ day.day }}</a>
-                                    {% elif day %}<span class="grid h-9 place-items-center text-sm text-muted">{{ day.day }}</span>{% endif %}
-                                    </td>
-                                {% endfor %}
-                                </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
+            <form method="post" action="{{ booking_url }}" onsubmit="if (event.submitter) event.submitter.disabled = true">
+                {% csrf_token %}
+                <div id="booking-schedule" class="mt-5 grid gap-6 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+                    {% include "views/communication/calendar/booking_schedule.html" %}
                 </div>
-                <div class="min-w-0">
-                    {% if selected_day %}<h3 class="font-semibold">{{ selected_day|date:"l, F j" }}</h3>{% endif %}
-                    {% if not form.intake_available %}
-                        <p class="mt-3 text-sm text-danger-dark" role="alert">{% translate "Booking is temporarily unavailable." %}</p>
-                    {% elif has_times %}
-                        <form method="post" action="{{ booking_url }}" class="mt-3 space-y-3">
-                            {% csrf_token %}
-                            <input type="hidden" name="day" value="{{ selected_day|date:'Y-m-d' }}">
-                            {% if form.non_field_errors %}<div class="text-sm text-danger-dark" role="alert">{{ form.non_field_errors }}</div>{% endif %}
-                            <fieldset class="min-w-0">
-                                <legend class="text-sm font-semibold">{{ form.slot.label }}</legend>
-                                {% if form.slot.errors %}<div class="my-2 text-sm text-danger-dark" role="alert">{{ form.slot.errors }}</div>{% endif %}
-                                <div class="grid max-h-52 grid-cols-[repeat(auto-fit,minmax(6rem,1fr))] gap-2 overflow-auto p-1">
-                                    {% for choice in form.slot %}
-                                        <label class="btn btn-secondary btn-sm cursor-pointer px-2 text-center has-[:checked]:border-primary-500 has-[:checked]:bg-primary-50 has-[:checked]:text-primary has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary-500 dark:has-[:checked]:bg-primary-950" for="{{ choice.id_for_label }}">{{ choice.tag }} {{ choice.choice_label }}</label>
-                                    {% endfor %}
-                                </div>
-                            </fieldset>
-                            {% for field in form.visible_fields %}
-                                {% if field.name != "slot" %}
-                                    <div class="grid gap-1 text-sm">
-                                        <span class="font-semibold">{{ field.label_tag }}</span>
-                                        {{ field }}
-                                        {% if field.help_text %}<p id="{{ field.auto_id }}_helptext" class="text-muted">{{ field.help_text }}</p>{% endif %}
-                                        {% if field.errors %}<div class="text-danger-dark" role="alert">{{ field.errors }}</div>{% endif %}
-                                    </div>
-                                {% endif %}
-                            {% endfor %}
-                            <button class="btn btn-primary w-full" type="submit">{% if booking_link.auto_approve %}{% translate "Book appointment" %}{% else %}{% translate "Request appointment" %}{% endif %}</button>
-                        </form>
-                    {% else %}
-                        {% if form.slot.errors %}<div class="my-2 text-sm text-danger-dark" role="alert">{{ form.slot.errors }}</div>{% endif %}
-                        <p class="mt-3 text-sm text-muted">{% if available_days %}{% translate "No times are available on this date." %}{% else %}{% translate "No appointments are available this month." %}{% endif %}</p>
-                    {% endif %}
-                </div>
-            </div>
+            </form>
         {% endif %}
     </section>
 </main>

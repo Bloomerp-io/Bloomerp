@@ -1,10 +1,23 @@
 import { defineConfig } from 'vite';
 import { resolve } from 'path';
+import { readFileSync } from 'node:fs';
 
 export default defineConfig({
   root: './',
   // Resolve emitted fonts and other assets relative to the deployed bundle.
   base: './',
+  plugins: [{
+    name: 'standalone-htmx',
+    apply: 'build',
+    /** Let public pages use HTMX without loading the authenticated application. */
+    buildStart(): void {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'htmx.min.js',
+        source: readFileSync(resolve(__dirname, 'node_modules/htmx.org/dist/htmx.min.js')),
+      });
+    },
+  }],
   
   build: {
     outDir: '../static/bloomerp/js/dist',
