@@ -112,6 +112,9 @@ export class DataViewContainer extends BaseComponent {
             this.shorthandFilterKeys.map(key => [key, null]),
         );
         args.filter = filters.length ? JSON.stringify(filters) : null;
+        // The editor is optimistic; the response may discard invalid values
+        // and restore exactly the same filters as the preceding response.
+        this.requestFilterJson = JSON.stringify(filters);
         this.filter(args);
     }
 
@@ -241,7 +244,15 @@ export class DataViewContainer extends BaseComponent {
         const responseUrl = event.detail?.xhr?.responseURL;
         if (!responseUrl) return;
 
-        const url = new URL(responseUrl, window.location.origin);
+        const normalized = target.querySelector<HTMLElement>(
+            ':scope > [data-dataview-normalized-filter-url]',
+        )?.dataset.dataviewNormalizedFilterUrl;
+        const url = new URL(normalized ?? responseUrl, window.location.origin);
+        if (normalized && this.syncUrl) {
+            const browserUrl = new URL(window.location.href);
+            browserUrl.search = url.search;
+            window.history.replaceState(window.history.state, '', browserUrl);
+        }
         this.resetSelectionOnQueryChange(url);
         this.fullPath = url.toString();
         if (this.element) this.element.dataset.url = this.fullPath;

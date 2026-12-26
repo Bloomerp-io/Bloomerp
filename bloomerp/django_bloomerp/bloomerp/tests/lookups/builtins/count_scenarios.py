@@ -17,6 +17,8 @@ def count_scenario(test_case, lookup_id, expression, operator, value, expected):
         expression=lookup_id,
         value=str(value),
         sql_value=value,
+        form_value=str(value),
+        expected_cleaned_form_value=value,
         expected_lookup=CompiledLookup(
             predicate=Q(**{f"{alias}__{expression}": value}),
             annotations={alias: Count("sub_initiatives")},

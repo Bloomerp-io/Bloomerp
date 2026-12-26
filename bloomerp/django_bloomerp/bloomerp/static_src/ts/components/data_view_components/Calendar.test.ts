@@ -1047,3 +1047,41 @@ test('applying the shared filter editor replaces URL shorthand without duplicati
         f.dom.window.close();
     }
 });
+
+
+/** An invalid filter discarded by the server must not return on a later refresh. */
+test('dataview adopts the server-normalized filter URL after an invalid value', (): void => {
+    const f = fixture('month', true, true, true, { q: 'mine' });
+    try {
+        const container = f.w.document.getElementById('data-view-1')!;
+        const target = container.querySelector<HTMLElement>('#data-view-data-section')!;
+        const state = target.firstElementChild as HTMLElement;
+        state.dataset.dataviewRequestFilters = '[]';
+        const initialUrl = new URL(container.dataset.url!, f.w.location.origin);
+        container.dispatchEvent(new f.w.CustomEvent('htmx:afterSwap', {
+            detail: { target, xhr: { responseURL: initialUrl.toString() } },
+        }));
+
+        const invalid = [{ connector: 'AND', conditions: [{field_path: 'starts_at', lookup_id: 'week', value: ''}] }];
+        container.dispatchEvent(new f.w.CustomEvent('bloomerp:filters-apply', {
+            detail: { scope: 'model', id: 1, filters: invalid },
+        }));
+        const invalidUrl = f.requests.at(-1)!;
+        assert.deepEqual(JSON.parse(invalidUrl.searchParams.get('filter')!), invalid);
+
+        const responseState = f.w.document.createElement('div');
+        responseState.dataset.dataviewRequestFilters = '[]';
+        responseState.dataset.dataviewNormalizedFilterUrl = '/components/dataview/1/?inboxes=1&q=mine';
+        target.replaceChildren(responseState);
+        container.dispatchEvent(new f.w.CustomEvent('htmx:afterSwap', {
+            detail: { target, xhr: { responseURL: invalidUrl.toString() } },
+        }));
+        const canonical = new URL(container.dataset.url!);
+        assert.equal(canonical.searchParams.has('filter'), false);
+        assert.equal(canonical.searchParams.get('q'), 'mine');
+        (f.w.CalendarFixture.getComponent(container) as DataViewContainer).refresh();
+        assert.equal(f.requests.at(-1)!.searchParams.has('filter'), false);
+    } finally {
+        f.dom.window.close();
+    }
+});

@@ -730,6 +730,90 @@ class TestDataviewComponent(BloomerpComponentTestCase):
                 expected=ExpectedResult(response_validators=self.contains_entries(customers.none())),
             ),
             RequestScenario(
+                name="FILTERS: Empty structured week leaves the ordinary Data View usable",
+                user=self.admin_user,
+                view_kwargs=kwargs,
+                headers={"HX-Request": "true", "HX-Target": "data-view-data-section"},
+                query_params=filter_query_params(Filter(connector="AND", conditions=[
+                    FilterCondition(field_path="date_joined", lookup_id="week", value=""),
+                ])),
+                expected=ExpectedResult(response_validators=[
+                    self.contains_entries(customers.all()),
+                    partial(request_filter_state_matches, groups=[], shorthand_keys=[], fragment=True),
+                    lambda response: "filter=" not in response.context["normalized_filter_url"],
+                ]),
+            ),
+            RequestScenario(
+                name="FILTERS: Discard invalid value while retaining OR choices and saved defaults",
+                user=self.admin_user,
+                view_kwargs=kwargs,
+                prepare=add_default_filter,
+                query_params=filter_query_params(Filter(connector="OR", conditions=[
+                    FilterCondition(field_path="age", lookup_id="equals", value=1),
+                    FilterCondition(field_path="date_joined", lookup_id="week", value=""),
+                    FilterCondition(field_path="age", lookup_id="equals", value=4),
+                ])),
+                expected=ExpectedResult(response_validators=[
+                    self.contains_entries(customers.filter(age=4)),
+                    partial(request_filter_state_matches, groups=[Filter(
+                        connector="OR", conditions=[
+                            FilterCondition(field_path="age", lookup_id="equals", value=1),
+                            FilterCondition(field_path="age", lookup_id="equals", value=4),
+                        ],
+                    )], shorthand_keys=[]),
+                ]),
+            ),
+            RequestScenario(
+                name="FILTERS: Discarded invalid group does not remove a valid shorthand condition",
+                user=self.admin_user,
+                view_kwargs=kwargs,
+                query_params={
+                    **filter_query_params(Filter(connector="OR", conditions=[
+                        FilterCondition(field_path="date_joined", lookup_id="week", value=""),
+                    ])),
+                    "age": "4",
+                },
+                expected=ExpectedResult(response_validators=[
+                    self.contains_entries(customers.filter(age=4)),
+                    partial(request_filter_state_matches, groups=[Filter(
+                        connector="AND", conditions=[
+                            FilterCondition(field_path="age", lookup_id="equals", value="4"),
+                        ],
+                    )], shorthand_keys=["age"]),
+                ]),
+            ),
+            RequestScenario(
+                name="FILTERS: Unauthorized structured filter is not discarded",
+                user=self.normal_user,
+                view_kwargs=kwargs,
+                query_params=filter_query_params(Filter(connector="AND", conditions=[
+                    FilterCondition(field_path="date_joined", lookup_id="week", value=""),
+                ])),
+                prepare=self.set_policies(
+                    policies=[AccessRule(
+                        row_permissions=[RowPolicyRuleContent(
+                            permissions=[BloomerpPermission.VIEW],
+                            conditions=[FilterCondition(
+                                field_path="first_name", lookup_id="equals", value="First Name 3",
+                            )],
+                        )],
+                        field_permissions={"first_name": [BloomerpPermission.VIEW]},
+                    )],
+                    global_permissions=[BloomerpPermission.VIEW],
+                ),
+                expected=ExpectedResult(status_code=403),
+            ),
+            RequestScenario(
+                name="FILTERS: Signed layouts do not discard invalid scope filters",
+                user=self.admin_user,
+                view_kwargs=kwargs,
+                prepare=self.prepare_cached_signed_layouts,
+                query_params=filter_query_params(Filter(connector="AND", conditions=[
+                    FilterCondition(field_path="date_joined", lookup_id="week", value=""),
+                ])),
+                expected=ExpectedResult(status_code=400),
+            ),
+            RequestScenario(
                 name="FILTERS: Invalid lookup value returns 400",
                 user=self.admin_user,
                 view_kwargs=kwargs,

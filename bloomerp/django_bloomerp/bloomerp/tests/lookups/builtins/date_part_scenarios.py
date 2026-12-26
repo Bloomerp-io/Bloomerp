@@ -14,6 +14,8 @@ def date_part_scenario(test_case, part, value, matching, non_matching):
         expression=part,
         value=str(value),
         sql_value=value,
+        form_value=str(value),
+        expected_cleaned_form_value=value,
         expected_lookup=CompiledLookup(predicate=Q(**{f"date_joined__{part}": value})),
         expected_sql=CompiledSQL(
             clause=f"EXTRACT({part.upper()} FROM date_joined) = %s",
