@@ -5,8 +5,8 @@ from typing import Any
 from django import forms
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import FieldDoesNotExist, ValidationError
-from django.db.models import Q, QuerySet
-from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBadRequest
+from django.db.models import Model, Q, QuerySet
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBadRequest, QueryDict
 from django.shortcuts import get_object_or_404, render
 from django.template.loader import render_to_string
 from django.urls import reverse
@@ -24,8 +24,10 @@ from bloomerp.dataviews.definition import (
     DataviewState,
 )
 from bloomerp.dataviews.registry import DATAVIEW_REGISTRY
+from bloomerp.filters.compiler import clean_lookup_value
 from bloomerp.filters.manager import ModelFilterManager
-from bloomerp.filters.parser import NON_FILTER_PARAMETERS, parse_filters, serialize_filters
+from bloomerp.filters.parser import NON_FILTER_PARAMETERS, deserialize_filters, parse_filters, serialize_filters
+from bloomerp.filters.resolver import FilterFieldResolver, resolve_lookup
 from bloomerp.models import ApplicationField
 from bloomerp.models.definition import get_model_config
 from bloomerp.models.users.user_list_view_preference import UserListViewPreference
@@ -133,6 +135,58 @@ def build_execution_dataview_state(
     return _build_dataview_state(request, content_type_id, preference, calculate_count=False)
 
 
+def _screen_optional_structured_values(
+    query: QueryDict, *, model: type[Model],
+) -> QueryDict:
+    """Discard invalid input values only from optional, already authorized UI filters.
+
+    Unknown fields/lookups, malformed JSON and required/default/action scopes
+    remain strict. Preserve explicit empty groups and the remaining AND/OR logic.
+    """
+    screened = query.copy()
+    resolver = FilterFieldResolver.for_model(model)
+    accepted: list[str] = []
+    for value in query.getlist("filter"):
+        groups = []
+        for group in deserialize_filters(value):
+            if not group.conditions:
+                groups.append(group)
+                continue
+            conditions = []
+            for condition in group.conditions:
+                field, target = resolver.resolve(condition.field_path)
+                lookup = resolve_lookup(field, target, condition.lookup_id)
+                if lookup.nested or lookup.get_q_factory() is None:
+                    raise ValidationError("Invalid terminal lookup")
+                try:
+                    clean_lookup_value(field, lookup, condition.value)
+                except ValidationError:
+                    continue
+                conditions.append(condition)
+            if conditions:
+                groups.append(group.model_copy(update={"conditions": conditions}))
+        if groups:
+            accepted.append(serialize_filters(groups))
+    if accepted:
+        screened.setlist("filter", accepted)
+    else:
+        screened.pop("filter", None)
+    return screened
+
+
+def _dataview_query_params(request: HttpRequest, state: DataviewState) -> QueryDict:
+    """Use normalized editable filters in links after discarding invalid values."""
+    query = request_query_params(request)
+    raw = [group for value in query.getlist("filter") for group in deserialize_filters(value)]
+    if raw != state.request_filters[:len(raw)]:
+        for key in state.shorthand_filter_keys:
+            query.pop(key, None)
+        query.pop("filter", None)
+        if state.request_filters:
+            query["filter"] = serialize_filters(state.request_filters)
+    return query
+
+
 def _build_dataview_state(
     request: HttpRequest,
     content_type_id: int,
@@ -160,7 +214,7 @@ def _build_dataview_state(
     Model, content_type = get_model_and_content_type_or_404(content_type_id)
 
     context_token = get_token(request)
-    optional_shorthand = (
+    optional_request_filters = (
         context_token is None and preference is None and calculate_count and renderer_action is None
     )
     token = context_token.dataviews.get(Model) if context_token else None
@@ -219,7 +273,7 @@ def _build_dataview_state(
             filter_querydict.pop(key, None)
     filter_manager = ModelFilterManager(Model)
     ignored_filter_keys: tuple[str, ...] = ()
-    if optional_shorthand:
+    if optional_request_filters:
         filter_querydict, ignored_filter_keys = filter_manager.screen_optional_shorthand(
             filter_querydict, queryset, lambda groups: manager.validate_filters(Model, groups),
         )
@@ -238,7 +292,19 @@ def _build_dataview_state(
         queryset = filter_manager.apply(filters, queryset)
         request_filters = parse_filters(request_filter_query, model=Model)
     except ValidationError as error:
-        return HttpResponseBadRequest(" ".join(error.messages))
+        if not optional_request_filters or "filter" not in request_filter_query:
+            return HttpResponseBadRequest(" ".join(error.messages))
+        try:
+            screened = _screen_optional_structured_values(request_filter_query, model=Model)
+            if screened == request_filter_query:
+                return HttpResponseBadRequest(" ".join(error.messages))
+            request_filter_query = screened
+            request_filters = parse_filters(request_filter_query, model=Model)
+            filters = parse_filters(preference.apply_default_filters(screened.copy()), model=Model)
+            manager.validate_filters(Model, filters)
+            queryset = filter_manager.apply(filters, queryset)
+        except ValidationError as screened_error:
+            return HttpResponseBadRequest(" ".join(screened_error.messages))
     
     queryset = _select_related_rendered_relations(
         queryset,
@@ -445,7 +511,7 @@ def build_dataview_action_context(
     accessible_ids = {
         str(value) for value in state.queryset.filter(pk__in=normalized_ids).values_list("pk", flat=True)
     } if normalized_ids else set()
-    query = request_query_params(request)
+    query = _dataview_query_params(request, state)
     for key in (ACTION_DATAVIEW_PREFERENCE_PARAM, ACTION_DATAVIEW_RENDER_PARAM, ACTION_DATAVIEW_SOURCE_PARAM):
         query.pop(key, None)
     return DataviewActionContext(
@@ -571,12 +637,13 @@ def dataview(
         state.options,
     )
     
-    page_querystring = request_query_params(request)
+    normalized_query = _dataview_query_params(request, state)
+    page_querystring = normalized_query.copy()
     page_querystring.pop('page', None)
-    search_querystring = request_query_params(request)
+    search_querystring = normalized_query.copy()
     search_querystring.pop('page', None)
     search_querystring.pop('q', None)
-    create_querystring = request_query_params(request)
+    create_querystring = normalized_query.copy()
     create_querystring.pop('page', None)
     create_querystring.pop('q', None)
     create_querystring.pop(DATAVIEW_PAGE_PARAM, None)
@@ -615,7 +682,7 @@ def dataview(
         "components_dataview",
         kwargs={"content_type_id": content_type_id},
     )
-    data_view_querystring = request_query_params(request).urlencode()
+    data_view_querystring = normalized_query.urlencode()
     data_view_url = (
         f"{dataview_base_url}?{data_view_querystring}"
         if data_view_querystring
@@ -653,6 +720,9 @@ def dataview(
         ),
         'dataview_base_url': dataview_base_url,
         'data_view_url': data_view_url,
+        'normalized_filter_url': (
+            data_view_url if normalized_query != request_query_params(request) else None
+        ),
         'dataview_request_context_id': context_id,
         'dataview_headers': json.dumps(dataview_headers),
         'request_context_headers': request_token_headers(context_id) if context_id else None,

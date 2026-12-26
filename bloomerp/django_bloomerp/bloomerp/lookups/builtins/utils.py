@@ -302,10 +302,12 @@ def integer_form_factory(
     min_value: int,
     max_value: int | None = None,
 ) -> LookupFormFactory:
+    """Build the required integer input used by date-part and count lookups."""
     def factory(context: FilterFieldContext) -> forms.IntegerField:
+        """Reject missing values before numeric predicate construction."""
         del context
         return forms.IntegerField(
-            required=False,
+            required=True,
             min_value=min_value,
             max_value=max_value,
             widget=forms.NumberInput(
